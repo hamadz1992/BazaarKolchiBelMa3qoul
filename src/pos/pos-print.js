@@ -1,85 +1,121 @@
-import { api, apiEnabled } from "../api-client.js";
-import { esc, formatInvoiceNumber, money, normalizeInvoiceForDisplay, code128Data } from "./pos-utils.js";
+import { esc, formatInvoiceNumber, money, normalizeInvoiceForDisplay, code128Data, countDistinctInvoiceProducts } from "./pos-utils.js";
 
+// The invoice is Arabic (RTL). Keep the logical amount order as number then currency,
+// and let the RTL bidi run place the number on the right and "دج" after it when read RTL.
+// Do not use flex or LTR marks here: both reverse the intended order in the Arabic receipt.
+const moneyHtml = (value) =>
+  `<bdi class="invoiceMoney" dir="rtl">${money(value)}دج</bdi>`;
 export function buildInvoiceHtml(sale, printSettings = {}, storeSettings = {}) {
   sale = normalizeInvoiceForDisplay(sale);
   const ps = {
-    showLogo:true, showInvoice:true, showDate:true, showEmployee:true, showItems:true,
-    showDiscount:true, showPaid:true, showChange:true,
-    shopName:"كل شيء بالمعقول", shopSubtitle:"نقطة بيع", address:"", phone:"",
-    footer:"شكراً لتسوقكم معنا\nنتمنى لكم يوماً سعيداً", logo:"",
-    barcodeEnabled:true, barcodeText:"رقم الفاتورة",
-    paper:"58mm", ...printSettings
+    showLogo: true, showInvoice: true, showDate: true, showEmployee: true, showItems: true,
+    showDiscount: true, showPaid: true, showChange: true,
+    shopName: "كل شيء بالمعقول", shopSubtitle: "للتجارة العامة", address: "", phone: "",
+    footer: "شكراً على زيارتكم", logo: "", barcodeEnabled: true, barcodeText: "رقم الفاتورة",
+    ...printSettings, paper: "80mm"
   };
   const ss = { store_name: ps.shopName || "كل شيء بالمعقول", address: ps.address || "", phone: ps.phone || "", ...storeSettings };
-  const items = (sale.items || []).map(i => `
-    <tr><td>${esc(i.name || "سلعة")}</td><td>${Number(i.quantity || 1)}</td><td>${money(i.price)}</td><td>${money((Number(i.price) || 0) * (Number(i.quantity) || 1))}</td></tr>`).join("");
-  const d = new Date(sale.createdAt);
-  const paper = ps.paper === "A4" ? "210mm auto" : ps.paper === "80mm" ? "80mm auto" : "58mm auto";
-  const bodyWidth = ps.paper === "A4" ? "200mm" : ps.paper === "80mm" ? "74mm" : "52mm";
   const invoiceNumber = formatInvoiceNumber(sale.invoice);
+  const d = new Date(sale.createdAt);
+  const dateText = Number.isNaN(d.getTime()) ? "" : `${d.toLocaleDateString("ar-DZ")} ${d.toLocaleTimeString("ar-DZ", {hour:"2-digit", minute:"2-digit"})}`;
+  const rows = (sale.items || []).map((i) => `
+    <tr><td class="product">${esc(i.name || "سلعة")}</td><td class="qty">${Number(i.quantity || 1)}</td><td class="price">${money(i.price ?? i.unit_price)}</td><td class="amount">${money((Number(i.price ?? i.unit_price) || 0) * (Number(i.quantity) || 1))}</td></tr>`).join("");
+  const productCount = countDistinctInvoiceProducts(sale.items || []);
   const barcodeData = code128Data(invoiceNumber);
-  const barcode = ps.barcodeEnabled ? `<div class="codeBox"><svg class="barcodeSvg" viewBox="0 0 ${barcodeData.width} 82" preserveAspectRatio="xMidYMid meet" role="img" aria-label="باركود الفاتورة" shape-rendering="crispEdges"><rect class="barcodeBg" width="${barcodeData.width}" height="82"/>${barcodeData.bars.map(b => `<rect class="barcodeBar" x="${b.x}" y="3" width="${b.width}" height="72"/>`).join("")}</svg></div>` : "";
-  return `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>
-    @page{size:${paper};margin:0}*{box-sizing:border-box}
-    html,body{margin:0;padding:0;background:#fff;color:#111;font-family:Arial,Tahoma,sans-serif}
-    body{width:${bodyWidth};margin:0 auto;padding:${ps.paper === "A4" ? "4mm 3mm" : "3mm 2.5mm"};font-size:${ps.paper === "A4" ? "11px" : "8.5px"}}
-    .receipt{width:100%;text-align:right}.top{text-align:center}.logo{width:42px;height:42px;margin:0 auto 6px;border-radius:8px;background:#6f2bd9;color:#fff;display:grid;place-items:center;font-size:22px;font-weight:900}.logo img{max-width:40px;max-height:40px;object-fit:contain}.store{font-size:${ps.paper === "A4" ? "18px" : "15px"};font-weight:800}.pos{font-size:${ps.paper === "A4" ? "11px" : "8px"};font-weight:700;margin-top:2px}.address,.phone{font-size:${ps.paper === "A4" ? "9px" : "7px"};line-height:1.5;margin-top:4px}.dash{border-top:1px dashed #111;margin:5px 0}.meta{font-size:${ps.paper === "A4" ? "9px" : "7.5px"};line-height:1.45}.meta b{font-size:${ps.paper === "A4" ? "10px" : "8px"}}.table{width:100%;border-collapse:collapse;font-size:${ps.paper === "A4" ? "11px" : "7.5px"}}.table th,.table td{padding:${ps.paper === "A4" ? "4px 1px" : "2.5px 1px"};text-align:right;vertical-align:top}.table th{border-bottom:1px solid #111}.table th:nth-child(n+2),.table td:nth-child(n+2){text-align:center}.paymentSummary{margin:3px 0}.totalLine{display:flex;justify-content:space-between;align-items:center;font-size:${ps.paper === "A4" ? "10px" : "8px"};margin:2.5px 0}.totalLine b{font-weight:800}.final{font-size:${ps.paper === "A4" ? "13px" : "10px"};font-weight:900}.thanks{text-align:center;font-size:${ps.paper === "A4" ? "9px" : "7.5px"};line-height:1.5;margin-top:8px;color:#4b5563}.codes{display:flex;justify-content:center;align-items:center;margin-top:9px;padding-top:8px;border-top:1px dashed #c7cdd4}.codeBox{text-align:center;width:100%;min-width:0}.barcodeSvg{display:block;height:${ps.paper === "A4" ? "72px" : "64px"};width:${ps.paper === "A4" ? "180mm" : ps.paper === "80mm" ? "68mm" : "48mm"};max-width:100%;margin:0 auto;background:#fff;shape-rendering:crispEdges}@media print{body{width:${bodyWidth};padding:5mm 3mm}}
-  .barcodeSvg .barcodeBg{fill:#fff}.barcodeSvg .barcodeBar{fill:#000}</style></head><body><div class="receipt">
-    <div class="top">${ps.showLogo ? `<div class="logo">${ps.logo && /^data:image\/(png|jpeg|webp);base64,/i.test(ps.logo) ? `<img src="${esc(ps.logo)}" alt="شعار"/>` : `▰`}</div>` : ""}
-      <div class="store">${esc(ss.store_name || ps.shopName)}</div><div class="pos">نقطة بيع</div>
-      ${ss.address ? `<div class="address">${esc(ss.address).replace(/\n/g,"<br>")}</div>` : ""}${ss.phone ? `<div class="phone">☎ ${esc(ss.phone)}</div>` : ""}
-    </div><div class="dash"></div><div class="meta">
-      ${ps.showInvoice ? `<div>رقم الفاتورة: <b>${esc(invoiceNumber)}</b></div>` : ""}
-      ${ps.showDate ? `<div>التاريخ: ${d.toLocaleDateString("ar-DZ")}</div>` : ""}
-      ${!sale.isDefaultCustomer ? `<div>اسم العميل: <b>${esc(sale.customer)}</b></div>` : ""}
-    </div>
-    ${ps.showItems ? `<div class="dash"></div><table class="table"><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${items}</tbody></table>` : ""}
-    <div class="dash"></div><div class="paymentSummary">
-      <div class="totalLine"><span>المجموع</span><b>${money(sale.subtotal)} دج</b></div>
-      ${!sale.isDefaultCustomer && ps.showDiscount ? `<div class="totalLine"><span>الخصم</span><b>${money(sale.discount)} دج</b></div>` : ""}
-      ${!sale.isDefaultCustomer ? `<div class="totalLine"><span>بعد الخصم</span><b>${money(sale.total)} دج</b></div>` : ""}
-      ${ps.showPaid ? `<div class="totalLine"><span>المدفوع</span><b>${money(sale.paid)} دج</b></div>` : ""}
-      ${ps.showChange ? `<div class="totalLine final"><span>المتبقي من الفاتورة</span><b>${money(sale.remaining)} دج</b></div>` : ""}
-      ${!sale.isDefaultCustomer ? `<div class="dash"></div><div class="totalLine"><span>الدين السابق</span><b>${money(sale.customerPreviousDebt)} دج</b></div><div class="totalLine final"><span>إجمالي الدين على العميل</span><b>${money(sale.customerTotalDebt)} دج</b></div>` : ""}
-    </div><div class="dash"></div><div class="thanks">${String(ps.footer || "").replace(/\n/g,"<br>")}<br><span class="heart">♡</span></div>
-    ${barcode ? `<div class="codes">${barcode}</div>` : ""}
-  </div></body></html>`;
+  const barcode = ps.barcodeEnabled ? `<div class="barcode-wrap"><svg class="barcode" viewBox="0 0 ${barcodeData.width} 82" preserveAspectRatio="none" role="img" aria-label="باركود الفاتورة" shape-rendering="crispEdges"><rect width="${barcodeData.width}" height="82" fill="#fff"/>${barcodeData.bars.map(b => `<rect x="${b.x}" y="2" width="${b.width}" height="76" fill="#000"/>`).join("")}</svg></div>` : "";
+  const title = sale.isDefaultCustomer ? "زبون" : "عميل";
+  const paymentLabel = sale.paymentMethod ? esc(sale.paymentMethod) : (Number(sale.remaining || 0) > 0 ? "آجل" : "نقداً");
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+    @page{size:80mm auto;margin:0}
+    *{box-sizing:border-box}
+    html,body{margin:0!important;padding:0!important;background:#fff;color:#111;font-family:Tahoma,Arial,"Noto Naskh Arabic",sans-serif}
+    html{width:80mm} body{width:80mm;min-width:0;max-width:none;font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .receipt{width:74mm;max-width:100%;margin:0 auto!important;padding:2mm 0!important;direction:rtl;text-align:right}
+    .header{text-align:center;padding:0 1mm 2mm}.brand-row{display:flex;align-items:center;justify-content:center;gap:5px}
+    .logo{width:28px;height:28px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:17px;font-weight:900}.logo img{max-width:100%;max-height:100%;object-fit:contain}
+    .brand{font-size:21px;font-weight:900;line-height:1.35}.subtitle{font-size:11px;font-weight:700;margin-top:2px}.contact{font-size:11px;font-weight:700;line-height:1.5;margin-top:2px}
+    .rule,.dashed{border-top:1px dashed #111;margin:6px 0}.title{text-align:center;font-weight:900;font-size:18px;padding:2px 0;margin:5px auto;width:100%}
+    .meta{font-size:11px;line-height:1.7}.meta-row{display:flex;gap:5px;justify-content:space-between;align-items:flex-start}.meta-row span{white-space:nowrap;font-weight:700}.meta-row b{font-weight:700;overflow-wrap:anywhere;text-align:left}
+    .table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;margin-top:5px}.table thead{background:#dedede;color:#111}.table th{border:1px solid #111;font-weight:900;padding:6px 3px;text-align:center;white-space:normal;line-height:1.35}.table td{border:1px solid #111;padding:6px 3px;vertical-align:middle;text-align:center;line-height:1.45;overflow-wrap:anywhere}
+    .table th:nth-child(1),.table td:nth-child(1){width:43%;text-align:right}.table th:nth-child(2),.table td:nth-child(2){width:13%}.table th:nth-child(3),.table td:nth-child(3){width:22%}.table th:nth-child(4),.table td:nth-child(4){width:22%}
+    .product{font-size:12px;font-weight:800;text-align:right!important;word-break:normal;overflow-wrap:anywhere}.qty{font-size:11px;font-weight:700}.invoiceMoney{display:inline-block!important;direction:rtl!important;unicode-bidi:isolate!important;text-align:right!important;white-space:nowrap!important;writing-mode:horizontal-tb!important;font-variant-numeric:tabular-nums}
+    .totals{margin-top:4px}.total-row{display:flex;justify-content:space-between;gap:5px;align-items:flex-start;margin:3px 0;font-size:11px;font-weight:700;line-height:1.5}.total-row .value{direction:rtl;unicode-bidi:isolate;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;display:inline-block}
+    .count-row{font-size:11px;font-weight:800;margin:5px 0}.grand{border-bottom:1px dashed #111;padding:6px 0;font-size:14px;font-weight:900}.debt-new{font-weight:900;border-top:1px dashed #111;padding-top:5px;margin-top:5px}
+    .barcode-wrap{margin-top:7px;padding-top:6px;text-align:center;break-inside:avoid;page-break-inside:avoid}.barcode{display:block;width:65mm;max-width:100%;height:38px;margin:0 auto}
+    .footer{margin-top:7px;text-align:center;font-size:11px;font-weight:800;line-height:1.6}.end-thanks{display:flex;align-items:center;gap:7px;justify-content:center;font-size:11px;font-weight:900;margin-top:5px}.end-thanks:before,.end-thanks:after{content:"";height:1px;background:#111;flex:1}
+    .keep{break-inside:avoid;page-break-inside:avoid}@media print{html,body{margin:0!important;padding:0!important}body{width:80mm!important}.receipt{margin:0 auto!important;padding:2mm 0!important}}
+</style></head><body><main class="receipt">
+      <header class="header"><div class="brand-row">${ps.showLogo ? `<div class="logo">${ps.logo && /^data:image\/(png|jpeg|webp);base64,/i.test(ps.logo) ? `<img src="${esc(ps.logo)}" alt="شعار المحل">` : "▰"}</div>` : ""}<div><div class="brand">${esc(ss.store_name || ps.shopName)}</div><div class="subtitle">${esc(ps.shopSubtitle || "للتجارة العامة")}</div></div></div>${ss.address ? `<div class="contact">📍 ${esc(ss.address).replace(/\n/g,"<br>")}</div>` : ""}${ss.phone ? `<div class="contact">☎ ${esc(ss.phone)}</div>` : ""}</header>
+      <div class="rule"></div><div class="title">${title}</div>
+      <section class="meta"><div class="meta-row"><span>رقم الفاتورة:</span><b>${esc(invoiceNumber)}</b></div>${ps.showDate ? `<div class="meta-row"><span>التاريخ:</span><b>${esc(dateText)}</b></div>` : ""}${!sale.isDefaultCustomer ? `<div class="meta-row"><span>العميل:</span><b>${esc(sale.customer || "")}</b></div>` : ""}${sale.customerPhone ? `<div class="meta-row"><span>الهاتف:</span><b>${esc(sale.customerPhone)}</b></div>` : ""}</section>
+      <div class="dashed"></div>${ps.showItems ? `<table class="table"><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
+      <div class="count-row">عدد المنتجات: ${productCount}</div>
+      <div class="dashed"></div><section class="totals keep">${sale.isDefaultCustomer
+        ? `<div class="total-row grand"><span>المجموع النهائي:</span><span class="value">${moneyHtml(sale.total)}</span></div>`
+        : `<div class="total-row"><span>المجموع الفرعي:</span><span class="value">${moneyHtml(sale.subtotal)}</span></div>
+           <div class="total-row"><span>المبلغ المدفوع:</span><span class="value">${moneyHtml(sale.paid)}</span></div>
+           <div class="total-row"><span>المتبقي:</span><span class="value">${moneyHtml(sale.remaining)}</span></div>
+           <div class="total-row grand"><span>المجموع النهائي:</span><span class="value">${moneyHtml(sale.total)}</span></div>
+           <div class="total-row"><span>الدين السابق:</span><span class="value">${moneyHtml(sale.customerPreviousDebt)}</span></div>
+           <div class="total-row debt-new"><span>الدين الجديد:</span><span class="value">${moneyHtml(sale.customerTotalDebt || (sale.customerPreviousDebt + sale.remaining))}</span></div>`
+          }</section>
+      ${barcode}<footer class="footer">${esc(String(ps.footer || "شكراً على زيارتكم")).replace(/\n/g,"<br>")}<div class="end-thanks">شكراً على زيارتكم</div></footer>
+    </main></body></html>`;
+}
+
+let cachedPrintConfig = null;
+let cachedPrintConfigAt = 0;
+let cachedPrinterList = null;
+let cachedPrinterListAt = 0;
+
+async function getPrintConfig() {
+  const now = Date.now();
+  if (cachedPrintConfig && now - cachedPrintConfigAt < 15000) return cachedPrintConfig;
+  const { api, apiEnabled } = await import("../api-client.js");
+  let config = { print: {}, store: {} };
+  if (apiEnabled()) {
+    try {
+      const cfg = await api('/settings');
+      config = { print: cfg?.print || {}, store: cfg?.store || {} };
+    } catch {}
+  }
+  cachedPrintConfig = config;
+  cachedPrintConfigAt = now;
+  return config;
+}
+
+async function getAvailablePrinters() {
+  const now = Date.now();
+  if (cachedPrinterList && now - cachedPrinterListAt < 30000) return cachedPrinterList;
+  if (!window.desktopAPI?.getPrinters) return [];
+  const list = await window.desktopAPI.getPrinters();
+  cachedPrinterList = Array.isArray(list) ? list : [];
+  cachedPrinterListAt = now;
+  return cachedPrinterList;
 }
 
 export async function printInvoice(sale) {
   if (!window.desktopAPI?.printHtml) throw new Error("خدمة الطباعة في Desktop غير متاحة");
-  let printer = "";
-  let printSettings = {};
-  let storeSettings = {};
-  try {
-    if (apiEnabled()) {
-      const cfg = await api('/settings');
-      printSettings = cfg?.print || {};
-      storeSettings = cfg?.store || {};
-      printer = printSettings.printer || "";
-    }
-  } catch {}
-  if (window.desktopAPI?.getPrinters) {
-    const list = await window.desktopAPI.getPrinters();
-    if (!Array.isArray(list) || !list.length) throw new Error('لم يتم العثور على أي طابعة مثبتة في Windows.');
-    // Keep the manually selected printer whenever it is connected.
-    // Only fall back to the Windows default/first printer when that saved printer is unavailable.
+  const config = await getPrintConfig();
+  const printSettings = { ...(config.print || {}), paper: "80mm" };
+  const storeSettings = config.store || {};
+  let printer = printSettings.printer || "";
+  const list = await getAvailablePrinters();
+  if (list.length) {
     if (printer && printer !== '__AUTO__' && !list.some(p => p.name === printer)) {
       printer = list.find(p => p.isDefault)?.name || list[0]?.name || '__AUTO__';
     }
-    if (!printer || printer === '__AUTO__') {
-      printer = list.find(p => p.isDefault)?.name || list[0]?.name || '__AUTO__';
-    }
+    if (!printer || printer === '__AUTO__') printer = list.find(p => p.isDefault)?.name || list[0]?.name || '__AUTO__';
   } else {
     printer = printer || '__AUTO__';
   }
 
   const copies = Math.max(1, Number(printSettings.copies || 1));
-  const result = await window.desktopAPI.printHtml({ html: buildInvoiceHtml(sale, printSettings, storeSettings), deviceName: printer, copies, paper: printSettings.paper || "58mm" });
+  const html = buildInvoiceHtml(sale, printSettings, storeSettings);
+  const directEnabled = printSettings.thermalDirect === true;
+  const printMethod = directEnabled ? window.desktopAPI.printThermalHtml : window.desktopAPI.printHtml;
+  if (directEnabled && typeof printMethod !== "function") throw new Error("محرك الطباعة الحرارية المباشرة غير متاح في هذا الإصدار.");
+  const result = await printMethod({ html, deviceName: printer, copies, paper: "80mm", printWidthDots: 576 });
   if (!result?.ok) throw new Error(result?.error || "تعذرت طباعة الفاتورة");
   return result;
 }
-
-
-

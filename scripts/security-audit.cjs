@@ -41,7 +41,7 @@ assert(dead.length===0,`Unused CSS remain: ${dead.join(', ')}`);
 const runtimeFiles=[];
 function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,e.name);if(e.isDirectory())walk(p);else if(/\.(jsx?|mjs|cjs)$/.test(e.name))runtimeFiles.push(p)}}walk(path.join(root,'src'));walk(path.join(root,'server'));walk(path.join(root,'electron'));
 const local=runtimeFiles.flatMap(f=>read(path.relative(root,f)).split(/\r?\n/).filter(x=>/localStorage\./.test(x)));
-const operational=local.filter(x=>!/(bazaar_api_token|apiToken|setAuthToken|bazaar_current_user|bazaar:cash-updated|bazaar:inventory-updated)/.test(x));
+const operational=local.filter(x=>!/(bazaar_api_token|apiToken|TOKEN_KEY|setAuthToken|bazaar_current_user|bazaar:cash-updated|bazaar:inventory-updated)/.test(x));
 assert(operational.length===0,'Operational localStorage usage remains.');
 
 console.log('Security audit: PASS');

@@ -45,10 +45,8 @@
 /* Common buttons */
 .app .primary,
 .app .customerPrimary,
-.app .cashGatePrimary{background:var(--ui-primary);color:#fff;border:1px solid var(--ui-primary);font-weight:700}
 .app .primary:hover,
 .app .customerPrimary:hover,
-.app .cashGatePrimary:hover{background:var(--ui-primary-dark);border-color:var(--ui-primary-dark)}
 .app .secondary,
 .app .secondaryBtn,
 .app .textBtn,
@@ -112,10 +110,8 @@
 
 /* Modal consistency */
 .app .customerBackdrop,
-.app .cashGateOverlay{padding:18px;overflow:auto}
 .app .customerModal,
 .app .customerReceiptModal,
-.app .cashGateCard{width:min(640px,100%);max-height:min(90vh,900px);overflow:auto;border-radius:18px}
 .app .customerModalHead,
 .app .customerReceiptHead{position:sticky;top:0;background:#fff;z-index:2}
 

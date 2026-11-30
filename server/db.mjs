@@ -14,6 +14,11 @@ pool.on('error', (error) => {
   console.error('[postgres] idle client error:', error);
 });
 
+export async function healthCheck() {
+  const result = await pool.query('SELECT 1 AS ok');
+  return result.rows[0]?.ok === 1;
+}
+
 export async function query(text, params) {
   return pool.query(text, params);
 }
@@ -31,4 +36,8 @@ export async function withTransaction(work) {
   } finally {
     client.release();
   }
+}
+
+export async function withOptionalTransaction(client, work) {
+  return client ? work(client) : withTransaction(work);
 }

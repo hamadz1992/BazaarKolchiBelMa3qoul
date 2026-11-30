@@ -5,7 +5,6 @@ export async function api(path,options={}){const headers={'Content-Type':'applic
 if(!r.ok){
   // A saved desktop token can expire while the UI still considers the user
   // authenticated. Clear it on a 401 and notify the React shell so protected
-  // gates (especially the cash register) never get stuck on "يجب تسجيل الدخول".
   if(r.status===401 && token){
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem('bazaar_current_user');

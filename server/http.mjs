@@ -1,7 +1,27 @@
+import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+const requestContext = new AsyncLocalStorage();
+export function getRequestContext() { return requestContext.getStore() || null; }
+export function runWithRequestContext(context, callback) { return requestContext.run(context, callback); }
+
 const DEFAULT_CORS_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
+export function ensureRequestId(req) {
+  const incoming = String(req.headers['x-request-id'] || '').trim();
+  // Accept only a UUID-shaped caller id; otherwise generate an opaque server id.
+  req.requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(incoming)
+    ? incoming
+    : crypto.randomUUID();
+  return req.requestId;
+}
+
+function requestIdOf(res) {
+  return String(res.req?.requestId || '').trim() || crypto.randomUUID();
+}
+
 function allowedCorsOrigin(requestOrigin) {
-  if (requestOrigin === 'null') return 'null';
+  if (requestOrigin === 'null') return null;
   if (requestOrigin === 'https://appassets.androidplatform.net') return requestOrigin;
   if (!requestOrigin) return null;
   const configured = String(process.env.CORS_ORIGIN || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -15,6 +35,11 @@ export function sendJson(res, status, data) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('X-Request-ID', requestIdOf(res));
   const requestOrigin = res.req?.headers?.origin || '';
   const corsOrigin = allowedCorsOrigin(requestOrigin);
   if (corsOrigin) {
@@ -27,7 +52,8 @@ export function sendJson(res, status, data) {
 }
 
 export function sendError(res, status, message, details) {
-  sendJson(res, status, { ok: false, error: message, ...(details ? { details } : {}) });
+  const requestId = requestIdOf(res);
+  sendJson(res, status, { ok: false, error: message, requestId, ...(details ? { details } : {}) });
 }
 
 export async function readJson(req, maxBytes = 2 * 1024 * 1024) {

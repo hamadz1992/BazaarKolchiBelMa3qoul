@@ -50,3 +50,35 @@ export function isLikelyScannerBarcode(value) {
   const compact = raw.replace(/[\s\u00A0]+/g, '');
   return /^[0-9٠-٩۰-۹&é"'()\-è_çà=]+$/.test(compact);
 }
+export function matchesBarcodeOrText(query, textFields = [], barcodeFields = []) {
+  const raw = String(query ?? "").trim();
+  if (!raw) return true;
+
+  const compactRaw = raw.replace(/[\s\u00A0]+/g, "");
+  const scannerInput = compactRaw.length >= 4 && isLikelyScannerBarcode(raw);
+
+  // Convert AZERTY symbols only for scanner-shaped input.
+  // Ordinary French/Arabic text is never converted into barcode digits.
+  if (scannerInput) {
+    const needle = normalizeBarcode(raw).toLowerCase();
+    return barcodeFields.some(value =>
+      normalizeBarcode(value).toLowerCase().includes(needle)
+    );
+  }
+
+  const normalizeText = value => String(value ?? "")
+    .normalize("NFKD")
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+    .replace(/\u0640/g, "")
+    .replace(/[\u0622\u0623\u0624\u0625]/g, "ا")
+    .replace(/\u0649/g, "ي")
+    .replace(/\u0629/g, "ه")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[\s\u00A0]+/g, "");
+
+  const needle = normalizeText(raw);
+  return [...textFields, ...barcodeFields].some(value =>
+    normalizeText(value).includes(needle)
+  );
+}

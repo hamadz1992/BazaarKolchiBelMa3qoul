@@ -323,7 +323,6 @@ body:has(.posView){overflow:hidden}
 .fullViewBody .inventoryHeader > div:first-child,
 .fullViewBody .movementsHeader > div:first-child,
 .fullViewBody .salesHeader > div:first-child,
-.fullViewBody .cashHeader > div:first-child,
 .fullViewBody .usersHeader > div:first-child,
 .fullViewBody .permissionsHeader > div:first-child,
 .fullViewBody .reportsHeader > div:first-child,
@@ -344,7 +343,6 @@ body:has(.posView){overflow:hidden}
 .fullViewBody .inventoryHeader,
 .fullViewBody .movementsHeader,
 .fullViewBody .salesHeader,
-.fullViewBody .cashHeader,
 .fullViewBody .usersHeader,
 .fullViewBody .permissionsHeader,
 .fullViewBody .reportsHeader,
@@ -383,3 +381,15 @@ body:has(.posView){overflow:hidden}
 .fullViewBody .expensesView{
   margin-top:-16px !important;
 }
+/* إبقاء أزرار تبويب المصاريف/الموردين في الأعلى مع إنزالها قليلًا. */
+.fullViewBody .expensesView > .supplierTabs{
+  margin-top:8px !important;
+}
+/* Stocktake shortcut: calm blue, matching the existing home dashboard palette. */
+.homeCardStocktake .homeCardIcon{background:#eaf3ff!important;color:#1677ff!important}
+.homeCardStocktake .homeCardArrow{background:#edf5ff;color:#1677ff}
+.homeCard:nth-child(8) .homeCardIcon{background:#fff0f1;color:#e33b3f}
+.homeCard:nth-child(9) .homeCardIcon{background:#eafafa;color:#13a8a6}
+.homeCard:nth-child(10) .homeCardIcon{background:#edf5ff;color:#1677ff}
+.homeCard:nth-child(11) .homeCardIcon{background:#edf5ff;color:#1677ff}
+.homeCard:nth-child(12) .homeCardIcon{background:#f1edff;color:#6338dc}

@@ -82,7 +82,7 @@ const money=v=>{const n=Number(v||0);if(!Number.isFinite(n))return '0.00';return
 const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const deviceId=()=>{let v=localStorage.getItem(DEVICE_KEY);if(!v){v=uid();localStorage.setItem(DEVICE_KEY,v)}return v};
 
-let state={products:[],customers:[],sales:[],debtors:[],expenses:[],favorites:[],cash:null,user:null,online:navigator.onLine,connection:navigator.onLine?'unknown':'offline'};
+let state={products:[],customers:[],sales:[],debtors:[],expenses:[],favorites:[],user:null,online:navigator.onLine,connection:navigator.onLine?'unknown':'offline'};
 
 // Hardware barcode scanners act as keyboards: on a non-QWERTY layout (AZERTY, Arabic digits, etc.)
 // the digit keys they send can arrive as symbols instead of numbers. Normalize scanner input
@@ -210,17 +210,68 @@ async function login(){
     await bootstrap(true); renderAll();
   }catch(e){setStatus(e.message,'error')}
 }
+let bootstrapInFlight=null;
+let syncQueueInFlight=null;
+
 async function bootstrap(force=false,silent=false){
+  if(bootstrapInFlight)return bootstrapInFlight;
+  bootstrapInFlight=(async()=>{
   if(!token())return;
   try{
-    const data=await api('/mobile/bootstrap?limit=500');
+    const meta=(await all('meta')).find(x=>x.id==='bootstrap');
+    const previousCursor=meta?.at||null;
+    const since=!force&&previousCursor ? `&since=${encodeURIComponent(previousCursor)}` : '';
+    let data=await api(`/mobile/bootstrap?limit=500${since}`);
+    if(data.mode==='incremental' && data.fullSyncRequired){
+      data=await api('/mobile/bootstrap?limit=500');
+    }
+    const previousSales=await all('sales');
     state={...state,...data,online:true};
-    for(const s of ['products','customers','sales','debtors','expenses','favorites']){await clear(s);for(const row of (data[s]||[])) await put(s,{...row,id:row.id})}
+    const stores=['products','customers','sales','expenses'];
+    if(data.mode==='incremental' && !data.fullSyncRequired){
+      for(const store of stores){
+        const existing=new Map((await all(store)).map(row=>[String(row.id),row]));
+        for(const row of (data[store]||[])) existing.set(String(row.id),row);
+        await clear(store);
+        for(const row of existing.values()) await put(store,row);
+      }
+      if(data.debtorsChanged && Array.isArray(data.debtors)){
+        await clear('debtors');for(const row of data.debtors) await put('debtors',row);
+      }
+      if(Array.isArray(data.favorites)){
+        await clear('favorites');for(const row of data.favorites) await put('favorites',row);
+      }
+      // Only notify for sales created after the previous successful sync.
+      if(previousCursor) notifyNewDesktopSales(previousSales,data.sales||[]);
+    }else{
+      for(const store of [...stores,'debtors','favorites']){
+        await clear(store);for(const row of (data[store]||[])) await put(store,{...row,id:row.id});
+      }
+      // A full initial sync establishes the baseline; it must not notify old sales.
+    }
+    await loadLocal();
     await put('meta',{id:'bootstrap',at:data.serverTime||new Date().toISOString()});
     if(!silent)setStatus('تم','ok',{action:true});
   }catch(e){loadCartLocal();renderCart();
     state.online=navigator.onLine;if(!silent)setStatus(navigator.onLine?e.message:'وضع عدم الاتصال — البيانات المحلية قيد الاستخدام.','warn');await loadLocal()}
+  })();
+  try{return await bootstrapInFlight}finally{bootstrapInFlight=null}
 }
+function notifyNewDesktopSales(previousSales,changedSales){
+  const known=new Set((previousSales||[]).map(x=>String(x.id)));
+  for(const sale of (changedSales||[])){
+    if(!sale?.id || known.has(String(sale.id)) || sale.status==='cancelled')continue;
+    const invoice=sale.invoice_number||sale.invoiceNumber||'';
+    const total=money(sale.total||0);
+    const message=`فاتورة ${invoice} — ${total} دج`;
+    try{
+      if('Notification' in window && Notification.permission==='granted'){
+        new Notification('عملية بيع جديدة من البرنامج',{body:message,tag:`desktop-sale:${sale.id}`});
+      }
+    }catch{}
+  }
+}
+
 async function loadLocal(){
   for(const s of ['products','customers','sales','debtors','expenses','favorites']) state[s]=await all(s);
 }
@@ -229,6 +280,8 @@ async function enqueue(entityType,payload){
   await put('queue',row); return row;
 }
 async function syncQueue(silent=false){
+  if(syncQueueInFlight)return syncQueueInFlight;
+  syncQueueInFlight=(async()=>{
   const rows=(await all('queue')).sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
   let ok=0;
   for(const row of rows){
@@ -241,7 +294,7 @@ async function syncQueue(silent=false){
         // current balance. Refresh once and retry the payment before marking it
         // as failed. Other queue items must never be blocked by this failure.
         if(row.entityType==='customer_payment' && navigator.onLine){
-          await bootstrap(true,true);
+          await bootstrap(false,true);
           result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload})});
         }else{
           throw e;
@@ -257,6 +310,8 @@ async function syncQueue(silent=false){
   if(ok) await bootstrap(false,silent);
   renderQueue();
   return ok;
+  })();
+  try{return await syncQueueInFlight}finally{syncQueueInFlight=null}
 }
 async function syncNow(){
   if(!navigator.onLine)return setStatus('لا يوجد اتصال بالإنترنت. ستتم المزامنة تلقائيًا عند عودته.','warn');
@@ -268,7 +323,7 @@ function renderAll(){
   const paymentCustomer=$('paymentCustomer')?.value||'';
   const paymentAmount=$('paymentAmount')?.value??'';
   const paymentNote=$('paymentNote')?.value??'';
-  renderProducts();renderInventory();renderCustomers();renderSales();renderDebtors();renderHomeExtras();renderExpenses();renderFavorites();renderQueue();renderCash();renderOnline();renderStats();populateSelectors();
+  renderProducts();renderInventory();renderCustomers();renderSales();renderDebtors();renderHomeExtras();renderExpenses();renderFavorites();renderQueue();renderOnline();renderStats();populateSelectors();
   if($('paymentCustomer') && paymentCustomer && [...$('paymentCustomer').options].some(o=>o.value===paymentCustomer)) $('paymentCustomer').value=paymentCustomer;
   if($('paymentAmount')) $('paymentAmount').value=paymentAmount;
   if($('paymentNote')) $('paymentNote').value=paymentNote;
@@ -297,7 +352,7 @@ function renderStats(){
   set('statSales',state.sales.length);
   set('statProducts',state.products.length);
   set('statCustomers',state.customers.length);
-  const c=state.cash; set('statCash',c?`${money(c.balance||c.current_balance||0)} دج`:'—');
+
   set('inventoryCount',state.products.length);
 }
 
@@ -479,16 +534,6 @@ window.addEventListener('popstate',()=>{const id=location.hash.slice(1)||'homeSc
 function renderDebtors(){$('debtorsList').innerHTML=(state.debtors||[]).map(d=>`<div class="row"><span><b>${esc(d.name)}</b></span><strong>${money(d.balance)} دج</strong></div>`).join('')||'<p class="empty">لا توجد ديون.</p>'}
 function renderExpenses(){$('expensesList').innerHTML=(state.expenses||[]).slice(0,30).map(e=>`<div class="row"><span><b>${esc(e.description||e.note||'مصروف')}</b><small>${fmtDate(e.created_at)}</small></span><strong>${money(e.amount)} دج</strong></div>`).join('')||'<p class="empty">لا توجد مصاريف.</p>'}
 function renderFavorites(){$('favoritesList').innerHTML=(state.favorites||[]).map(f=>`<div class="row"><span>${esc(f.name||f.product_name||'منتج')}</span></div>`).join('')||'<p class="empty">لا توجد مفضلات.</p>'}
-function renderCash(){const c=state.cash;$('cashInfo').textContent=c?`الرصيد الحالي: ${money(c.balance||c.current_balance||0)} دج`:'لا توجد جلسة صندوق متاحة.'}
-
-
-const CART_KEY='bazaar_mobile_cart';
-async function saveCartLocal(){
-  try{
-    localStorage.setItem(CART_KEY,JSON.stringify(cart));
-    if($('cartSavedInfo')) $('cartSavedInfo').textContent=cart.length?'السلة محفوظة مؤقتًا':'';
-  }catch{}
-}
 function loadCartLocal(){
   try{
     const saved=JSON.parse(localStorage.getItem(CART_KEY)||'[]');
@@ -666,7 +711,7 @@ async function importExcel(){
     $('excelPreview').textContent=`تم الاستيراد: ${result.created} جديدة · ${result.updated} محدثة · ${result.skipped} متجاوزة`;
     setStatus('تم','ok',{action:true});
     selectedExcelBase64='';$('excelFile').value='';$('excelImportBtn').disabled=true;
-    await bootstrap(true,true);renderAll();
+    await bootstrap(false,true);renderAll();
   }catch(e){$('excelImportBtn').disabled=false;setStatus(e.message,'error')}
 }
 
@@ -787,7 +832,7 @@ async function autoDiscoverComputer(){
         localStorage.setItem(CONNECTION_MODE_KEY,'auto');
         if(status)status.textContent=`تم العثور على الكمبيوتر — ${connectionLabel(base)}`;
         renderConnectionModes();
-        await bootstrap(true,true);
+        await bootstrap(false,true);
         renderAll();
         return true;
       }
@@ -818,7 +863,7 @@ function initConnectionModes(){
     if(navigator.onLine) void bootstrap(true,true).then(()=>renderAll()).catch(()=>{});
   });
   const discover=$('discoverComputerBtn');
-  if(discover)discover.onclick=async()=>{discover.disabled=true;setStatus('جاري البحث عن كمبيوتر نقطة البيع…','info',{action:true});const found=await discoverComputer();discover.disabled=false;if(found){renderConnectionModes();setStatus('تم العثور على الكمبيوتر تلقائيًا.','ok',{action:true});try{await bootstrap(true,true);renderAll()}catch{}}else setStatus('لم يتم العثور عليه على الشبكة الحالية.','warn',{action:true})};
+  if(discover)discover.onclick=async()=>{discover.disabled=true;setStatus('جاري البحث عن كمبيوتر نقطة البيع…','info',{action:true});const found=await discoverComputer();discover.disabled=false;if(found){renderConnectionModes();setStatus('تم العثور على الكمبيوتر تلقائيًا.','ok',{action:true});try{await bootstrap(false,true);renderAll()}catch{}}else setStatus('لم يتم العثور عليه على الشبكة الحالية.','warn',{action:true})};
   const save=$('saveConnectionBtn');
   if(save)save.onclick=()=>{
     const li=$('localApiInput'),wi=$('wifiApiInput'),cl=$('cloudApiInput');
@@ -840,6 +885,18 @@ async function initMobile(){
     $('loginBtn').addEventListener('click',e=>{e.preventDefault();login()});
     $('loginBtn').type='button';
     $('syncBtn').onclick=syncNow;
+    const enableNotificationsBtn=$('enableNotificationsBtn');
+    if(enableNotificationsBtn)enableNotificationsBtn.onclick=async()=>{
+      try{
+        if(window.AndroidAuth?.requestNotificationPermission){
+          window.AndroidAuth.requestNotificationPermission();
+          setStatus('يرجى السماح بإشعارات التطبيق من نافذة أندرويد.','info',{autoHide:false});
+        }else if('Notification' in window){
+          const permission=await Notification.requestPermission();
+          setStatus(permission==='granted'?'تم تفعيل الإشعارات.':'لم يتم السماح بالإشعارات.','info');
+        }else setStatus('الإشعارات غير مدعومة في هذا المتصفح.','warn');
+      }catch(e){setStatus('تعذر تفعيل الإشعارات: '+e.message,'warn')}
+    };
     $('saleBtn').onclick=openPaymentModal;
     $('confirmSaleBtn').onclick=async()=>{closePaymentModal();await createSale()};
     $('closePaymentBtn').onclick=closePaymentModal;
@@ -892,7 +949,7 @@ async function initMobile(){
     });
 
     $('logoutBtn').onclick=()=>{localStorage.removeItem(TOKEN_KEY);location.reload()};
-    window.addEventListener('online',async()=>{state.online=true;renderOnline();setStatus('عاد الاتصال. جارٍ المزامنة…','ok');await syncQueue(true);await bootstrap(false,true);renderAll()});
+    window.addEventListener('online',async()=>{state.online=true;renderOnline();setStatus('عاد الاتصال. جارٍ المزامنة…','ok');try{await syncQueue(true);if(navigator.onLine)await bootstrap(false,true);renderAll()}catch(e){setStatus(`تعذر إكمال المزامنة: ${e.message}`,'warn')}});
     window.addEventListener('offline',async()=>{state.online=false;renderOnline();setStatus('انقطع الاتصال — سيستمر العمل محليًا.','warn')});
     state.online=navigator.onLine;
     if(token()){
@@ -903,7 +960,7 @@ async function initMobile(){
       setInterval(async()=>{
         if(!document.hidden && navigator.onLine && token()){
           try{
-            await bootstrap(true,true);
+            await bootstrap(false,true);
             // Never rebuild the whole UI while the payment dialog is being edited.
             // Rebuilding it every 5 seconds was resetting the customer selector.
             if($('paymentModal')?.hidden!==false) renderAll();
@@ -914,7 +971,7 @@ async function initMobile(){
       document.addEventListener('visibilitychange',async()=>{
         if(!document.hidden && navigator.onLine && token()){
           try{
-            await bootstrap(true,true);
+            await bootstrap(false,true);
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
           }catch{}
@@ -923,7 +980,7 @@ async function initMobile(){
       window.addEventListener('focus',async()=>{
         if(navigator.onLine && token()){
           try{
-            await bootstrap(true,true);
+            await bootstrap(false,true);
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
           }catch{}
@@ -951,7 +1008,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       const action=item.dataset.moreAction;
       close();
       if(typeof showScreen==='function'){
-        if(action==='sales'||action==='cash'||action==='expenses'||action==='favorites') showScreen('moreScreen');
+        if(action==='sales'||action==='expenses'||action==='favorites') showScreen('moreScreen');
       }
       return;
     }

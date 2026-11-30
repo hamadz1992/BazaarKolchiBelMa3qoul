@@ -1,5 +1,44 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Wire the backup/exit dialog from preload. Inline scripts are blocked by CSP.
+window.addEventListener('DOMContentLoaded', () => {
+  const sendChoice = (choice) => {
+    if (['save', 'exit', 'cancel', 'retry'].includes(choice)) ipcRenderer.send('close-backup-choice', choice);
+  };
+  document.addEventListener('click', (event) => {
+    const button = event.target?.closest?.('[data-choice]');
+    if (button) sendChoice(button.getAttribute('data-choice'));
+  });
+  const setBusy = () => {
+    document.getElementById('root')?.classList.add('busy');
+    const message = document.querySelector('.msg');
+    if (message) message.textContent = 'يرجى الانتظار، يتم حفظ بياناتك بأمان. لن يغلق البرنامج حتى اكتمال العملية.';
+  };
+  const renderButtons = (items) => {
+    const actions = document.querySelector('.actions');
+    if (!actions) return;
+    actions.replaceChildren();
+    for (const [choice, label, className] of items) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = className;
+      button.dataset.choice = choice; button.textContent = label;
+      actions.appendChild(button);
+    }
+  };
+  ipcRenderer.on('close-prompt:busy', setBusy);
+  ipcRenderer.on('close-prompt:failure', (_event, errorMessage) => {
+    document.getElementById('root')?.classList.remove('busy');
+    const message = document.querySelector('.msg');
+    if (message) message.textContent = 'تعذر إنشاء النسخة الاحتياطية: ' + String(errorMessage || 'خطأ غير معروف');
+    renderButtons([['retry','إعادة المحاولة','btn primary'],['exit','خروج بدون نسخة','btn secondary'],['cancel','إلغاء','btn ghost']]);
+  });
+  ipcRenderer.on('close-prompt:retry-busy', () => {
+    renderButtons([['save','حفظ نسخة والخروج','btn primary'],['exit','خروج بدون حفظ','btn secondary'],['cancel','إلغاء','btn ghost']]);
+    setBusy();
+  });
+});
+
+
 function withTimeout(promise, ms, message) {
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -15,6 +54,8 @@ contextBridge.exposeInMainWorld('desktopAPI', {
     'تعذر إعادة تركيز نافذة نقطة البيع.'
   ),
   getInfo: () => ipcRenderer.invoke('desktop:get-info'),
+  loadPOSLayout: () => ipcRenderer.invoke('desktop:pos-layout-load'),
+  savePOSLayout: (layout) => ipcRenderer.invoke('desktop:pos-layout-save', layout),
   setAuthToken: (token) => ipcRenderer.invoke('desktop:set-auth-token', token),
   checkForUpdates: () => ipcRenderer.invoke('desktop:update-check'),
   listPreviousVersions: () => ipcRenderer.invoke('desktop:update-versions'),
@@ -24,10 +65,20 @@ contextBridge.exposeInMainWorld('desktopAPI', {
     10000,
     'انتهت مهلة اكتشاف الطابعات.'
   ),
+  printThermalHtml: (payload) => withTimeout(
+    ipcRenderer.invoke('desktop:print-thermal-html', payload),
+    60000,
+    'انتهت مهلة الطباعة الحرارية المباشرة.'
+  ),
   printHtml: (payload) => withTimeout(
     ipcRenderer.invoke('desktop:print-html', payload),
     18000,
     'انتهت مهلة الطباعة. لم يستجب نظام الطباعة في Windows.'
+  ),
+  savePdf: (payload) => withTimeout(
+    ipcRenderer.invoke('desktop:save-pdf', payload),
+    30000,
+    'انتهت مهلة حفظ ملف PDF.'
   ),
   openPath: (target) => ipcRenderer.invoke('desktop:open-path', target),
   notifyCashUpdated: () => ipcRenderer.send('desktop:cash-updated'),

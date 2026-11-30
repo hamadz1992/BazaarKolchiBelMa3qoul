@@ -1,0 +1,140 @@
+/*
+  Bazaar compact desktop / TV layout.
+  Target: 1152x864 and nearby desktop viewports.
+  UI-only overrides: no receipt, label, USB or printer-driver rules.
+*/
+
+/* Home dashboard: keep the greeting, status tiles and module cards inside
+   shorter TV viewports without enlarging the cards. */
+@media (min-width: 901px) and (max-width: 1280px) {
+  .homeStage {
+    width: calc(100% - 40px);
+    padding: 14px 0 16px;
+    justify-content: flex-start;
+  }
+  .homeHero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .homeGreeting { font-size: 21px; }
+  .homeStatus { gap: 7px; }
+  .homeStatusCard {
+    min-height: 60px;
+    padding: 7px 8px;
+    gap: 7px;
+    border-radius: 11px;
+  }
+  .homeStatusIcon { width: 34px; height: 34px; border-radius: 9px; }
+  .homeStatusCard small { font-size: 10px; }
+  .homeStatusCard strong { font-size: 11px; }
+  .homeGrid { gap: 11px; }
+  .homeCard {
+    min-height: 116px;
+    padding: 15px 15px 14px;
+    gap: 11px;
+    border-radius: 13px;
+  }
+  .homeCardIcon { width: 46px; height: 46px; border-radius: 11px; }
+  .homeCard strong { font-size: 15px; }
+  .homeCard small { font-size: 10px; margin-top: 5px; }
+  .homeCardArrow {
+    width: 27px;
+    height: 27px;
+    left: 10px;
+    bottom: 10px;
+  }
+}
+
+/* Short TV viewport: compact the printer configuration and make long
+   settings independently scrollable instead of pushing controls off-screen. */
+@media (min-width: 901px) and (max-width: 1200px) {
+  .fullViewBody { padding: 10px 12px 14px; }
+  .printerManager {
+    max-width: none;
+    padding: 10px;
+  }
+  .pmTitle {
+    margin-bottom: 10px;
+    gap: 10px;
+  }
+  .pmTitle h1 { font-size: 22px; }
+  .pmTitle p { margin-top: 3px; font-size: 11px; }
+  .pmTitle > button { padding: 7px 11px; }
+  .printLayout {
+    grid-template-columns: minmax(250px, 0.78fr) minmax(0, 1.5fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .printSettings { min-width: 0; }
+  .printSettings > .settingsCard:first-child {
+    max-height: calc(100vh - 170px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px;
+    margin-bottom: 9px;
+  }
+  .printSettings > .settingsCard.autoCard {
+    padding: 12px;
+    margin-bottom: 9px;
+  }
+  .settingsCard h2, .previewCard h2 {
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+  .settingsCard > label:not(.auto) {
+    font-size: 11px;
+    margin: 9px 0 5px;
+  }
+  .settingsCard select,
+  .settingsCard input:not([type=checkbox]),
+  .settingsCard textarea {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .paperChoices button { padding: 6px 4px; font-size: 11px; }
+  .toggleList { gap: 2px; }
+  .toggleList label, .auto {
+    font-size: 11px;
+    padding: 3px 0;
+    gap: 8px;
+  }
+  .copies { margin: 9px 0; padding: 7px 0; font-size: 12px; }
+  .copies button { width: 29px; height: 29px; }
+  .previewCard {
+    min-height: 0;
+    padding: 12px;
+  }
+  .previewFrameWrap {
+    min-height: 420px;
+    max-height: calc(100vh - 280px);
+    padding: 10px;
+  }
+  .previewActions {
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .previewActions button {
+    padding: 7px 5px;
+    font-size: 11px;
+  }
+  .shopSettings {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    min-width: 0;
+  }
+  .shopSettings .settingsCard {
+    min-width: 0;
+    padding: 12px;
+    margin-bottom: 0;
+  }
+}
+
+/* Keep ordinary content usable at this resolution: tables may scroll
+   horizontally, but the whole module remains vertically reachable. */
+@media (min-width: 901px) and (max-width: 1200px) {
+  .fullViewBody { overflow: auto; }
+  .fullViewStage { min-height: 0; }
+}

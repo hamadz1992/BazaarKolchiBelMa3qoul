@@ -36,10 +36,9 @@
         <button class="statCard" data-tab="saleScreen"><span>🧾</span><small>المبيعات</small><strong id="statSales">0</strong><em>عملية</em></button>
         <button class="statCard" data-tab="inventoryScreen"><span>📦</span><small>المنتجات</small><strong id="statProducts">0</strong><em>منتج</em></button>
         <button class="statCard" data-tab="customersScreen"><span>👥</span><small>العملاء</small><strong id="statCustomers">0</strong><em>عميل</em></button>
-        <button class="statCard" data-tab="moreScreen"><span>💰</span><small>الصندوق</small><strong id="statCash">—</strong><em>الرصيد</em></button>
       </div>
       <div class="card quickCard"><div class="sectionTitle"><span class="sectionIcon">⚡</span><h3>الوصول السريع</h3></div><div class="quickGrid"><button class="quickBtn primary" data-tab="saleScreen">بيع جديد</button><button class="quickBtn" data-tab="inventoryScreen">المخزون</button><button class="quickBtn" data-tab="customersScreen">العملاء</button><button class="quickBtn" data-tab="moreScreen">المزيد</button></div></div>
-      <div class="card syncCard"><div><b>حالة المزامنة</b><p id="syncInfo" class="subtle">جاهز</p></div><span class="queueBadge">الطابور: <b id="queueCount">0</b></span></div>
+      <div class="card syncCard"><div><b>حالة المزامنة</b><p id="syncInfo" class="subtle">جاهز</p></div><button id="enableNotificationsBtn" class="quickBtn" type="button">تفعيل إشعارات البيع</button><span class="queueBadge">الطابور: <b id="queueCount">0</b></span></div>
     </section>
 
     <section id="saleScreen" class="screen saleScreen" hidden>
@@ -136,7 +135,6 @@
       <div class="sectionBar"><div><span class="eyebrow">إدارة</span><h2>المزيد</h2></div></div>
       <div class="moreGrid">
         <div class="card"><div class="sectionTitle"><span class="sectionIcon">🧾</span><h3>آخر المبيعات</h3></div><div id="salesList" class="list"></div></div>
-        <div class="card"><div class="sectionTitle"><span class="sectionIcon">💰</span><h3>الصندوق</h3></div><p id="cashInfo" class="cashValue">—</p></div>
         <div class="card"><div class="sectionTitle"><span class="sectionIcon">💸</span><h3>المصاريف</h3></div><div class="formStack"><input id="expenseDescription" placeholder="وصف المصروف"><input id="expenseAmount" type="number" step="1" inputmode="decimal" placeholder="المبلغ"><button id="expenseBtn" class="primary" type="button">حفظ المصروف</button></div><div id="expensesList" class="list"></div></div>
         <div class="card"><div class="sectionTitle"><span class="sectionIcon">⭐</span><h3>المفضلة</h3></div><div id="favoritesList" class="list"></div></div>
       </div>

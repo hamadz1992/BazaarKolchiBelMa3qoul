@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ArrowRight, Edit3, Plus, Ruler, Tags, Trash2 } from "lucide-react";
 import "./catalog.css";
 import { api, apiEnabled } from "./api-client.js";
+import { subscribeDataChanged, affectsDomains, DATA_DOMAINS, emitDataChanged } from "./data-events.js";
 
 function Manager({ type }) {
   const isCategories = type === "categories";
@@ -27,6 +28,9 @@ function Manager({ type }) {
 
   useEffect(() => {
     refresh();
+    const unsub = subscribeDataChanged(e => { if (affectsDomains(e,[DATA_DOMAINS.PRODUCTS])) refresh(); });
+    const timer = setInterval(() => { if (document.visibilityState !== "hidden") refresh(); }, 5000);
+    return () => { unsub?.(); clearInterval(timer); };
   }, [remote, isCategories]);
 
   const save = async (e) => {
@@ -48,6 +52,7 @@ function Manager({ type }) {
       await refresh();
       setName("");
       setEditing(null);
+      emitDataChanged([DATA_DOMAINS.PRODUCTS], { source: "catalog-save" });
     } catch (err) {
       window.alert(err?.message || "تعذر الحفظ");
     }
@@ -65,6 +70,7 @@ function Manager({ type }) {
     try {
       await api(`${isCategories ? "/catalog/categories" : "/catalog/units"}/${item.id}`, { method: "DELETE" });
       await refresh();
+      emitDataChanged([DATA_DOMAINS.PRODUCTS], { source: "catalog-delete" });
     } catch (err) {
       window.alert(err?.message || "تعذر الحذف");
     }

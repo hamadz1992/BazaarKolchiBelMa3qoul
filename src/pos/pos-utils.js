@@ -1,5 +1,9 @@
 export const money = n => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
 
+// Amount followed by the currency, e.g. "500.00 دج". The LRI/PDI marks keep the
+// whole run in left-to-right order even inside right-to-left containers.
+export const dzd = n => `\u200E${money(n)}\u00A0دج\u200E`;
+
 export function formatInvoiceNumber(value) {
   const digits = String(value ?? "").replace(/\D/g, "");
   if (!digits) return String(value ?? "");
@@ -84,4 +88,15 @@ export function ean13Data(value = "") {
   const bars = [];
   for (let i = 0; i < pattern.length; i++) if (pattern[i] === "1") bars.push({ x: i, width: 1 });
   return { full, pattern, bars, width: pattern.length };
+}
+
+
+// Counts distinct product lines by product identity, not the sum of quantities.
+export function countDistinctInvoiceProducts(items = []) {
+  const keys = new Set();
+  for (const item of Array.isArray(items) ? items : []) {
+    const identity = item?.product_id ?? item?.productId ?? item?.id ?? item?.barcode ?? item?.name;
+    if (identity != null && String(identity).trim()) keys.add(String(identity).trim());
+  }
+  return keys.size;
 }

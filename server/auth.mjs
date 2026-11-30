@@ -12,29 +12,78 @@ function normalizeClientIp(value){ return String(value || 'unknown').replace(/^:
 async function enforceLoginLimit(username, clientIp){
   const keyUsername=String(username||'').trim().slice(0,120);
   const ip=normalizeClientIp(clientIp);
-  const row=(await query(`SELECT * FROM auth_login_attempts WHERE username=$1 AND client_ip=$2 LIMIT 1`,[keyUsername,ip])).rows[0];
-  if(!row) return {username:keyUsername,clientIp:ip};
-  const now=Date.now();
-  if(row.blocked_until && new Date(row.blocked_until).getTime()>now){ const e=new Error('محاولات تسجيل الدخول كثيرة. حاول بعد قليل.'); e.statusCode=429; throw e; }
-  if(now-new Date(row.first_failed_at).getTime()>LOGIN_WINDOW_MS){ await query(`DELETE FROM auth_login_attempts WHERE username=$1 AND client_ip=$2`,[keyUsername,ip]); return {username:keyUsername,clientIp:ip}; }
-  return {username:keyUsername,clientIp:ip,failedCount:Number(row.failed_count||0)};
+  return withTransaction(async client=>{
+    // Serialize attempts for the same username across all IPs. This closes the
+    // check-then-increment race when several login requests arrive together.
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`,[keyUsername]);
+    const row=(await client.query(`SELECT * FROM auth_login_attempts WHERE username=$1 AND client_ip=$2 LIMIT 1`,[keyUsername,ip])).rows[0];
+    const aggregate=(await client.query(`
+      SELECT COALESCE(SUM(failed_count),0) AS failed_count,
+             MAX(blocked_until) AS blocked_until,
+             MIN(first_failed_at) AS first_failed_at
+      FROM auth_login_attempts
+      WHERE username=$1 AND first_failed_at > now() - interval '10 minutes'`,[keyUsername])).rows[0];
+    const now=Date.now();
+    if(aggregate?.blocked_until && new Date(aggregate.blocked_until).getTime()>now){
+      const e=new Error('محاولات تسجيل الدخول كثيرة. حاول بعد قليل.'); e.statusCode=429; throw e;
+    }
+    if(Number(aggregate?.failed_count||0)>=LOGIN_MAX_FAILURES){
+      const blockedUntil=new Date(now+LOGIN_BLOCK_MS);
+      await client.query(`UPDATE auth_login_attempts SET blocked_until=$2,updated_at=now() WHERE username=$1`,[keyUsername,blockedUntil]);
+      const e=new Error('محاولات تسجيل الدخول كثيرة. حاول بعد قليل.'); e.statusCode=429; throw e;
+    }
+    if(!row) return {username:keyUsername,clientIp:ip,failedCount:0,aggregateFailedCount:Number(aggregate?.failed_count||0)};
+    if(now-new Date(row.first_failed_at).getTime()>LOGIN_WINDOW_MS){
+      await client.query(`DELETE FROM auth_login_attempts WHERE username=$1 AND client_ip=$2`,[keyUsername,ip]);
+      return {username:keyUsername,clientIp:ip,failedCount:0,aggregateFailedCount:0};
+    }
+    return {username:keyUsername,clientIp:ip,failedCount:Number(row.failed_count||0),aggregateFailedCount:Number(aggregate?.failed_count||0)};
+  });
 }
 
 async function recordLoginFailure(username,clientIp){
-  const now=new Date();
-  const current=await enforceLoginLimit(username,clientIp).catch(e=>null);
   const keyUsername=String(username||'').trim().slice(0,120), ip=normalizeClientIp(clientIp);
-  if(current?.failedCount===undefined){ await query(`INSERT INTO auth_login_attempts(username,client_ip,failed_count,first_failed_at,blocked_until,updated_at) VALUES($1,$2,1,now(),NULL,now()) ON CONFLICT(username,client_ip) DO UPDATE SET failed_count=1,first_failed_at=now(),blocked_until=NULL,updated_at=now()`,[keyUsername,ip]); return; }
-  const next=Number(current.failedCount||0)+1;
-  const blocked=next>=LOGIN_MAX_FAILURES ? new Date(now.getTime()+LOGIN_BLOCK_MS) : null;
-  await query(`INSERT INTO auth_login_attempts(username,client_ip,failed_count,first_failed_at,blocked_until,updated_at) VALUES($1,$2,$3,now(),$4,now()) ON CONFLICT(username,client_ip) DO UPDATE SET failed_count=$3,blocked_until=$4,updated_at=now()`,[keyUsername,ip,next,blocked]);
+  await withTransaction(async client=>{
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`,[keyUsername]);
+    const aggregate=(await client.query(`
+      SELECT COALESCE(SUM(failed_count),0) AS failed_count,
+             MAX(blocked_until) AS blocked_until
+      FROM auth_login_attempts
+      WHERE username=$1 AND first_failed_at > now() - interval '10 minutes'`,[keyUsername])).rows[0];
+    const now=Date.now();
+    if(aggregate?.blocked_until && new Date(aggregate.blocked_until).getTime()>now){
+      const e=new Error('محاولات تسجيل الدخول كثيرة. حاول بعد قليل.'); e.statusCode=429; throw e;
+    }
+    const totalBefore=Number(aggregate?.failed_count||0);
+    if(totalBefore>=LOGIN_MAX_FAILURES){
+      const blockedUntil=new Date(now+LOGIN_BLOCK_MS);
+      await client.query(`UPDATE auth_login_attempts SET blocked_until=$2,updated_at=now() WHERE username=$1`,[keyUsername,blockedUntil]);
+      const e=new Error('محاولات تسجيل الدخول كثيرة. حاول بعد قليل.'); e.statusCode=429; throw e;
+    }
+    const blocked=totalBefore+1>=LOGIN_MAX_FAILURES ? new Date(now+LOGIN_BLOCK_MS) : null;
+    const existing=(await client.query(`SELECT first_failed_at FROM auth_login_attempts WHERE username=$1 AND client_ip=$2 FOR UPDATE`,[keyUsername,ip])).rows[0];
+    if(existing && now-new Date(existing.first_failed_at).getTime()<=LOGIN_WINDOW_MS){
+      await client.query(`UPDATE auth_login_attempts SET failed_count=failed_count+1,blocked_until=$3,updated_at=now() WHERE username=$1 AND client_ip=$2`,[keyUsername,ip,blocked]);
+    } else {
+      await client.query(`
+        INSERT INTO auth_login_attempts(username,client_ip,failed_count,first_failed_at,blocked_until,updated_at)
+        VALUES($1,$2,1,now(),$3,now())
+        ON CONFLICT(username,client_ip) DO UPDATE SET
+          failed_count=1,
+          first_failed_at=now(),
+          blocked_until=$3,
+          updated_at=now()`,[keyUsername,ip,blocked]);
+    }
+    await client.query(`INSERT INTO audit_logs(action,entity_type,payload) VALUES('LOGIN_FAILED','auth',$1::jsonb)`,[JSON.stringify({username:keyUsername,client_ip:ip})]);
+  });
 }
 
-async function clearLoginFailures(username,clientIp){await query(`DELETE FROM auth_login_attempts WHERE username=$1 AND client_ip=$2`,[String(username||'').trim().slice(0,120),normalizeClientIp(clientIp)]);}
+async function clearLoginFailures(username){await query(`DELETE FROM auth_login_attempts WHERE username=$1`,[String(username||'').trim().slice(0,120)]);}
+async function cleanupExpiredSessions(){await query(`DELETE FROM auth_sessions WHERE expires_at <= now()`);}
 
 function validateStrongPassword(password, field = 'كلمة المرور') {
   const value = String(password || '');
-  if (!/^\d{6}$/.test(value)) {
+  if (!/^\d{2,6}$/.test(value)) {
     const e = new Error(`${field} يجب أن تتكون من 6 أرقام فقط.`);
     e.statusCode = 400;
     throw e;
@@ -55,29 +104,16 @@ function verifyPassword(password, encoded) {
 function tokenHash(token) { return crypto.createHash('sha256').update(token).digest('hex'); }
 
 export async function ensureAdmin() {
-  validateStrongPassword(ADMIN_PASSWORD, 'ADMIN_PASSWORD');
   const r = await query(`SELECT id FROM users WHERE username='admin' LIMIT 1`);
   let userId=r.rows[0]?.id;
   if (!userId) {
+    validateStrongPassword(ADMIN_PASSWORD, 'ADMIN_PASSWORD');
     const created=await query(`INSERT INTO users(name,username,password_hash,active,password_changed_at) VALUES($1,$2,$3,true,now()) RETURNING id`,['مدير المحل','admin',hashPassword(ADMIN_PASSWORD)]);
     userId=created.rows[0].id;
   } else {
-    // Keep the existing admin account, but synchronize its password with
-    // ADMIN_PASSWORD from the environment. This also repairs databases that
-    // were created before the security hardening.
-    const current = await query(`SELECT password_hash FROM users WHERE id=$1 LIMIT 1`, [userId]);
-    const currentHash = current.rows[0]?.password_hash;
-    if (!currentHash || !verifyPassword(ADMIN_PASSWORD, currentHash)) {
-      await query(
-        `UPDATE users
-            SET password_hash=$1,
-                password_changed_at=now(),
-                updated_at=now()
-          WHERE id=$2`,
-        [hashPassword(ADMIN_PASSWORD), userId]
-      );
-      await query(`DELETE FROM auth_sessions WHERE user_id=$1`, [userId]);
-    }
+    // ADMIN_PASSWORD is a bootstrap secret only. Once the admin account exists,
+    // its password is managed by the application and must not be overwritten
+    // on every server restart.
     const role=await query(`SELECT r.id FROM roles r WHERE r.name='مدير' LIMIT 1`);
     if(role.rows[0]) await query(`INSERT INTO user_roles(user_id,role_id) VALUES($1,$2) ON CONFLICT DO NOTHING`,[userId,role.rows[0].id]);
   }
@@ -86,11 +122,15 @@ export async function ensureAdmin() {
 }
 
 export async function login(username,password,clientIp='unknown') {
+  await cleanupExpiredSessions();
   await enforceLoginLimit(username,clientIp);
   const r=await query(`SELECT id,name,username,password_hash,active FROM users WHERE username=$1 LIMIT 1`,[String(username||'').trim()]);
   const u=r.rows[0];
   if(!u || !u.active || !verifyPassword(password,u.password_hash)) { await recordLoginFailure(username,clientIp); const e=new Error('اسم المستخدم أو كلمة المرور غير صحيحة.'); e.statusCode=401; throw e; }
-  await clearLoginFailures(username,clientIp);
+  await clearLoginFailures(username);
+  // Remove expired sessions opportunistically so the session table does not grow
+  // indefinitely on stores that do not run a separate maintenance job.
+  await query(`DELETE FROM auth_sessions WHERE expires_at <= now()`);
   const token=crypto.randomBytes(32).toString('base64url');
   const expires=new Date(Date.now()+SESSION_DAYS*86400000);
   await query(`INSERT INTO auth_sessions(user_id,token_hash,expires_at) VALUES($1,$2,$3)`,[u.id,tokenHash(token),expires]);
@@ -112,6 +152,10 @@ export async function requirePermission(req, code) {
   const r=await query(`SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$1 AND p.code=$2 LIMIT 1`,[u.id,code]);
   if(!r.rowCount){const e=new Error('ليس لديك صلاحية لتنفيذ هذه العملية.');e.statusCode=403;throw e;}
   return u;
+}
+export async function getUserPermissions(userId) {
+  const r=await query(`SELECT p.code FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$1`,[userId]);
+  return new Set(r.rows.map(row => row.code));
 }
 export async function logout(req){const h=req.headers.authorization||'';if(h.startsWith('Bearer ')) await query(`DELETE FROM auth_sessions WHERE token_hash=$1`,[tokenHash(h.slice(7).trim())]);}
 export { hashPassword, validateStrongPassword };

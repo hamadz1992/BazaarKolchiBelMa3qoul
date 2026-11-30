@@ -326,3 +326,71 @@
 .rangeWrap{flex:0 0 auto}
 .rangeSelect{min-width:82px}
 .statsRow .link,.notice.stock button,.textBtn{cursor:pointer}
+
+/* لوحة التحكم — بطاقات علوية صغيرة وواضحة */
+.statsRow .stat{
+  height:92px !important;
+  min-height:92px !important;
+  padding:8px 10px !important;
+  border-radius:10px !important;
+}
+.statsRow .statIcon{
+  width:28px !important;
+  height:28px !important;
+  top:7px !important;
+  right:7px !important;
+}
+.statsRow .statTitle{
+  min-height:22px !important;
+  padding-inline:30px 2px !important;
+  font-size:10px !important;
+  line-height:1.15 !important;
+}
+.statsRow .statValue{
+  margin-top:5px !important;
+  font-size:clamp(13px,1.1vw,16px) !important;
+  line-height:1 !important;
+}
+.statsRow .statUnit{
+  margin-top:2px !important;
+  font-size:8px !important;
+}
+.statsRow .statNote{display:none !important;}
+.statsRow .link{
+  font-size:8px !important;
+  margin-top:auto !important;
+}
+.statOpsItems .statTitle{
+  margin-bottom:3px !important;
+}
+.statOpsItems .statDual{
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  gap:0 !important;
+  margin-top:2px !important;
+  direction:rtl !important;
+}
+.statOpsItems .statDual > div{
+  flex:1 1 0 !important;
+  min-width:0 !important;
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:center !important;
+  justify-content:center !important;
+  line-height:1 !important;
+}
+.statOpsItems .statDual > div + div{
+  border-right:1px solid #e8edf4 !important;
+}
+.statOpsItems .statDual strong{
+  font-size:16px !important;
+  line-height:1 !important;
+  font-weight:800 !important;
+}
+.statOpsItems .statDual span{
+  margin-top:3px !important;
+  font-size:8px !important;
+  line-height:1 !important;
+}
+.statsRow + .mainGrid{margin-top:8px !important;}

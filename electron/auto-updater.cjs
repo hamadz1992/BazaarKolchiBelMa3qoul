@@ -5,9 +5,36 @@ const https = require('https');
 const http = require('http');
 const { app, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const { prepareCurrentVersionBackup } = require('./updater.cjs');
 
 const API_BASE = (process.env.VITE_API_URL || 'http://127.0.0.1:8787/api').replace(/\/$/, '');
 const UPDATE_LOG = path.join(app.getPath('userData'), 'update.log');
+const UPDATE_INSTALL_MARKER = path.join(app.getPath('userData'), 'update-install.marker.json');
+let updateCheckInFlight = null;
+
+function writeInstallMarker(version) {
+  try {
+    fs.writeFileSync(UPDATE_INSTALL_MARKER, JSON.stringify({ version, startedAt: new Date().toISOString(), pid: process.pid }), 'utf8');
+  } catch {}
+}
+
+function recordPreviousInstallTiming() {
+  try {
+    if (!fs.existsSync(UPDATE_INSTALL_MARKER)) return;
+    const marker = JSON.parse(fs.readFileSync(UPDATE_INSTALL_MARKER, 'utf8'));
+    const started = Date.parse(marker.startedAt);
+    if (!Number.isFinite(started)) return;
+    const elapsedSeconds = Math.max(0, (Date.now() - started) / 1000);
+    log('INFO', `Previous update installation timing: ${marker.version || 'unknown'} -> current ${app.getVersion()} in ${elapsedSeconds.toFixed(1)}s`);
+    fs.unlinkSync(UPDATE_INSTALL_MARKER);
+  } catch (error) {
+    log('WARN', 'Could not process previous update install marker', error);
+  }
+}
+
+process.once('exit', () => {
+  try { log('INFO', `Electron process exiting for update/install. PID: ${process.pid}`); } catch {}
+});
 
 function log(level, message, error) {
   const text = `[${new Date().toISOString()}] [${level}] ${message}${error ? ` ${error.stack || error.message || error}` : ''}\n`;
@@ -19,6 +46,8 @@ function log(level, message, error) {
   else console.log(text.trim());
 }
 
+recordPreviousInstallTiming();
+
 autoUpdater.logger = {
   info: (message) => log('INFO', String(message)),
   warn: (message) => log('WARN', String(message)),
@@ -29,7 +58,7 @@ autoUpdater.logger = {
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = false;
 autoUpdater.autoRunAppAfterInstall = true;
-autoUpdater.disableDifferentialDownload = true;
+autoUpdater.disableDifferentialDownload = false;
 
 function requestJson(url, token) {
   return new Promise((resolve, reject) => {
@@ -62,19 +91,6 @@ function requestJson(url, token) {
   });
 }
 
-async function backupDatabase(token) {
-  if (!token) throw new Error('سجّل الدخول أولًا حتى يتم أخذ نسخة احتياطية من قاعدة البيانات.');
-  const result = await requestJson(`${API_BASE}/backup/create`, token);
-  if (!result?.path || !fs.existsSync(result.path)) {
-    throw new Error('تعذر إنشاء نسخة قاعدة البيانات قبل التحديث.');
-  }
-  const backupDir = path.join(app.getPath('userData'), 'Backups');
-  await fsp.mkdir(backupDir, { recursive: true });
-  const destination = path.join(backupDir, `database-before-update-${app.getVersion()}.dump`);
-  await fsp.copyFile(result.path, destination);
-  log('INFO', `Database backup created: ${destination}`);
-  return destination;
-}
 
 function waitForDownloadedUpdate() {
   return new Promise((resolve, reject) => {
@@ -100,7 +116,7 @@ function waitForDownloadedUpdate() {
   });
 }
 
-async function checkForUpdates(options = {}) {
+async function performUpdateCheck(options = {}) {
   if (!app.isPackaged || process.platform !== 'win32') {
     return { ok: true, available: false, skipped: true, current: app.getVersion() };
   }
@@ -118,6 +134,13 @@ async function checkForUpdates(options = {}) {
     }
 
     const remoteVersion = result.updateInfo.version;
+
+    // Startup checks are deliberately silent: report availability to the caller
+    // without opening a confirmation dialog. The user can update from Settings.
+    if (options.silent) {
+      return { ok: true, available: true, version: remoteVersion, silent: true };
+    }
+
     const token = options.token || '';
     if (!token) {
       return { ok: true, available: true, version: remoteVersion, requiresLogin: true };
@@ -137,7 +160,8 @@ async function checkForUpdates(options = {}) {
       return { ok: true, available: true, postponed: true, version: remoteVersion };
     }
 
-    await backupDatabase(token);
+    // Snapshot the current installer and matching database before updating.
+    await prepareCurrentVersionBackup(token);
     log('INFO', `Starting official electron-updater download: ${remoteVersion}`);
 
     const downloadedPromise = waitForDownloadedUpdate();
@@ -147,19 +171,30 @@ async function checkForUpdates(options = {}) {
 
     // electron-updater 6.x: silent NSIS install + force relaunch after installation.
     // This replaces the custom PowerShell installer that previously failed to relaunch.
+    writeInstallMarker(remoteVersion);
+    log('INFO', `Calling quitAndInstall for ${remoteVersion}; installer handoff starts now.`);
     autoUpdater.quitAndInstall(true, true);
     return { ok: true, available: true, updated: true, version: remoteVersion };
   } catch (error) {
     log('ERROR', 'Update failed', error);
-    if (options.silent) return { ok: false, error: error?.message || String(error) };
+    if (options.silent) return { ok: false, error: 'تعذر تحديث البرنامج حاليًا. تحقق من اتصال الإنترنت وحاول مرة أخرى لاحقًا.' };
     await dialog.showMessageBox({
       type: 'warning',
       title: 'تعذر تحديث البرنامج',
-      message: error?.message || 'حدث خطأ أثناء التحديث.',
-      detail: `يمكن مراجعة سجل التحديث هنا:\n${UPDATE_LOG}`
+      message: 'تعذر تحديث البرنامج حاليًا. تحقق من اتصال الإنترنت وحاول مرة أخرى لاحقًا.',
+      buttons: ['حسنًا']
     });
-    return { ok: false, error: error?.message || String(error) };
+    return { ok: false, error: 'تعذر تحديث البرنامج حاليًا. تحقق من اتصال الإنترنت وحاول مرة أخرى لاحقًا.' };
   }
+}
+
+function checkForUpdates(options = {}) {
+  // Coalesce simultaneous startup/login/close checks into one updater request.
+  if (updateCheckInFlight) return updateCheckInFlight;
+  updateCheckInFlight = performUpdateCheck(options).finally(() => {
+    updateCheckInFlight = null;
+  });
+  return updateCheckInFlight;
 }
 
 module.exports = { checkForUpdates, updateLogPath: UPDATE_LOG };

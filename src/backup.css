@@ -247,3 +247,27 @@
     padding-top:0;
   }
 }
+
+/* Combined latest-backup summary and restore list */
+.backupHistory{min-height:0;grid-column:1/-1;}
+.latestBackupInfo{border:1px solid #e7ebf2;background:linear-gradient(135deg,#f8fafc,#fff);border-radius:10px;padding:11px 13px;margin-top:10px;}
+.latestBackupTitle{display:flex;align-items:center;gap:8px;color:#475467;font-size:12px;flex-wrap:wrap;}
+.latestBackupTitle svg{color:#e91e63;flex:none;}
+.latestBackupTitle span{margin-right:auto;color:#7b8798;font-size:11px;}
+.latestBackupDetails{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;direction:ltr;}
+.latestBackupDetails b{font-size:12px;color:#27364a;word-break:break-all;}
+.latestBackupDetails small{color:#667085;white-space:nowrap;}
+.backupHistoryList{max-height:270px;margin-top:10px;}
+.backupHistory .restoreRow{background:#fff;}
+@media(max-width:760px){.backupHistory{grid-column:auto}.latestBackupTitle span{margin-right:0}.latestBackupDetails{align-items:flex-start;flex-direction:column;gap:4px}}
+
+/* Place backup history and automatic backup side-by-side */
+@media (min-width: 761px){
+  .backupGrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;}
+  .backupHistory{grid-column:auto;}
+  .backupHistory,.autoBackup{width:100%;min-width:0;}
+}
+@media (max-width:760px){
+  .backupGrid{grid-template-columns:minmax(0,1fr);}
+  .backupHistory,.autoBackup{grid-column:auto;}
+}

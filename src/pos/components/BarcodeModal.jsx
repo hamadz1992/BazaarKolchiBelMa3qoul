@@ -1,3 +1,4 @@
+import { dzd } from "../pos-utils.js";
 import React from "react";
 import { Barcode, Edit3, Package, Save, X } from "lucide-react";
 import { money } from "../pos-utils.js";
@@ -37,7 +38,7 @@ export default function BarcodeModal({
           <div className="barcodeProductIcon"><Package size={34} /></div>
           <div className="barcodeProductInfo">
             <h3>{product.name}</h3><span>الباركود: {product.barcode}</span>
-            <div className="barcodeProductMeta"><b>{money(product.price)} دج</b><span>المخزون: {product.stock}</span><span>{product.category || "بدون تصنيف"}</span></div>
+            <div className="barcodeProductMeta"><b>{dzd(product.price)}</b><span>المخزون: {product.stock}</span><span>{product.category || "بدون تصنيف"}</span></div>
           </div>
           <button className="barcodeEditBtn" onClick={onOpenEdit}><Edit3 size={18} /> تعديل السلعة</button>
         </div>}

@@ -21,16 +21,25 @@ export default function UsersView(){
    }catch(err){setUsers([]);setError(err?.message||'تعذر تحميل المستخدمين من PostgreSQL.');}
    finally{setLoading(false);}
  };
- useEffect(()=>{refresh()},[]);
+ useEffect(()=>{
+   refresh();
+   const timer=setInterval(()=>{ if(document.visibilityState!=='hidden') refresh(); },5000);
+   return ()=>clearInterval(timer);
+ },[]);
 
  const close=()=>{setShowModal(false);setEditing(null);setForm(emptyForm)};
  const open=u=>{setEditing(u?.id||null);setForm(u?{name:u.name,username:u.username,role:u.role,password:''}:{...emptyForm});setShowModal(true)};
 
  const save=async()=>{
    if(!form.name.trim()||!form.username.trim())return;
+   if(form.password && !/^\d{2,6}$/.test(form.password)){window.alert("كلمة المرور يجب أن تتكون من رقمين إلى 6 أرقام.");return;}
    if(!editing&&!form.password.trim()){window.alert('كلمة المرور مطلوبة عند إنشاء مستخدم جديد.');return;}
    try{
-     const u=await api('/users',{method:'POST',body:JSON.stringify(form)});
+     const payload = editing ? { ...form, id: editing } : form;
+const u = await api('/users', {
+  method: 'POST',
+  body: JSON.stringify(payload)
+});
      if(!editing) await api(`/users/${u.id}/roles`,{method:'POST',body:JSON.stringify({roles:[form.role]})});
      else await api(`/users/${u.id}/roles`,{method:'POST',body:JSON.stringify({roles:[form.role]})});
      await refresh(); close();
@@ -65,7 +74,7 @@ export default function UsersView(){
    <label>الاسم<input autoFocus value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
    <label>اسم المستخدم<input value={form.username} onChange={e=>setForm({...form,username:e.target.value})}/></label>
    <label>الدور<select value={form.role} onChange={e=>setForm({...form,role:e.target.value})}><option>مدير</option><option>موظف</option><option>بائع</option></select></label>
-   <label>كلمة المرور<input type="password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})} placeholder={editing?'اتركها فارغة إذا لا تريد تغييرها':'مطلوبة: 12+ محرفًا'}/></label>
+   <label>كلمة المرور<input type="password" value={form.password} onChange={e=>setForm({...form,password:String(e.target.value).replace(/[^0-9]/g,'').slice(0,6)})} inputMode="numeric" pattern="[0-9]{2,6}" maxLength={6} placeholder={editing?'اتركها فارغة إذا لا تريد تغييرها':'مطلوبة: من رقمين إلى 6 أرقام'}/></label>
    <div><button className="cancel" onClick={close}>إلغاء</button><button className="save" onClick={save}>حفظ</button></div>
   </div></div>}
  </div>

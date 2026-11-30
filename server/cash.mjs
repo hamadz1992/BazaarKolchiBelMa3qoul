@@ -1,4 +1,4 @@
-import { query, withTransaction } from './db.mjs';
+import { query, withTransaction, withOptionalTransaction } from './db.mjs';
 
 function money(value) {
   return Number(Number(value || 0).toFixed(2));
@@ -13,7 +13,8 @@ function movementDeltaSql(alias = '') {
   return `CASE
     WHEN ${a}type IN ('SALE','CUSTOMER_PAYMENT','MANUAL_IN') THEN ${a}amount
     WHEN ${a}type IN ('EXPENSE','RETURN','CANCEL','MANUAL_OUT') THEN -${a}amount
-    WHEN ${a}type='EXPENSE_REVERSAL' THEN ${a}amount
+    WHEN ${a}type IN ('EXPENSE_REVERSAL','CASH_OVERAGE') THEN ${a}amount
+    WHEN ${a}type='CASH_SHORTAGE' THEN -${a}amount
     ELSE 0
   END`;
 }
@@ -154,8 +155,8 @@ export async function openCash(openingBalance, userId) {
   });
 }
 
-export async function addCashMovement(type, amount, note, userId) {
-  return withTransaction(async c => {
+export async function addCashMovement(type, amount, note, userId, client = null) {
+  const work = async c => {
     const session = await requireOpenCashSession(c, { lock: true });
     const value = money(amount);
     if (!(value > 0)) {
@@ -168,8 +169,10 @@ export async function addCashMovement(type, amount, note, userId) {
       INSERT INTO cash_movements(session_id,type,amount,note,user_id)
       VALUES($1,$2,$3,$4,$5) RETURNING *`,
       [session.id, sign, value, note || null, userId])).rows[0];
-  });
+  };
+  return withOptionalTransaction(client, work);
 }
+
 
 export async function closeCash(closingBalance, userId) {
   return withTransaction(async c => {
@@ -183,10 +186,15 @@ export async function closeCash(closingBalance, userId) {
     const summary = await getSessionSummary(c, session.id);
     const expected = money(Number(session.opening_balance) + summary.movementDelta);
     const difference = money(actual - expected);
+    if (difference > 0) {
+      await c.query(`INSERT INTO cash_movements(session_id,type,amount,reference_type,reference_id,note,user_id) VALUES($1,'CASH_OVERAGE',$2,'cash_session',$3,$4,$5)`,[session.id,difference,'cash_session',session.id,'فرق جرد الصندوق - زيادة',userId]);
+    } else if (difference < 0) {
+      await c.query(`INSERT INTO cash_movements(session_id,type,amount,reference_type,reference_id,note,user_id) VALUES($1,'CASH_SHORTAGE',$2,'cash_session',$3,$4,$5)`,[session.id,Math.abs(difference),'cash_session',session.id,'فرق جرد الصندوق - نقص',userId]);
+    }
     const updated = (await c.query(`
       UPDATE cash_sessions
-      SET status='closed',closed_at=now(),closed_by=$2,closing_balance=$3
-      WHERE id=$1 RETURNING *`, [session.id, userId, actual])).rows[0];
+      SET status='closed',closed_at=now(),closed_by=$2,closing_balance=$3,expected_balance=$4,difference=$5
+      WHERE id=$1 RETURNING *`, [session.id, userId, actual, expected, difference])).rows[0];
     return { ...updated, expected_balance: expected, difference };
   });
 }

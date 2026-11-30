@@ -1,27 +1,18 @@
 # Architecture
 
-## Runtime data flow
+## Financial model
 
-```text
-React / Electron
-      ↓
-HTTP API
-      ↓
-server/*.mjs
-      ↓
-PostgreSQL
-```
+The application does not use a cash-register/session domain in 0.4.0.
 
-The API/server layer is authoritative for operational data. The frontend must not fall back to LocalStorage for products, customers, sales, debts, expenses, inventory, cash, users, or reports.
+- Sales store the payment method and paid amount.
+- Sale payments are stored in `payments`.
+- Customer debt payments are stored in `customer_payments`.
+- Expenses are stored as operating expenses and are excluded from profit when cancelled.
+- Returns affect sales/inventory and are audited; they do not require an open cash session.
+- Financial reporting derives payment totals directly from the transactional tables.
 
-## Financial transaction boundary
+The legacy `cash_sessions` and `cash_movements` tables are intentionally retained for backward compatibility with existing databases and backups, but no active application workflow reads or writes them.
 
-Sales, payments, returns, customer ledger rebalancing, stock movements, and cash movements that belong to one business operation are executed inside the same PostgreSQL transaction whenever the operation requires multiple writes.
+## Transactions
 
-## Cash sessions
-
-If an operation is historical and no open cash session exists, cash movement is recorded as a historical adjustment with a null session rather than silently rejecting the financial operation.
-
-## POS modularization
-
-`POSView.jsx` owns orchestration/state; reusable POS UI is extracted under `src/pos/components/` and focused behavior under `src/pos/hooks/`.
+Sales, payments, returns, customer-ledger rebalancing, and stock movements that belong to one business operation remain inside the same PostgreSQL transaction whenever the operation requires multiple writes.

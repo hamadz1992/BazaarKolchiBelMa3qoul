@@ -1,5 +1,4 @@
-import {query, withTransaction} from './db.mjs';
-import { recordCashMovement } from './cash.mjs';
+import {query, withTransaction, withOptionalTransaction} from './db.mjs';
 import { logAuditTx } from './audit.mjs';
 
 function money(value){return Number(Number(value||0).toFixed(2));}
@@ -76,9 +75,29 @@ export async function rebalanceCustomerPaymentsTx(client,customerId){
   }
 }
 
-export async function listCustomers(search=''){return (await query(`SELECT id,name,phone,address,note,is_default,active,created_at,updated_at FROM customers WHERE active=true AND is_default=false AND ($1='' OR name ILIKE $2 OR COALESCE(phone,'') ILIKE $2) ORDER BY name`,[search.trim(),`%${search.trim()}%`])).rows;}
-export async function createCustomer(d){return (await query(`INSERT INTO customers(name,phone,address,note,is_default,active) VALUES($1,$2,$3,$4,false,true) RETURNING *`,[String(d.name||'').trim(),d.phone||null,d.address||null,d.note||null])).rows[0];}
+export async function listCustomers(search='',status='active'){const active=status==='inactive'?false:true;return (await query(`SELECT id,name,phone,address,note,is_default,active,created_at,updated_at FROM customers WHERE active=$1 AND is_default=false AND ($2='' OR name ILIKE $3 OR COALESCE(phone,'') ILIKE $3) ORDER BY name`,[active,search.trim(),`%${search.trim()}%`])).rows;}
+export async function createCustomer(d, client=null){const db=client||{query}; return (await db.query(`INSERT INTO customers(name,phone,address,note,is_default,active) VALUES($1,$2,$3,$4,false,true) RETURNING *`,[String(d.name||'').trim(),d.phone||null,d.address||null,d.note||null])).rows[0];}
 export async function updateCustomer(id,d){return (await query(`UPDATE customers SET name=COALESCE($1,name),phone=$2,address=$3,note=$4,updated_at=now() WHERE id=$5 RETURNING *`,[d.name||null,d.phone||null,d.address||null,d.note||null,id])).rows[0];}
+export async function setCustomerActive(id,active,userId,client=null){
+  const work=async c=>{
+    const customer=(await c.query(`SELECT id,name,is_default,active FROM customers WHERE id=$1 FOR UPDATE`,[id])).rows[0];
+    if(!customer) throw Object.assign(new Error('العميل غير موجود.'),{statusCode:404});
+    if(customer.is_default) throw Object.assign(new Error('لا يمكن تعطيل العميل الافتراضي.'),{statusCode:400});
+    const nextActive=Boolean(active);
+    if(customer.active===nextActive)return customer;
+    const updated=(await c.query(`UPDATE customers SET active=$1,updated_at=now() WHERE id=$2 RETURNING id,name,active`,[nextActive,id])).rows[0];
+    await logAuditTx(c,{
+      userId,
+      action:nextActive?'CUSTOMER_REACTIVATE':'CUSTOMER_DEACTIVATE',
+      entityType:'customer',
+      entityId:id,
+      payload:{name:customer.name,previous_active:customer.active,active:nextActive}
+    });
+    return updated;
+  };
+  return withOptionalTransaction(client,work);
+}
+
 
 export async function listDebtors(){
   const customers=(await query(`SELECT id,name FROM customers WHERE active=true AND is_default=false ORDER BY name`)).rows;
@@ -163,9 +182,9 @@ export async function customerDetails(id){
   const balance=await getCustomerBalanceTx({query},id);
   return {...c,sales,payments,ledger:snapshot.ledger,balance};
 }
-export async function addCustomerPayment(id,amount,note,userId){
-  return withTransaction(async c=>{
-    const customer=(await c.query(`SELECT id,name,is_default FROM customers WHERE id=$1 AND active=true`,[id])).rows[0];
+export async function addCustomerPayment(id,amount,note,userId,client=null){
+  const work=async c=>{
+    const customer=(await c.query(`SELECT id,name,is_default FROM customers WHERE id=$1 FOR UPDATE`,[id])).rows[0];
     if(!customer) throw Object.assign(new Error('العميل غير موجود.'),{statusCode:404});
     if(customer.is_default) throw Object.assign(new Error('العميل الافتراضي لا يملك حساب دين.'),{statusCode:400});
     const value=Number(amount);
@@ -176,8 +195,77 @@ export async function addCustomerPayment(id,amount,note,userId){
     // Re-allocate the payment immediately so invoice-level remaining debt and
     // any subsequent printed receipt reflect the new payment.
     await rebalanceCustomerPaymentsTx(c, id);
-    await recordCashMovement(c,{type:'CUSTOMER_PAYMENT',amount:value,referenceType:'customer_payment',referenceId:r.rows[0].id,note:note||'دفعة من العميل',userId:userId||null});
     await logAuditTx(c,{userId,action:'CUSTOMER_PAYMENT',entityType:'customer_payment',entityId:r.rows[0].id,payload:{customer_id:id,amount:value,note:note||null}});
     return r.rows[0];
-  });
+  };
+  return withOptionalTransaction(client,work);
+}
+
+export async function updateCustomerPayment(customerId,paymentId,amount,note,userId,client=null){
+  const work=async c=>{
+    const customer=(await c.query(`SELECT id,is_default FROM customers WHERE id=$1 FOR UPDATE`,[customerId])).rows[0];
+    if(!customer) throw Object.assign(new Error('العميل غير موجود.'),{statusCode:404});
+    if(customer.is_default) throw Object.assign(new Error('العميل الافتراضي لا يملك حساب دين.'),{statusCode:400});
+
+    const existing=(await c.query(`SELECT id,amount,note FROM customer_payments WHERE id=$1 AND customer_id=$2 FOR UPDATE`,[paymentId,customerId])).rows[0];
+    if(!existing) throw Object.assign(new Error('الدفعة غير موجودة لهذا العميل.'),{statusCode:404});
+
+    const value=Number(amount);
+    if(!Number.isFinite(value)||value<=0) throw Object.assign(new Error('مبلغ الدفعة غير صالح.'),{statusCode:400});
+    const currentBalance=await getCustomerBalanceTx(c,customerId);
+    const maxAllowed=money(currentBalance+Number(existing.amount||0));
+    if(value>maxAllowed+0.009) throw Object.assign(new Error('مبلغ الدفعة أكبر من الدين المسموح به.'),{statusCode:400});
+
+    const cleanNote=String(note??'').trim()||null;
+    const updated=(await c.query(`
+      UPDATE customer_payments
+      SET amount=$1,note=$2
+      WHERE id=$3 AND customer_id=$4
+      RETURNING *
+    `,[money(value),cleanNote,paymentId,customerId])).rows[0];
+
+    await rebalanceCustomerPaymentsTx(c,customerId);
+    await logAuditTx(c,{
+      userId,
+      action:'CUSTOMER_PAYMENT_UPDATE',
+      entityType:'customer_payment',
+      entityId:paymentId,
+      payload:{
+        customer_id:customerId,
+        before:{amount:money(existing.amount),note:existing.note||null},
+        after:{amount:money(value),note:cleanNote}
+      }
+    });
+    return updated;
+  };
+  return withOptionalTransaction(client,work);
+}
+
+
+export async function deleteCustomerPayment(customerId,paymentId,userId,client=null){
+  const work=async c=>{
+    const customer=(await c.query(`SELECT id,is_default FROM customers WHERE id=$1 FOR UPDATE`,[customerId])).rows[0];
+    if(!customer) throw Object.assign(new Error('العميل غير موجود.'),{statusCode:404});
+    if(customer.is_default) throw Object.assign(new Error('العميل الافتراضي لا يملك حساب دين.'),{statusCode:400});
+
+    const existing=(await c.query(`SELECT id,amount,note,created_at FROM customer_payments WHERE id=$1 AND customer_id=$2 FOR UPDATE`,[paymentId,customerId])).rows[0];
+    if(!existing) throw Object.assign(new Error('الدفعة غير موجودة لهذا العميل.'),{statusCode:404});
+
+    await c.query(`DELETE FROM customer_payment_allocations WHERE customer_payment_id=$1`,[paymentId]);
+    await c.query(`DELETE FROM customer_payments WHERE id=$1 AND customer_id=$2`,[paymentId,customerId]);
+
+    await rebalanceCustomerPaymentsTx(c,customerId);
+    await logAuditTx(c,{
+      userId,
+      action:'CUSTOMER_PAYMENT_DELETE',
+      entityType:'customer_payment',
+      entityId:paymentId,
+      payload:{
+        customer_id:customerId,
+        deleted:{amount:money(existing.amount),note:existing.note||null,created_at:existing.created_at}
+      }
+    });
+    return {id:paymentId,deleted:true};
+  };
+  return withOptionalTransaction(client,work);
 }

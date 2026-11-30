@@ -367,3 +367,162 @@ body:has(.inventoryView) .fullViewBody{scrollbar-width:none}
 .inventoryView .inventoryPanel{
   transform:translateY(-17px) !important;
 }
+
+
+/* ===== Inventory screen: final visual alignment ===== */
+.inventoryView{
+  box-sizing:border-box !important;
+}
+
+/* Summary cards */
+.inventoryView .inventoryStats{
+  gap:10px !important;
+  margin-bottom:10px !important;
+}
+
+@media (min-width:1101px){
+  .inventoryView .inventoryStat{
+    min-height:78px !important;
+    height:78px !important;
+    padding:10px 12px !important;
+    border-radius:12px !important;
+    display:flex !important;
+    flex-direction:column !important;
+    justify-content:center !important;
+  }
+
+  .inventoryView .inventoryStatIcon{
+    width:32px !important;
+    height:32px !important;
+    left:10px !important;
+    top:10px !important;
+    border-radius:9px !important;
+  }
+
+  .inventoryView .inventoryStatIcon svg{
+    width:17px !important;
+    height:17px !important;
+  }
+
+  .inventoryView .inventoryStat span{
+    font-size:12px !important;
+    margin:0 0 4px !important;
+    line-height:1.2 !important;
+  }
+
+  .inventoryView .inventoryStat strong{
+    font-size:18px !important;
+    line-height:1.1 !important;
+  }
+
+  .inventoryView .inventoryStat small{
+    font-size:10px !important;
+    margin-top:3px !important;
+  }
+
+  /* The two navigation cards use the same height and spacing */
+  .inventoryView .inventoryMovementsBar{
+    height:78px !important;
+    min-height:78px !important;
+    gap:8px !important;
+  }
+
+  .inventoryView .inventoryMovementsBar .inventoryMovementsAction{
+    height:78px !important;
+    min-height:78px !important;
+    padding:0 10px !important;
+    border-radius:12px !important;
+    justify-content:center !important;
+    gap:7px !important;
+    font-size:12px !important;
+  }
+}
+
+/* Search and filters */
+.inventoryView .inventoryToolbar{
+  min-height:50px !important;
+  padding:8px 12px !important;
+  gap:10px !important;
+  align-items:center !important;
+}
+
+.inventoryView .inventorySearch{
+  height:36px !important;
+  border-radius:9px !important;
+}
+
+.inventoryView .inventoryFilters{
+  gap:7px !important;
+}
+
+.inventoryView .inventoryFilters button{
+  height:32px !important;
+  min-width:58px !important;
+  padding:0 12px !important;
+  border-radius:8px !important;
+}
+
+/* Table */
+.inventoryView .inventoryTable th{
+  height:38px !important;
+  padding:7px 10px !important;
+  font-size:12px !important;
+  line-height:1.2 !important;
+  vertical-align:middle !important;
+}
+
+.inventoryView .inventoryTable td{
+  height:40px !important;
+  padding:6px 10px !important;
+  font-size:12px !important;
+  line-height:1.2 !important;
+  vertical-align:middle !important;
+}
+
+.inventoryView .inventoryTable tbody tr{
+  height:40px !important;
+}
+
+.inventoryView .inventoryProduct{
+  align-items:center !important;
+  gap:8px !important;
+}
+
+.inventoryView .inventoryProduct span{
+  flex:0 0 26px !important;
+  width:26px !important;
+  height:26px !important;
+  border-radius:8px !important;
+}
+
+.inventoryView .inventoryProduct strong{
+  line-height:1.2 !important;
+}
+
+.inventoryView .inventoryStatus{
+  display:inline-flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  min-width:56px !important;
+  min-height:22px !important;
+  padding:3px 9px !important;
+  border-radius:999px !important;
+  box-sizing:border-box !important;
+  font-size:10px !important;
+}
+
+/* Pagination */
+.inventoryView .paginationBar{
+  min-height:42px !important;
+  height:42px !important;
+  padding:5px 10px !important;
+  gap:6px !important;
+}
+
+.inventoryView .paginationBar .paginationBtn,
+.inventoryView .paginationBar .paginationPage{
+  height:30px !important;
+  min-width:30px !important;
+}
+
+/* Keep the existing inventory movement/action fix intact. */

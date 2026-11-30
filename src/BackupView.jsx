@@ -41,7 +41,7 @@ export default function BackupView(){
 
   const restore=async(filename)=>{
     if(!filename){setMsg('اختر نسخة احتياطية أولًا.');return;}
-    if(!window.confirm(`سيتم استعادة النسخة:\n${filename}\n\nيجب أن يكون الصندوق مغلقًا. سيتم استبدال بيانات قاعدة البيانات الحالية. هل تريد المتابعة؟`))return;
+    if(!window.confirm(`سيتم استعادة النسخة:\n${filename}\n\nسيتم استبدال بيانات قاعدة البيانات الحالية. هل تريد المتابعة؟`))return;
     setBusy(true);setMsg('جاري استعادة قاعدة البيانات...');
     try{await api('/backup/restore',{method:'POST',body:JSON.stringify({filename})});setMsg('تمت الاستعادة بنجاح. أغلق البرنامج وشغّله من جديد لإعادة تحميل جميع البيانات.');await refresh();}
     catch(e){setMsg(e.message||'تعذر استعادة النسخة.');}
@@ -57,22 +57,21 @@ export default function BackupView(){
         <button onClick={createNow} disabled={busy}><Download size={18}/> حفظ نسخة الآن</button>
       </section>
 
-      <section className="backupCard">
-        <div className="backupCardHead"><Clock/><div><h2>آخر نسخة</h2><strong>{latest?new Date(latest.modifiedAt).toLocaleString('ar-DZ'):'لا توجد نسخة بعد'}</strong></div></div>
-        <p>الملف: <b>{latest?.name||'—'}</b></p><p>الحجم: <b>{formatSize(latest?.size||0)}</b></p>
-        <div className="backupPath"><FolderOpen size={16}/>{info.directory||'—'}</div>
-      </section>
-
-      <section className="backupCard">
-        <div className="backupCardHead"><Upload/><div><h2>استعادة نسخة</h2><strong>اختر النسخة من القائمة</strong></div></div>
-        <p>اختر أي نسخة موجودة داخل مجلد النسخ الاحتياطي. يجب أن يكون الصندوق مغلقًا قبل الاستعادة.</p>
-        <div className="restoreList">
+      <section className="backupCard backupHistory">
+        <div className="backupCardHead"><Database/><div><h2>النسخ الاحتياطية المتاحة</h2><strong>{info.files?.length||0} نسخة محفوظة</strong></div></div>
+        {latest ? <div className="latestBackupInfo">
+          <div className="latestBackupTitle"><Clock size={16}/><strong>أحدث نسخة</strong><span>{new Date(latest.modifiedAt).toLocaleString('ar-DZ')}</span></div>
+          <div className="latestBackupDetails"><b>{latest.name}</b><small>{formatSize(latest.size||0)}</small></div>
+          <div className="backupPath"><FolderOpen size={15}/>{info.directory||'—'}</div>
+        </div> : <div className="restoreEmpty">لا توجد نسخ احتياطية بعد.</div>}
+        <div className="restoreList backupHistoryList">
           {info.files?.length ? info.files.map(file=><div className="restoreRow" key={file.name}>
             <div><b>{file.name}</b><small>{new Date(file.modifiedAt).toLocaleString('ar-DZ')} · {formatSize(file.size)}</small></div>
             <button className="uploadBtn" onClick={()=>restore(file.name)} disabled={busy}><RotateCcw size={17}/> استعادة</button>
-          </div>) : <div className="restoreEmpty">لا توجد نسخ احتياطية بعد.</div>}
+          </div>) : null}
         </div>
       </section>
+
 
       <section className="backupCard autoBackup">
         <div className="backupCardHead"><RefreshCw/><div><h2>النسخ التلقائي</h2><strong>اختر التكرار والوقت أو عدة أوقات</strong></div></div>

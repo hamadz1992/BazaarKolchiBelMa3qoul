@@ -164,3 +164,389 @@
   }
 }
 .expenseFilters{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:4px 0 12px;padding:10px 0 2px;border-top:1px solid #edf0f5}.expenseDateField{display:flex;align-items:center;gap:7px}.expenseDateField span{font-size:11px;color:#667085}.expenseDateField input{height:36px;border:1px solid #d6deea;border-radius:8px;padding:0 9px;font-family:inherit;font-size:12px}.expenseFilterBtn,.expenseResetBtn{height:36px;border:0;border-radius:8px;padding:0 12px;font-family:inherit;display:inline-flex;align-items:center;gap:6px;cursor:pointer}.expenseFilterBtn{background:#e91e63;color:#fff}.expenseResetBtn{background:#f2f4f7;color:#344054}.expenseFilterBtn:disabled,.expenseResetBtn:disabled{opacity:.5;cursor:not-allowed}@media(max-width:620px){.expenseFilters{align-items:stretch}.expenseDateField{flex:1;min-width:145px}.expenseDateField input{width:100%}.expenseFilterBtn,.expenseResetBtn{flex:1;justify-content:center}}
+
+/* ===== مصاريف: ترتيب الصفوف بشكل متناسق وواضح ===== */
+.expensesView .expenseRow{
+  display:flex !important;
+  flex-direction:row !important;
+  direction:rtl !important;
+  align-items:center !important;
+  gap:12px !important;
+  min-height:50px !important;
+  height:50px !important;
+  padding:6px 12px !important;
+  box-sizing:border-box !important;
+  border-top:1px solid #edf0f5 !important;
+}
+
+/* المعلومات تبقى في اليمين، لكن لا تتمدد لتملأ كل الفراغ */
+.expensesView .expenseRow > div{
+  flex:0 0 230px !important;
+  width:230px !important;
+  min-width:0 !important;
+  text-align:right !important;
+}
+
+.expensesView .expenseRow > div strong{
+  display:block !important;
+  font-size:12px !important;
+  line-height:18px !important;
+  white-space:nowrap !important;
+}
+
+.expensesView .expenseRow > div small{
+  display:block !important;
+  margin-top:1px !important;
+  font-size:10px !important;
+  line-height:16px !important;
+  white-space:nowrap !important;
+  overflow:hidden !important;
+  text-overflow:ellipsis !important;
+}
+
+/* المبلغ بجانب المعلومات */
+.expensesView .expenseRow > b{
+  flex:0 0 130px !important;
+  width:130px !important;
+  margin:0 !important;
+  text-align:center !important;
+  white-space:nowrap !important;
+  font-size:13px !important;
+}
+
+/* زر الحذف بجانب المبلغ */
+.expensesView .expenseRow > button{
+  flex:0 0 34px !important;
+  width:34px !important;
+  height:34px !important;
+  margin:0 !important;
+  display:grid !important;
+  place-items:center !important;
+}
+
+/* باقي المساحة فارغة من دون توزيع العناصر على كامل العرض */
+.expensesView .expenseCard:last-child{
+  overflow:hidden !important;
+}
+
+@media(max-width:620px){
+  .expensesView .expenseRow{
+    gap:8px !important;
+    padding:6px 8px !important;
+  }
+  .expensesView .expenseRow > div{
+    flex:1 1 auto !important;
+    width:auto !important;
+  }
+  .expensesView .expenseRow > b{
+    flex:0 0 105px !important;
+    width:105px !important;
+  }
+}
+
+
+/* ===== المصاريف: إضافة مصروف بجانب سجل المصاريف ===== */
+@media (min-width: 1000px){
+  .expensesView{
+    display:flex !important;
+    flex-wrap:wrap !important;
+    align-items:flex-start !important;
+    column-gap:12px !important;
+    row-gap:12px !important;
+  }
+
+  .expensesView .expenseStats{
+    flex:0 0 100% !important;
+    width:100% !important;
+  }
+
+  .expensesView .expenseCard{
+    flex:0 0 calc(32% - 6px) !important;
+    width:calc(32% - 6px) !important;
+    margin:0 !important;
+    box-sizing:border-box !important;
+  }
+
+  .expensesView .expenseList{
+    flex:1 1 calc(68% - 6px) !important;
+    width:calc(68% - 6px) !important;
+    min-width:0 !important;
+    box-sizing:border-box !important;
+    margin:0 !important;
+  }
+
+  .expensesView .expenseForm{
+    grid-template-columns:1fr !important;
+  }
+
+  .expensesView .expenseForm input,
+  .expensesView .expenseForm select,
+  .expensesView .expenseForm button{
+    width:100% !important;
+  }
+}
+
+@media (max-width: 999px){
+  .expensesView .expenseCard,
+  .expensesView .expenseList{
+    width:100% !important;
+    flex-basis:100% !important;
+  }
+}
+
+
+/* ===== FIX: سجل المصاريف يمين + إضافة مصروف يسار ===== */
+@media (min-width:1000px){
+  .expensesView{
+    display:grid !important;
+    grid-template-columns:minmax(250px,32%) minmax(0,68%) !important;
+    grid-template-areas:
+      "header header"
+      "stats stats"
+      "add log" !important;
+    column-gap:12px !important;
+    row-gap:12px !important;
+    align-items:start !important;
+  }
+
+  .expensesView > .expensesHeader{
+    grid-area:header !important;
+    width:100% !important;
+  }
+
+  .expensesView > .expenseStats{
+    grid-area:stats !important;
+    width:100% !important;
+    margin:0 !important;
+  }
+
+  /* إضافة المصروف: الجهة اليسرى */
+  .expensesView > .expenseCard:nth-of-type(2){
+    grid-area:add !important;
+    width:100% !important;
+    min-width:0 !important;
+    margin:0 !important;
+    box-sizing:border-box !important;
+    direction:rtl !important;
+  }
+
+  /* سجل المصاريف: الجهة اليمنى */
+  .expensesView > .expenseCard:nth-of-type(3){
+    grid-area:log !important;
+    width:100% !important;
+    min-width:0 !important;
+    margin:0 !important;
+    box-sizing:border-box !important;
+    direction:rtl !important;
+  }
+
+  /* حقول الإضافة داخل العمود اليساري تكون عمودية ومنظمة */
+  .expensesView > .expenseCard:nth-of-type(2) .expenseForm{
+    display:grid !important;
+    grid-template-columns:1fr !important;
+    gap:8px !important;
+  }
+
+  .expensesView > .expenseCard:nth-of-type(2) .expenseForm input,
+  .expensesView > .expenseCard:nth-of-type(2) .expenseForm select,
+  .expensesView > .expenseCard:nth-of-type(2) .expenseForm button{
+    width:100% !important;
+    box-sizing:border-box !important;
+  }
+}
+
+@media (max-width:999px){
+  .expensesView > .expenseCard:nth-of-type(2),
+  .expensesView > .expenseCard:nth-of-type(3){
+    width:100% !important;
+    grid-area:auto !important;
+  }
+}
+
+
+/* الموردون داخل صفحة المصاريف */
+.supplierTabs{display:flex;gap:8px;margin:14px 0 12px;border-bottom:1px solid #e5eaf1;padding-bottom:9px}
+.supplierTabs button{height:36px;padding:0 14px;border:1px solid #dce3ed;border-radius:8px;background:#fff;color:#475467;font:inherit;font-size:12px;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+.supplierTabs button.active{background:#e91e63;border-color:#e91e63;color:#fff}
+.supplierForm{display:grid;grid-template-columns:1fr 1fr auto;gap:8px}
+.supplierForm input,.supplierTransactionForms input{height:36px;border:1px solid #d6deea;border-radius:8px;padding:0 10px;font:inherit;font-size:12px;min-width:0}
+.supplierForm button,.supplierTransactionForms button{height:36px;border:0;border-radius:8px;background:#e91e63;color:#fff;padding:0 13px;font:inherit;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.supplierForm button:disabled{opacity:.55}
+.supplierRow{border-top:1px solid #edf0f5}
+.supplierSelect{width:100%;min-height:56px;border:0;background:transparent;padding:8px 4px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:right;font:inherit;cursor:pointer}
+.supplierSelect span{display:block;min-width:0}
+.supplierSelect strong{display:block;font-size:13px}
+.supplierSelect small{display:block;color:#8a94a6;font-size:10px;margin-top:4px}
+.supplierSelect b{white-space:nowrap;color:#b42318;font-size:13px}
+.supplierRow.selected{background:#fff7fa}
+.supplierBalance{background:#f8fafc;border:1px solid #e5eaf1;border-radius:10px;padding:13px 15px;margin:10px 0 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.supplierBalance span{font-size:12px;color:#667085}
+.supplierBalance strong{font-size:20px;color:#b42318}
+.supplierBalance small{font-size:11px;color:#667085}
+.supplierTransactionForms{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 18px}
+.supplierTransactionForms>div{border:1px solid #e5eaf1;border-radius:10px;padding:12px;display:grid;gap:8px;align-content:start}
+.supplierTransactionForms h3{font-size:13px;margin:0 0 2px;display:flex;align-items:center;gap:6px}
+.supplierLedger h3{font-size:14px}
+.supplierDebtAmount{color:#b42318!important}
+.supplierPaymentAmount{color:#067647!important}
+@media(max-width:620px){.supplierForm,.supplierTransactionForms{grid-template-columns:1fr}.supplierTabs button{flex:1;justify-content:center}.supplierBalance{align-items:flex-start;flex-direction:column;gap:4px}}
+
+
+/* ===== موردون: تخطيط مستقل متوازن، لا يرث شبكة المصاريف القديمة ===== */
+.expensesView.supplierMode{
+  display:block !important;
+  width:100% !important;
+  max-width:none !important;
+  direction:rtl !important;
+}
+.expensesView.supplierMode > .expensesHeader,
+.expensesView.supplierMode > .supplierTabs,
+.expensesView.supplierMode > .expenseStats,
+.expensesView.supplierMode > .expenseCard{
+  width:100% !important;
+  max-width:none !important;
+  min-width:0 !important;
+  flex:none !important;
+  grid-area:auto !important;
+  margin:0 0 12px !important;
+  box-sizing:border-box !important;
+}
+.expensesView.supplierMode > .expenseStats{
+  display:grid !important;
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  gap:12px !important;
+}
+.expensesView.supplierMode > .expenseCard{overflow:visible !important}
+.expensesView.supplierMode .supplierForm{
+  grid-template-columns:minmax(180px,1fr) minmax(160px,.8fr) auto !important;
+  max-width:760px;
+}
+.expensesView.supplierMode .supplierLedger{width:100% !important}
+.expensesView.supplierMode .supplierTransactionForms{
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+}
+.expensesView.supplierMode .supplierTransactionForms>div{
+  min-width:0;padding:16px;
+}
+.expensesView.supplierMode .supplierTransactionForms input,
+.expensesView.supplierMode .supplierTransactionForms button{
+  width:100%;box-sizing:border-box;
+}
+.expensesView.supplierMode .supplierBalance{
+  justify-content:flex-start;min-height:74px;
+}
+.expensesView.supplierMode .supplierRow{display:block !important;width:100% !important}
+.expensesView.supplierMode .supplierSelect{min-height:64px;padding:10px 14px}
+.expensesView.supplierMode .supplierSelect span{flex:1 1 auto}
+.expensesView.supplierMode .supplierSelect b{min-width:130px;text-align:left}
+@media(max-width:760px){
+  .expensesView.supplierMode > .expenseStats{grid-template-columns:1fr !important}
+  .expensesView.supplierMode .supplierForm,
+  .expensesView.supplierMode .supplierTransactionForms{grid-template-columns:1fr !important}
+}
+
+
+/* ===== نافذة كشف حساب المورد ===== */
+.supplierModalBackdrop{
+  position:fixed;
+  inset:0;
+  z-index:10000;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  background:rgba(15,23,42,.48);
+  backdrop-filter:blur(2px);
+  direction:rtl;
+}
+.supplierModal{
+  width:min(760px,100%);
+  max-height:min(88vh,900px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  background:#fff;
+  border:1px solid #e5eaf1;
+  border-radius:16px;
+  box-shadow:0 24px 80px rgba(15,23,42,.24);
+  padding:20px;
+  box-sizing:border-box;
+}
+.supplierModalHeader{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:16px;
+  padding-bottom:14px;
+  border-bottom:1px solid #edf0f5;
+}
+.supplierModalHeader h2{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:0;
+  color:#172033;
+  font-size:17px;
+}
+.supplierModalHeader p{
+  margin:6px 0 0;
+  color:#667085;
+  font-size:12px;
+}
+.supplierModalClose{
+  flex:0 0 38px;
+  width:38px;
+  height:38px;
+  display:grid;
+  place-items:center;
+  border:1px solid #e5eaf1;
+  border-radius:10px;
+  background:#fff;
+  color:#475467;
+  cursor:pointer;
+}
+.supplierModalClose:hover{background:#f8fafc;color:#b42318}
+.supplierModalLoading{
+  padding:36px 12px;
+  text-align:center;
+  color:#667085;
+  font-size:13px;
+}
+.supplierModal .supplierBalance{margin:14px 0}
+.supplierModal .supplierLedgerHistory{margin-top:16px}
+.supplierModal .supplierLedgerHistory>h3{margin:0 0 8px;font-size:14px}
+.supplierModal .expenseRow{border-top:1px solid #edf0f5}
+@media(max-width:620px){
+  .supplierModalBackdrop{padding:10px;align-items:center}
+  .supplierModal{max-height:92vh;padding:14px;border-radius:13px}
+  .supplierModal .supplierBalance{padding:12px}
+}
+
+/* Suppliers list presented as a compact accounting table */
+.supplierTableWrap{width:100%;overflow-x:auto;border:1px solid #e5eaf1;border-radius:10px;margin-top:10px}
+.supplierTableHeader,.supplierTableRow{display:grid;grid-template-columns:minmax(140px,1.4fr) minmax(110px,1fr) minmax(115px,1fr) minmax(115px,1fr) minmax(115px,1fr);align-items:center;gap:12px;min-width:680px;padding:12px 14px;text-align:right}
+.supplierTableHeader{background:#f8fafc;color:#667085;font-size:11px;font-weight:700;border-bottom:1px solid #e5eaf1}
+.supplierTableRow{width:100%;border:0;border-bottom:1px solid #edf0f5;background:#fff;font:inherit;cursor:pointer;font-size:12px;color:#344054}
+.supplierTableRow:last-child{border-bottom:0}
+.supplierTableRow:hover{background:#f8fafc}
+.supplierTableRow.selected{background:#fff7fa}
+.supplierTableRow span{min-width:0;overflow-wrap:anywhere}
+.supplierTableName strong{font-size:13px;color:#132b4f}
+.supplierTablePaid{color:#16803d}
+.supplierTableBalance{white-space:nowrap;color:#667085}
+.supplierTableBalance.hasDebt{color:#b42318}
+@media(max-width:700px){.supplierTableHeader,.supplierTableRow{grid-template-columns:minmax(130px,1.3fr) minmax(100px,1fr) minmax(110px,1fr) minmax(110px,1fr) minmax(110px,1fr);padding:10px}}
+
+/* Expense ledger: true fixed-column table layout */
+.expenseTableWrap{width:100%;overflow-x:auto;border:1px solid #e5eaf1;border-radius:10px;margin-top:4px}
+.expenseTableHeader,.expenseTableRow{display:grid;grid-template-columns:minmax(160px,1.5fr) minmax(140px,1fr) minmax(130px,1fr) 90px;align-items:center;gap:12px;min-width:620px;padding:11px 14px;text-align:right;box-sizing:border-box}
+.expenseTableHeader{background:#f8fafc;color:#667085;font-size:12px;font-weight:700;border-bottom:1px solid #e5eaf1}
+.expenseTableRow{min-height:48px;border-bottom:1px solid #edf0f5;background:#fff;color:#344054;font-size:12px}
+.expenseTableRow:last-child{border-bottom:0}
+.expenseTableRow:hover{background:#f8fafc}
+.expenseTableCategory strong{display:block;color:#132b4f;font-size:13px}
+.expenseTableCategory small{display:block;color:#8a94a6;font-size:10px;margin-top:3px;line-height:1.4}
+.expenseTableDate{color:#667085;white-space:nowrap}
+.expenseTableAmount{color:#d14343;text-align:center;white-space:nowrap}
+.expenseTableAction{display:flex;justify-content:center}
+.expenseTableAction button{border:0;background:#fff1f1;color:#d14343;width:34px;height:34px;border-radius:8px;display:grid;place-items:center;cursor:pointer}
+@media(max-width:620px){.expenseTableHeader,.expenseTableRow{grid-template-columns:minmax(140px,1.3fr) minmax(125px,1fr) minmax(115px,1fr) 70px;gap:8px;padding:10px}}

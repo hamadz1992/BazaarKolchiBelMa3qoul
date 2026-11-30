@@ -95,22 +95,60 @@ export async function getBackupInfo() {
   return { directory, files };
 }
 
-export async function createBackup() {
-  const directory = await ensureBackupDir();
-  const cfg = databaseConfig();
-  const file = path.join(directory, `Backup_${timestamp()}.dump`);
-  const binary = findBinary('pg_dump');
+async function validateBackupFile(file, cfg) {
+  const binary = findBinary('pg_restore');
+  const stat = await fs.stat(file);
+  if (!stat.size) throw new Error('النسخة الاحتياطية فارغة.');
   await runBinary(binary, [
-    '--format=custom',
+    '--list',
     '--no-owner',
-    '--file', file,
     '--host', cfg.host,
     '--port', cfg.port,
     '--username', cfg.user,
-    '--dbname', cfg.database
+    '--dbname', cfg.database,
+    file
   ], { PGPASSWORD: cfg.password });
-  const stat = await fs.stat(file);
-  return { name: path.basename(file), path: file, size: stat.size, createdAt: stat.birthtime.toISOString(), directory };
+  return stat;
+}
+
+export async function createBackup() {
+  const directory = await ensureBackupDir();
+  const cfg = databaseConfig();
+  const name = `Backup_${timestamp()}_${process.pid}.dump`;
+  const file = path.join(directory, name);
+  const tempFile = path.join(directory, `.${name}.tmp`);
+  const binary = findBinary('pg_dump');
+  try {
+    await runBinary(binary, [
+      '--format=custom',
+      '--no-owner',
+      '--file', tempFile,
+      '--host', cfg.host,
+      '--port', cfg.port,
+      '--username', cfg.user,
+      '--dbname', cfg.database
+    ], { PGPASSWORD: cfg.password });
+
+    const stat = await validateBackupFile(tempFile, cfg);
+    await fs.rename(tempFile, file);
+
+    // Keep the seven newest verified backups; never prune before the new dump is valid.
+    const completed = (await fs.readdir(directory))
+      .filter(entry => /^Backup_.*\.dump$/i.test(entry))
+      .map(async entry => {
+        const fullPath = path.join(directory, entry);
+        try { return { fullPath, mtime: (await fs.stat(fullPath)).mtimeMs }; }
+        catch { return null; }
+      });
+    const backups = (await Promise.all(completed)).filter(Boolean).sort((a, b) => b.mtime - a.mtime);
+    await Promise.all(backups.slice(7).map(item => fs.rm(item.fullPath, { force: true }).catch(() => {})));
+
+    return { name, path: file, size: stat.size, createdAt: new Date().toISOString(), directory };
+  } catch (error) {
+    await fs.rm(tempFile, { force: true }).catch(() => {});
+    await fs.rm(file, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 export async function restoreBackup(filename) {
@@ -119,12 +157,11 @@ export async function restoreBackup(filename) {
   const file = path.join(directory, filename);
   try { await fs.access(file); } catch { throw Object.assign(new Error('ملف النسخة الاحتياطية غير موجود.'), { statusCode: 404 }); }
 
-  const open = await query("SELECT id FROM cash_sessions WHERE status='open' LIMIT 1");
-  if (open.rows.length) {
-    throw Object.assign(new Error('لا يمكن استعادة النسخة أثناء وجود صندوق مفتوح. أغلق جلسة الصندوق أولًا.'), { statusCode: 409 });
-  }
-
   const cfg = databaseConfig();
+
+  // Validate the dump before terminating any database sessions. A corrupt or
+  // truncated backup must never cause an avoidable database outage.
+  await validateBackupFile(file, cfg);
 
   // The API itself keeps a PostgreSQL pool open. Terminate other sessions
   // before pg_restore so --clean can drop/recreate objects reliably.

@@ -31,7 +31,7 @@ export async function dashboard(from, to) {
   const inv = (await query(`SELECT COALESCE(SUM(current_stock*purchase_price),0) inventory_value FROM products WHERE active=true`)).rows[0];
 
   const expensesArgs = [];
-  let expensesWhere = 'WHERE 1=1';
+  let expensesWhere = "WHERE e.status='active'";
   if (from) { expensesArgs.push(from); expensesWhere += ` AND e.created_at >= $${expensesArgs.length}`; }
   if (to) { expensesArgs.push(to); expensesWhere += ` AND e.created_at < $${expensesArgs.length}`; }
   const expenses = (await query(`SELECT COALESCE(SUM(e.amount),0) total FROM expenses e ${expensesWhere}`, expensesArgs)).rows[0];
@@ -70,20 +70,17 @@ export async function dashboard(from, to) {
     LIMIT 5
   `)).rows.map(r => ({ id:r.id, invoice:r.invoice_number, amount:Number(r.total||0), createdAt:r.created_at }));
 
-  const cashSession = (await query(`
-    SELECT cs.id, cs.opened_at, cs.opening_balance,
-      COALESCE(cs.opening_balance,0) + COALESCE(SUM(CASE
-        WHEN cm.type IN ('SALE','CUSTOMER_PAYMENT','MANUAL_IN','EXPENSE_REVERSAL','CANCEL') THEN cm.amount
-        WHEN cm.type IN ('EXPENSE','RETURN','MANUAL_OUT') THEN -cm.amount
-        ELSE 0 END),0) balance
-    FROM cash_sessions cs
-    LEFT JOIN cash_movements cm ON cm.session_id=cs.id
-    WHERE cs.status='open'
-    GROUP BY cs.id, cs.opened_at, cs.opening_balance
-    ORDER BY cs.opened_at DESC
-    LIMIT 1
-  `)).rows[0] || null;
-
+  const paymentArgs = [];
+  let paymentWhere = "WHERE s.status <> 'cancelled'";
+  if (from) { paymentArgs.push(from); paymentWhere += ` AND s.created_at >= $${paymentArgs.length}`; }
+  if (to) { paymentArgs.push(to); paymentWhere += ` AND s.created_at < $${paymentArgs.length}`; }
+  const paymentBreakdown = (await query(`
+    SELECT LOWER(COALESCE(p.method,'cash')) AS method, COALESCE(SUM(p.amount),0) AS amount
+    FROM payments p JOIN sales s ON s.id=p.sale_id
+    ${paymentWhere}
+    GROUP BY LOWER(COALESCE(p.method,'cash'))
+  `, paymentArgs)).rows;
+  const totalPaid = paymentBreakdown.reduce((sum, row) => sum + Number(row.amount || 0), 0);
   return {
     sales,
     items,
@@ -98,7 +95,8 @@ export async function dashboard(from, to) {
     inventoryValue: Number(inv.inventory_value || 0),
     expenses: Number(expenses.total || 0),
     debt: Number(debts.total || 0),
-    cashBalance: cashSession ? Number(cashSession.balance || 0) : 0,
+    totalPaid,
+    paymentBreakdown: paymentBreakdown.map(x => ({ method: x.method, amount: Number(x.amount || 0) })),
     daily,
     operations
   };
@@ -112,7 +110,7 @@ export async function topProducts(limit=10, from, to) {
   const r = await query(`
     SELECT si.product_id, si.product_name,
       SUM(si.quantity-COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0)) quantity,
-      SUM(si.line_total-COALESCE((SELECT SUM(ri.line_total) FROM return_items ri WHERE ri.sale_item_id=si.id),0)) revenue
+      SUM(si.line_total-COALESCE((SELECT SUM(COALESCE(ri.refund_total,ri.line_total)) FROM return_items ri WHERE ri.sale_item_id=si.id),0)) revenue
     FROM sale_items si
     JOIN sales s ON s.id=si.sale_id
     ${where}
@@ -143,7 +141,7 @@ export async function dailySales(from, to) {
 
 export async function expenseSummary(from, to) {
   const args = [];
-  let where = 'WHERE 1=1';
+  let where = "WHERE e.status='active'";
   if (from) { args.push(from); where += ` AND e.created_at >= $${args.length}`; }
   if (to) { args.push(to); where += ` AND e.created_at < $${args.length}`; }
   const r = await query(`
@@ -179,4 +177,198 @@ export async function debtorSummary(limit=10) {
     LIMIT $1
   `, [limit]);
   return r.rows;
+}
+
+
+export async function stagnantProducts({days,limit=50}={}) {
+  const settingsRow=(await query(`
+    SELECT
+      stagnant_days,
+      stagnant_min_profit_percent,
+      stagnant_discount_first,
+      stagnant_discount_second,
+      stagnant_discount_third
+    FROM store_settings
+    WHERE id=1
+  `)).rows[0]||{};
+
+  const configuredDays=Number(settingsRow.stagnant_days||30);
+  const safeDays=Math.min(
+    Math.max(Number(days)||configuredDays,30),
+    3650
+  );
+
+  const minProfitPercent=Math.min(
+    Math.max(Number(settingsRow.stagnant_min_profit_percent??5),0),
+    100
+  );
+
+  const discountFirst=Math.min(
+    Math.max(Number(settingsRow.stagnant_discount_first??10),0),
+    100
+  );
+
+  const discountSecond=Math.min(
+    Math.max(Number(settingsRow.stagnant_discount_second??15),0),
+    100
+  );
+
+  const discountThird=Math.min(
+    Math.max(Number(settingsRow.stagnant_discount_third??20),0),
+    100
+  );
+
+  const safeLimit=Math.min(
+    Math.max(Number(limit)||50,1),
+    200
+  );
+
+  const r=await query(`
+    SELECT
+      p.id,
+      p.name,
+      p.barcode,
+      p.unit_id,
+      u.name AS unit,
+      p.current_stock,
+      p.minimum_stock,
+      p.purchase_price,
+      p.sale_price,
+      ls.last_sold_at,
+
+      COALESCE(ls.sold_quantity,0) AS sold_quantity_since_last_return_check,
+
+      CASE
+        WHEN ls.last_sold_at IS NULL THEN NULL
+        ELSE (CURRENT_DATE - ls.last_sold_at::date)
+      END AS days_since_sale,
+
+      CASE
+        WHEN ls.last_sold_at IS NULL THEN ${discountThird}
+        WHEN CURRENT_DATE - ls.last_sold_at::date >= ($1::int * 4)
+          THEN ${discountThird}
+        WHEN CURRENT_DATE - ls.last_sold_at::date >= ($1::int * 2)
+          THEN ${discountSecond}
+        ELSE ${discountFirst}
+      END AS suggested_discount_percent
+
+    FROM products p
+
+    LEFT JOIN units u
+      ON u.id=p.unit_id
+
+    JOIN LATERAL (
+      SELECT
+        s.created_at AS last_sold_at,
+
+        COALESCE(
+          SUM(
+            GREATEST(
+              si.quantity -
+              COALESCE((
+                SELECT SUM(ri.quantity)
+                FROM return_items ri
+                WHERE ri.sale_item_id=si.id
+              ),0),
+              0
+            )
+          ),
+          0
+        ) AS sold_quantity
+
+      FROM sales s
+
+      JOIN sale_items si
+        ON si.sale_id=s.id
+       AND si.product_id=p.id
+       AND si.item_type='product'
+
+      WHERE s.status <> 'cancelled'
+
+      GROUP BY s.id,s.created_at
+
+      HAVING COALESCE(
+        SUM(
+          GREATEST(
+            si.quantity -
+            COALESCE((
+              SELECT SUM(ri.quantity)
+              FROM return_items ri
+              WHERE ri.sale_item_id=si.id
+            ),0),
+            0
+          )
+        ),
+        0
+      ) > 0
+
+      ORDER BY s.created_at DESC
+
+      LIMIT 1
+    ) ls ON true
+
+    WHERE p.active=true
+      AND p.current_stock > 0
+      AND ls.last_sold_at IS NOT NULL
+      AND CURRENT_DATE - ls.last_sold_at::date >= $1::int
+
+    ORDER BY
+      ls.last_sold_at ASC,
+      p.name ASC
+
+    LIMIT $2
+  `,[safeDays,safeLimit]);
+
+  return r.rows.map(x=>{
+    const purchase=Number(x.purchase_price||0);
+    const sale=Number(x.sale_price||0);
+
+    const configuredPct=Number(
+      x.suggested_discount_percent||discountFirst
+    );
+
+    const floor=purchase>0
+      ? Number((purchase*(1+minProfitPercent/100)).toFixed(2))
+      : 0;
+
+    const calculatedSuggested=sale>0
+      ? Number((sale*(1-configuredPct/100)).toFixed(2))
+      : 0;
+
+    const suggested=
+      purchase>0
+        ? Math.max(floor,calculatedSuggested)
+        : Math.max(0,calculatedSuggested);
+
+    const effectivePct=sale>0
+      ? Number(
+          Math.max(
+            0,
+            ((1-suggested/sale)*100)
+          ).toFixed(1)
+        )
+      : 0;
+
+    return {
+      ...x,
+
+      current_stock:Number(x.current_stock||0),
+      minimum_stock:Number(x.minimum_stock||0),
+
+      purchase_price:purchase,
+      sale_price:sale,
+
+      days_since_sale:Number(x.days_since_sale||0),
+
+      suggested_discount_percent:effectivePct,
+
+      suggested_sale_price:suggested,
+
+      stock_value:Number(
+        (
+          Number(x.current_stock||0)*purchase
+        ).toFixed(2)
+      )
+    };
+  });
 }

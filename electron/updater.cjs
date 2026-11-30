@@ -393,4 +393,4 @@ async function rollbackVersion(version, token) {
 }
 
 async function prepareRollbackManifest() { return listPreviousVersions(); }
-module.exports = { checkForUpdates, listPreviousVersions: prepareRollbackManifest, rollbackVersion, appDataRoot };
+module.exports = { checkForUpdates, listPreviousVersions: prepareRollbackManifest, rollbackVersion, appDataRoot, prepareCurrentVersionBackup };

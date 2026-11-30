@@ -1,5 +1,4 @@
-import { withTransaction, query } from './db.mjs';
-import { recordCashMovement } from './cash.mjs';
+import { withTransaction, withOptionalTransaction, query } from './db.mjs';
 import { rebalanceCustomerPaymentsTx, getCustomerBalanceTx } from './customers.mjs';
 import { logAuditTx } from './audit.mjs';
 
@@ -7,14 +6,46 @@ function money(value) {
   return Number(Number(value || 0).toFixed(2));
 }
 
-export async function createSale(payload) {
+async function calculateCustomerSettlementTx(client, { customerId, isDefaultCustomer, total, paid }) {
+  const invoiceRemaining = money(Math.max(0, total - paid));
+  const overpayment = money(Math.max(0, paid - total));
+  if (!customerId || isDefaultCustomer) {
+    return { previousCustomerDebt: 0, invoiceRemaining, overpayment, debtAppliedFromOverpayment: 0, customerDebtRemaining: 0, actualChangeAmount: overpayment };
+  }
+  await rebalanceCustomerPaymentsTx(client, customerId);
+  const previousCustomerDebt = await getCustomerBalanceTx(client, customerId);
+  const debtAppliedFromOverpayment = money(Math.min(overpayment, previousCustomerDebt));
+  const customerDebtRemaining = money(Math.max(0, previousCustomerDebt - debtAppliedFromOverpayment + invoiceRemaining));
+  const actualChangeAmount = money(Math.max(0, overpayment - debtAppliedFromOverpayment));
+  return { previousCustomerDebt, invoiceRemaining, overpayment, debtAppliedFromOverpayment, customerDebtRemaining, actualChangeAmount };
+}
+
+async function applyCustomerSettlementTx(client, { customerId, isDefaultCustomer, settlement, invoiceNumber, saleId, userId, paymentMethod }) {
+  if (!customerId || isDefaultCustomer || settlement.debtAppliedFromOverpayment <= 0) return;
+  const paymentRow = (await client.query(`
+    INSERT INTO customer_payments(customer_id,amount,note,user_id,source_sale_id)
+    VALUES($1,$2,$3,$4,$5)
+    RETURNING *`, [customerId, settlement.debtAppliedFromOverpayment, `خصم فائض دفع الفاتورة ${invoiceNumber} من الدين`, userId || null, saleId])).rows[0];
+  await rebalanceCustomerPaymentsTx(client, customerId);
+  await logAuditTx(client,{userId:userId||null,action:'CUSTOMER_DEBT_REDUCED_FROM_SALE_OVERPAYMENT',entityType:'customer_payment',entityId:paymentRow.id,payload:{customer_id:customerId,sale_id:saleId,amount:settlement.debtAppliedFromOverpayment,invoice_number:invoiceNumber,debt_before:settlement.previousCustomerDebt,debt_after:settlement.customerDebtRemaining}});
+}
+
+async function removeSaleGeneratedCustomerPaymentTx(client, saleId) {
+  const rows = (await client.query(`SELECT id,customer_id,amount FROM customer_payments WHERE source_sale_id=$1 FOR UPDATE`, [saleId])).rows;
+  for (const row of rows) {
+    await client.query(`DELETE FROM customer_payments WHERE id=$1`, [row.id]);
+  }
+  return rows;
+}
+
+export async function createSale(payload, client = null) {
   if (!Array.isArray(payload.items) || payload.items.length === 0) {
     const error = new Error('الفاتورة لا تحتوي على عناصر.');
     error.statusCode = 400;
     throw error;
   }
 
-  return withTransaction(async (client) => {
+  const work = async (client) => {
     const defaultCustomer = (await client.query('SELECT id,name,is_default FROM customers WHERE is_default=true LIMIT 1')).rows[0] || null;
     const customerResult = payload.customerId
       ? await client.query('SELECT id,name,is_default FROM customers WHERE id = $1 AND active = true', [payload.customerId])
@@ -80,34 +111,14 @@ export async function createSale(payload) {
     if (!isDefaultCustomer && paid < total && !customerId) {
       throw Object.assign(new Error('اختر عميلًا حقيقيًا لتسجيل الدين.'), { statusCode: 400 });
     }
-    const changeAmount = money(Math.max(0, paid - total));
-
-    let previousCustomerDebt = 0;
-    if (customerId && !isDefaultCustomer) {
-      // Rebuild payment allocations first so an old customer payment is never
-      // counted twice or left detached from the invoices it settles.
-      await rebalanceCustomerPaymentsTx(client, customerId);
-
-      previousCustomerDebt = await getCustomerBalanceTx(client,customerId);
-    }
-
-    const invoiceRemaining = money(Math.max(0, total - paid));
-    const overpayment = money(Math.max(0, paid - total));
-    const debtAppliedFromOverpayment = customerId && !isDefaultCustomer
-      ? money(Math.min(overpayment, previousCustomerDebt))
-      : 0;
-    const customerDebtRemaining = customerId && !isDefaultCustomer
-      ? money(Math.max(0, previousCustomerDebt - debtAppliedFromOverpayment + invoiceRemaining))
-      : 0;
-    // Only the amount not used to reduce an existing customer debt is actual change returned.
-    const actualChangeAmount = money(Math.max(0, overpayment - debtAppliedFromOverpayment));
+    const settlement = await calculateCustomerSettlementTx(client, { customerId, isDefaultCustomer, total, paid });
 
     const sale = await client.query(`
       INSERT INTO sales (invoice_number,customer_id,user_id,payment_method,subtotal,discount,total,paid,change_amount,status)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'completed')
       RETURNING *`, [
       invoiceNumber, customerId, payload.userId || null, payload.paymentMethod || 'cash',
-      subtotal, discount, total, paid, actualChangeAmount
+      subtotal, discount, total, paid, settlement.actualChangeAmount
     ]);
     const saleRow = sale.rows[0];
 
@@ -128,39 +139,21 @@ export async function createSale(payload) {
 
     await client.query(`INSERT INTO payments (sale_id,method,amount,user_id) VALUES ($1,$2,$3,$4)`, [saleRow.id, payload.paymentMethod || 'cash', paid, payload.userId || null]);
 
-    if (debtAppliedFromOverpayment > 0 && customerId && !isDefaultCustomer) {
-      const paymentRow = (await client.query(`
-        INSERT INTO customer_payments(customer_id,amount,note,user_id)
-        VALUES($1,$2,$3,$4)
-        RETURNING *`, [customerId, debtAppliedFromOverpayment, `خصم فائض دفع الفاتورة ${invoiceNumber} من الدين`, payload.userId || null])).rows[0];
-      await rebalanceCustomerPaymentsTx(client, customerId);
-      if (['cash','نقدي'].includes(String(payload.paymentMethod || 'cash').toLowerCase())) {
-        await recordCashMovement(client,{type:'CUSTOMER_PAYMENT',amount:debtAppliedFromOverpayment,referenceType:'customer_payment',referenceId:paymentRow.id,note:'خصم فائض دفع من دين العميل',userId:payload.userId||null});
-      }
-      await logAuditTx(client,{
-        userId:payload.userId||null,
-        action:'CUSTOMER_DEBT_REDUCED_FROM_SALE_OVERPAYMENT',
-        entityType:'customer_payment',
-        entityId:paymentRow.id,
-        payload:{customer_id:customerId,sale_id:saleRow.id,amount:debtAppliedFromOverpayment,invoice_number:invoiceNumber,debt_before:previousCustomerDebt,debt_after:customerDebtRemaining}
-      });
-    }
+    await applyCustomerSettlementTx(client, { customerId, isDefaultCustomer, settlement, invoiceNumber, saleId: saleRow.id, userId: payload.userId, paymentMethod: payload.paymentMethod || 'cash' });
 
-    if (['cash','نقدي'].includes(String(payload.paymentMethod || 'cash').toLowerCase()) && paid > 0) {
-      await recordCashMovement(client,{type:'SALE',amount:Math.min(paid,total),referenceType:'sale',referenceId:saleRow.id,note:'بيع',userId:payload.userId||null});
-    }
 
-    await logAuditTx(client,{userId:payload.userId||null,action:'SALE_CREATED',entityType:'sale',entityId:saleRow.id,payload:{invoice_number:invoiceNumber,customer_id:customerId,total,paid,overpayment:overpayment,debt_applied_from_overpayment:debtAppliedFromOverpayment,customer_total_debt:customerDebtRemaining}});
+    await logAuditTx(client,{userId:payload.userId||null,action:'SALE_CREATED',entityType:'sale',entityId:saleRow.id,payload:{invoice_number:invoiceNumber,customer_id:customerId,total,paid,overpayment:settlement.overpayment,debt_applied_from_overpayment:settlement.debtAppliedFromOverpayment,customer_total_debt:settlement.customerDebtRemaining}});
     return {
       ...saleRow,
       customer_name: isDefaultCustomer ? 'زبون' : (selectedCustomer?.name || null),
-      customer_previous_debt: previousCustomerDebt,
-      customer_invoice_debt: invoiceRemaining,
-      customer_debt_paid_from_overpayment: debtAppliedFromOverpayment,
-      customer_total_debt: customerDebtRemaining,
+      customer_previous_debt: settlement.previousCustomerDebt,
+      customer_invoice_debt: settlement.invoiceRemaining,
+      customer_debt_paid_from_overpayment: settlement.debtAppliedFromOverpayment,
+      customer_total_debt: settlement.customerDebtRemaining,
       items: normalized
     };
-  });
+  };
+  return withOptionalTransaction(client, work);
 }
 
 export async function cancelSale(id, { userId = null, reason = 'إلغاء الفاتورة' } = {}) {
@@ -170,6 +163,9 @@ export async function cancelSale(id, { userId = null, reason = 'إلغاء ال�
     const row = sale.rows[0];
     if (row.status === 'cancelled') return row;
 
+    // A sale-generated customer payment is part of the sale settlement and
+    // must be reversed together with the sale itself.
+    await removeSaleGeneratedCustomerPaymentTx(client, id);
     const items = await client.query(`SELECT * FROM sale_items WHERE sale_id = $1 FOR UPDATE`, [id]);
     for (const item of items.rows) {
       if (item.item_type !== 'product' || !item.product_id) continue;
@@ -177,21 +173,21 @@ export async function cancelSale(id, { userId = null, reason = 'إلغاء ال�
       await client.query(`INSERT INTO stock_movements (product_id,type,quantity,reference_type,reference_id,note,user_id) VALUES ($1,'CANCEL',$2,'sale',$3,$4,$5)`, [item.product_id, item.quantity, id, reason, userId]);
     }
 
-    const updated = await client.query(`UPDATE sales SET status='cancelled',cancelled_at=now(),cancelled_by=$2,cancel_reason=$3 WHERE id=$1 RETURNING *`, [id, userId, reason]);
-    if (['cash','نقدي'].includes(String(row.payment_method||'cash').toLowerCase()) && Number(row.paid) > 0) {
-      await recordCashMovement(client,{type:'CANCEL',amount:Math.min(Number(row.paid),Number(row.total)),referenceType:'sale',referenceId:id,note:reason,userId});
-    }
+    const updated = await client.query(`UPDATE sales SET status='cancelled',cancelled_at=now(),cancelled_by=$2,cancel_reason=$3,updated_at=now() WHERE id=$1 RETURNING *`, [id, userId, reason]);
     if (row.customer_id) await rebalanceCustomerPaymentsTx(client, row.customer_id);
     await logAuditTx(client,{userId,action:'SALE_CANCELLED',entityType:'sale',entityId:id,payload:{invoice_number:row.invoice_number,reason}});
     return updated.rows[0];
   });
 }
 
-export async function listSales({ limit = 100, from = null, to = null, search = '' } = {}) {
+export async function listSales({ limit = 100, from = null, to = null, search = '', updatedSince = null, updatedTo = null, includeCancelled = false } = {}) {
   const params = [];
-  const where = [`s.status <> 'cancelled'`];
+  const where = [];
+  if (!includeCancelled) where.push(`s.status <> 'cancelled'`);
   if (from) { params.push(from); where.push(`s.created_at >= $${params.length}`); }
   if (to) { params.push(to); where.push(`s.created_at < $${params.length}`); }
+  if (updatedSince) { params.push(updatedSince); where.push(`s.updated_at > $${params.length}`); }
+  if (updatedTo) { params.push(updatedTo); where.push(`s.updated_at <= $${params.length}`); }
   const q = String(search || '').trim();
   if (q) {
     params.push(`%${q}%`);
@@ -254,29 +250,76 @@ export async function updateSale(id,payload) {
   return withTransaction(async client=>{
     const existing=(await client.query(`SELECT * FROM sales WHERE id=$1 FOR UPDATE`,[id])).rows[0];
     if(!existing) throw Object.assign(new Error('الفاتورة غير موجودة.'),{statusCode:404});
-    const oldCustomerId=existing.customer_id;
     if(existing.status==='cancelled') throw Object.assign(new Error('لا يمكن تعديل فاتورة ملغاة.'),{statusCode:409});
+
+    const oldCustomerId=existing.customer_id;
+    await removeSaleGeneratedCustomerPaymentTx(client, id);
+    if (oldCustomerId) await rebalanceCustomerPaymentsTx(client, oldCustomerId);
+
     const oldItems=(await client.query(`SELECT * FROM sale_items WHERE sale_id=$1 FOR UPDATE`,[id])).rows;
-    for(const item of oldItems){if(item.item_type==='product'&&item.product_id){await client.query(`UPDATE products SET current_stock=current_stock+$1,updated_at=now() WHERE id=$2`,[item.quantity,item.product_id]);await client.query(`INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note,user_id) VALUES($1,'EDIT_RESTORE',$2,'sale',$3,'إرجاع كمية قبل تعديل الفاتورة',$4)`,[item.product_id,item.quantity,id,payload.userId||null]);}}
-    const customerResult=payload.customerId?await client.query(`SELECT id FROM customers WHERE id=$1 AND active=true`,[payload.customerId]):payload.customerName?await client.query(`SELECT id FROM customers WHERE active=true AND lower(name)=lower($1) LIMIT 1`,[String(payload.customerName).trim()]):await client.query(`SELECT id FROM customers WHERE is_default=true LIMIT 1`);
-    const customerId=customerResult.rows[0]?.id||null;let subtotal=0;const normalized=[];
-    for(const raw of payload.items){const quantity=Number(raw.quantity);const unitPrice=money(raw.price??raw.unitPrice);if(!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitPrice)||unitPrice<0)throw Object.assign(new Error('عنصر فاتورة غير صالح.'),{statusCode:400});const direct=raw.itemType==='direct_amount'||raw.isDirectAmount===true;if(direct){const line=money(unitPrice*quantity);subtotal+=line;normalized.push({productId:null,name:'سلعة',barcode:null,unitPrice,purchasePrice:0,quantity,lineTotal:line,itemType:'direct_amount'});continue;}const pr=(await client.query(`SELECT id,barcode,name,sale_price,purchase_price,current_stock FROM products WHERE id=$1 AND active=true FOR UPDATE`,[raw.productId||raw.id])).rows[0];if(!pr)throw Object.assign(new Error(`المنتج غير موجود: ${raw.name||raw.id}`),{statusCode:404});if(Number(pr.current_stock)<quantity)throw Object.assign(new Error(`المخزون غير كافٍ للمنتج: ${pr.name}`),{statusCode:409});const authoritativeUnitPrice=money(pr.sale_price);const line=money(authoritativeUnitPrice*quantity);subtotal+=line;normalized.push({productId:pr.id,name:pr.name,barcode:pr.barcode,unitPrice:authoritativeUnitPrice,purchasePrice:Number(pr.purchase_price),quantity,lineTotal:line,itemType:'product'});}
-    const discount=money(payload.discount);if(discount<0||discount>subtotal)throw Object.assign(new Error('الخصم غير صالح.'),{statusCode:400});const total=money(subtotal-discount);const paid=money(payload.paid??total);if(paid<0)throw Object.assign(new Error('المبلغ المدفوع غير صالح.'),{statusCode:400});const changeAmount=money(Math.max(0,paid-total));
-    await client.query(`DELETE FROM sale_items WHERE sale_id=$1`,[id]);await client.query(`DELETE FROM payments WHERE sale_id=$1`,[id]);
-    const updated=(await client.query(`UPDATE sales SET customer_id=$2,user_id=$3,payment_method=$4,subtotal=$5,discount=$6,total=$7,paid=$8,change_amount=$9,status='completed',updated_at=now() WHERE id=$1 RETURNING *`,[id,customerId,payload.userId||existing.user_id,payload.paymentMethod||existing.payment_method,subtotal,discount,total,paid,changeAmount])).rows[0];
-    for(const item of normalized){const inserted=(await client.query(`INSERT INTO sale_items(sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,[id,item.productId,item.name,item.barcode,item.unitPrice,item.purchasePrice,item.quantity,item.lineTotal,item.itemType])).rows[0];if(item.itemType==='product'){await client.query(`UPDATE products SET current_stock=current_stock-$1,updated_at=now() WHERE id=$2`,[item.quantity,item.productId]);await client.query(`INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note,user_id) VALUES($1,'EDIT_SALE',$2,'sale',$3,'تطبيق الكمية الجديدة بعد تعديل الفاتورة',$4)`,[item.productId,-item.quantity,id,payload.userId||null]);}}
-    await client.query(`INSERT INTO payments(sale_id,method,amount,user_id) VALUES($1,$2,$3,$4)`,[id,payload.paymentMethod||existing.payment_method,paid,payload.userId||existing.user_id]);
-    const oldIsCash = ['cash','نقدي'].includes(String(existing.payment_method||'cash').toLowerCase());
-    const newIsCash = ['cash','نقدي'].includes(String(payload.paymentMethod||existing.payment_method||'cash').toLowerCase());
-    if (oldIsCash && Number(existing.paid) > 0) {
-      await recordCashMovement(client,{type:'CANCEL',amount:Math.min(Number(existing.paid),Number(existing.total)),referenceType:'sale',referenceId:id,note:'عكس قيمة الفاتورة قبل التعديل',userId:payload.userId||existing.user_id});
-      if (newIsCash && Number(paid) > 0) await recordCashMovement(client,{type:'SALE',amount:Math.min(Number(paid),Number(total)),referenceType:'sale',referenceId:id,note:'قيمة الفاتورة بعد التعديل',userId:payload.userId||existing.user_id});
-    } else if (newIsCash && Number(paid) > 0) {
-      await recordCashMovement(client,{type:'SALE',amount:Math.min(Number(paid),Number(total)),referenceType:'sale',referenceId:id,note:'قيمة الفاتورة بعد التعديل',userId:payload.userId||existing.user_id});
+    const nextRevisionNo = Number((await client.query(`SELECT COALESCE(MAX(revision_no),0)+1 AS n FROM sale_revisions WHERE sale_id=$1`,[id])).rows[0].n);
+    for(const item of oldItems){
+      if(item.item_type==='product'&&item.product_id){
+        await client.query(`UPDATE products SET current_stock=current_stock+$1,updated_at=now() WHERE id=$2`,[item.quantity,item.product_id]);
+        await client.query(`INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note,user_id) VALUES($1,'EDIT_RESTORE',$2,'sale',$3,'إرجاع كمية قبل تعديل الفاتورة',$4)`,[item.product_id,item.quantity,id,payload.userId||null]);
+      }
     }
-    if (oldCustomerId && oldCustomerId !== customerId) await rebalanceCustomerPaymentsTx(client, oldCustomerId);
-    if (customerId) await rebalanceCustomerPaymentsTx(client, customerId);
-    await logAuditTx(client,{userId:payload.userId||existing.user_id,action:'SALE_UPDATED',entityType:'sale',entityId:id,payload:{invoice_number:existing.invoice_number,old_customer_id:oldCustomerId,new_customer_id:customerId,total,paid}});
-    return updated;
+
+    const defaultCustomer=(await client.query(`SELECT id,name,is_default FROM customers WHERE is_default=true LIMIT 1`)).rows[0]||null;
+    const customerResult=payload.customerId
+      ? await client.query(`SELECT id,name,is_default FROM customers WHERE id=$1 AND active=true`,[payload.customerId])
+      : payload.customerName && String(payload.customerName).trim()!=='زبون'
+        ? await client.query(`SELECT id,name,is_default FROM customers WHERE active=true AND is_default=false AND lower(name)=lower($1) LIMIT 1`,[String(payload.customerName).trim()])
+        : {rows:defaultCustomer?[defaultCustomer]:[]};
+    const selectedCustomer=customerResult.rows[0]||defaultCustomer;
+    const customerId=selectedCustomer?.id||null;
+    const isDefaultCustomer=!!selectedCustomer?.is_default;
+
+    let subtotal=0; const normalized=[];
+    for(const raw of payload.items){
+      const quantity=Number(raw.quantity); const requestedPrice=money(raw.price??raw.unitPrice);
+      if(!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(requestedPrice)||requestedPrice<0) throw Object.assign(new Error('عنصر فاتورة غير صالح.'),{statusCode:400});
+      const direct=raw.itemType==='direct_amount'||raw.isDirectAmount===true;
+      if(direct){const line=money(requestedPrice*quantity);subtotal+=line;normalized.push({productId:null,name:raw.name||'مبلغ مباشر',barcode:raw.barcode||null,unitPrice:requestedPrice,purchasePrice:0,quantity,lineTotal:line,itemType:'direct_amount'});continue;}
+      const pr=(await client.query(`SELECT id,barcode,name,sale_price,purchase_price,current_stock FROM products WHERE id=$1 AND active=true FOR UPDATE`,[raw.productId||raw.id])).rows[0];
+      if(!pr) throw Object.assign(new Error(`المنتج غير موجود: ${raw.name||raw.id}`),{statusCode:404});
+      if(Number(pr.current_stock)<quantity) throw Object.assign(new Error(`المخزون غير كافٍ للمنتج: ${pr.name}`),{statusCode:409});
+      const authoritativeUnitPrice=money(pr.sale_price); const line=money(authoritativeUnitPrice*quantity); subtotal+=line;
+      normalized.push({productId:pr.id,name:pr.name,barcode:pr.barcode,unitPrice:authoritativeUnitPrice,purchasePrice:Number(pr.purchase_price),quantity,lineTotal:line,itemType:'product'});
+    }
+    const discount=money(payload.discount); if(discount<0||discount>subtotal) throw Object.assign(new Error('الخصم غير صالح.'),{statusCode:400});
+    const total=money(subtotal-discount); const paid=money(payload.paid??total); if(paid<0) throw Object.assign(new Error('المبلغ المدفوع غير صالح.'),{statusCode:400});
+
+    const paymentMethod=payload.paymentMethod||existing.payment_method;
+
+    await client.query(`DELETE FROM sale_items WHERE sale_id=$1`,[id]);
+    await client.query(`DELETE FROM payments WHERE sale_id=$1`,[id]);
+    // Update the sale before calculating customer debt so the settlement sees the new invoice.
+    const provisional=(await client.query(`UPDATE sales SET customer_id=$2,user_id=$3,payment_method=$4,subtotal=$5,discount=$6,total=$7,paid=$8,change_amount=0,status='completed',updated_at=now() WHERE id=$1 RETURNING *`,[id,customerId,payload.userId||existing.user_id,paymentMethod,subtotal,discount,total,paid])).rows[0];
+    const settlement=await calculateCustomerSettlementTx(client,{customerId,isDefaultCustomer,total,paid});
+    await client.query(`UPDATE sales SET change_amount=$2 WHERE id=$1 RETURNING *`,[id,settlement.actualChangeAmount]);
+
+    for(const item of normalized){
+      await client.query(`INSERT INTO sale_items(sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[id,item.productId,item.name,item.barcode,item.unitPrice,item.purchasePrice,item.quantity,item.lineTotal,item.itemType]);
+      if(item.itemType==='product'){
+        await client.query(`UPDATE products SET current_stock=current_stock-$1,updated_at=now() WHERE id=$2`,[item.quantity,item.productId]);
+        await client.query(`INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note,user_id) VALUES($1,'EDIT_SALE',$2,'sale',$3,'تطبيق الكمية الجديدة بعد تعديل الفاتورة',$4)`,[item.productId,-item.quantity,id,payload.userId||null]);
+      }
+    }
+    await client.query(`INSERT INTO payments(sale_id,method,amount,user_id) VALUES($1,$2,$3,$4)`,[id,paymentMethod,paid,payload.userId||existing.user_id]);
+
+    const newItems=(await client.query(`SELECT * FROM sale_items WHERE sale_id=$1 ORDER BY id`,[id])).rows;
+    const updated=(await client.query(`SELECT * FROM sales WHERE id=$1`,[id])).rows[0];
+    await client.query(`INSERT INTO sale_revisions(sale_id,revision_no,changed_by,reason,old_payload,new_payload) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb)`,[
+      id, nextRevisionNo, payload.userId||existing.user_id, payload.reason||'تعديل الفاتورة',
+      JSON.stringify({...existing,items:oldItems}), JSON.stringify({...updated,items:newItems})
+    ]);
+
+
+    await applyCustomerSettlementTx(client,{customerId,isDefaultCustomer,settlement,invoiceNumber:existing.invoice_number,saleId:id,userId:payload.userId||existing.user_id,paymentMethod});
+    if(oldCustomerId&&oldCustomerId!==customerId) await rebalanceCustomerPaymentsTx(client,oldCustomerId);
+    if(customerId) await rebalanceCustomerPaymentsTx(client,customerId);
+    await logAuditTx(client,{userId:payload.userId||existing.user_id,action:'SALE_UPDATED',entityType:'sale',entityId:id,payload:{invoice_number:existing.invoice_number,old_customer_id:oldCustomerId,new_customer_id:customerId,total,paid,overpayment:settlement.overpayment,debt_applied_from_overpayment:settlement.debtAppliedFromOverpayment,customer_total_debt:settlement.customerDebtRemaining}});
+    return {...updated,customer_name:isDefaultCustomer?'زبون':(selectedCustomer?.name||null),customer_previous_debt:settlement.previousCustomerDebt,customer_invoice_debt:settlement.invoiceRemaining,customer_debt_paid_from_overpayment:settlement.debtAppliedFromOverpayment,customer_total_debt:settlement.customerDebtRemaining,items:normalized};
   });
 }

@@ -37,15 +37,21 @@ for (const full of sourceFiles) {
 
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
-assert(pkg.devDependencies?.electron === '43.2.0', 'package.json is not pinned to Electron 43.2.0.');
-assert(lock.packages?.['']?.devDependencies?.electron === '43.2.0', 'package-lock root does not pin Electron 43.2.0.');
-assert(lock.packages?.['node_modules/electron']?.version === '43.2.0', 'package-lock Electron node is not 43.2.0.');
+const electronVersion = pkg.devDependencies?.electron;
+assert(typeof electronVersion === 'string' && /^43\.2\.0$/.test(electronVersion), 'package.json Electron version changed unexpectedly; update the approved baseline and lockfile together.');
+assert(lock.packages?.['']?.devDependencies?.electron === electronVersion, 'package-lock root Electron version does not match package.json.');
+assert(lock.packages?.['node_modules/electron']?.version === electronVersion, 'package-lock Electron node does not match package.json.');
 assert(fs.readFileSync(path.join(root, 'server/auth.mjs'), 'utf8').includes('auth_login_attempts'), 'Login rate limiting is missing.');
 
 const main = fs.readFileSync(path.join(root, 'electron/main.cjs'), 'utf8');
-assert(/sandbox\s*:\s*true/.test(main), 'Electron sandbox is not enabled in main window configuration.');
-assert(/contextIsolation\s*:\s*true/.test(main), 'Electron contextIsolation is not enabled.');
-assert(/nodeIntegration\s*:\s*false/.test(main), 'Electron nodeIntegration is not disabled.');
+const createWindowMatch = main.match(/function createWindow\(\) \{([\s\S]*?)\n\}/);
+assert(createWindowMatch, 'Main BrowserWindow factory could not be located.');
+const createWindowBody = createWindowMatch[1];
+assert(/webPreferences\s*:\s*\{[\s\S]*?sandbox\s*:\s*true/.test(createWindowBody), 'Electron sandbox is not enabled in the main window configuration.');
+assert(/webPreferences\s*:\s*\{[\s\S]*?contextIsolation\s*:\s*true/.test(createWindowBody), 'Electron contextIsolation is not enabled in the main window.');
+assert(/webPreferences\s*:\s*\{[\s\S]*?nodeIntegration\s*:\s*false/.test(createWindowBody), 'Electron nodeIntegration is not disabled in the main window.');
+const posWindowBlocks = [...main.matchAll(/overrideBrowserWindowOptions:\s*\{([\s\S]*?)\n\s*\}/g)].map(m => m[1]);
+assert(posWindowBlocks.some(block => /sandbox\s*:\s*true/.test(block)), 'POS child window sandbox is not enabled.');
 
 const serverIndex = fs.readFileSync(path.join(root, 'server/index.mjs'), 'utf8');
 assert(!/CORS_ORIGIN\s*\|\|\s*'\*'/.test(serverIndex), 'Wildcard CORS is present.');

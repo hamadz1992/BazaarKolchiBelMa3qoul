@@ -6,3 +6,37 @@ node_modules/
 dist/
 release/
 *.log
+# Firebase service account secret
+/build-secrets/
+# Security and local backups
+database-backups/
+*.dump
+*.sql
+*.sqlite
+*.db
+*.zip
+*.bak
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+
+# Dependencies and generated builds
+node_modules/
+dist/
+release/
+release-doctor/
+
+
+!database/migrations/*.sql
+
+# Excluded bundled runtime and unrelated project
+runtime/node-bin/
+bazaar-doctor/

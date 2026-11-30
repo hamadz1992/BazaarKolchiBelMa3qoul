@@ -53,3 +53,17 @@
 @media (max-width:430px){
   .statsRow{grid-template-columns:1fr !important}
 }
+
+/* Smart Layout Engine: dashboard adapts to its actual available space */
+.fullViewBody[data-smart-layout="wide"] .statsRow {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+.fullViewBody[data-smart-layout="medium"] .statsRow {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+.fullViewBody[data-smart-layout="narrow"] .statsRow {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+.fullViewBody[data-smart-layout="compact"] .statsRow {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}

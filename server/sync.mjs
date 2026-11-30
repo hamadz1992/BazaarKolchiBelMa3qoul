@@ -1,0 +1,84 @@
+import { withTransaction } from './db.mjs';
+import { createProduct } from './products.mjs';
+import { createCustomer, addCustomerPayment } from './customers.mjs';
+import { createSale } from './sales.mjs';
+import { createReturn } from './returns.mjs';
+import { adjustStock } from './inventory.mjs';
+import { createExpense } from './expenses.mjs';
+import { toggleFavorite } from './favorites.mjs';
+
+export const SYNC_PERMISSIONS = {
+  product: 'products.create',
+  sale: 'sales.create',
+  customer: 'customers.create',
+  customer_payment: 'customers.payment',
+  return: 'sales.return',
+  inventory_adjustment: 'inventory.adjust',
+  expense: 'expenses.create',
+  favorite: 'products.view',
+};
+
+export const SUPPORTED_SYNC_TYPES = Object.keys(SYNC_PERMISSIONS);
+
+export async function applySyncOperation({ deviceId, operationId, entityType, payload, userId }) {
+  if (!deviceId) throw Object.assign(new Error('deviceId مفقود.'), { statusCode: 400 });
+  if (!operationId) throw Object.assign(new Error('operationId مفقود.'), { statusCode: 400 });
+  if (!entityType) throw Object.assign(new Error('entityType مفقود.'), { statusCode: 400 });
+  if (!SUPPORTED_SYNC_TYPES.includes(entityType)) throw Object.assign(new Error('نوع مزامنة غير مدعوم.'), { statusCode: 400 });
+
+  return withTransaction(async client => {
+    // Serialize this exact operation key in PostgreSQL. The advisory lock is
+    // transaction-scoped, so concurrent retries cannot both pass the lookup.
+    await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`${deviceId}:${operationId}`]);
+
+    const existing = await client.query(
+      `SELECT status,entity_id,result FROM sync_events WHERE device_id=$1 AND operation_id=$2 FOR UPDATE`,
+      [deviceId, operationId]
+    );
+    if (existing.rows[0]) {
+      const row = existing.rows[0];
+      return {
+        ok: true,
+        data: {
+          applied: false,
+          duplicate: true,
+          entityId: row.entity_id || null,
+          entity: row.result || null,
+        },
+      };
+    }
+
+    // This row is intentionally uncommitted until the business operation and
+    // its result have both succeeded. A failed transaction removes it too.
+    await client.query(
+      `INSERT INTO sync_events(device_id,operation_id,entity_type,payload,status,user_id) VALUES($1,$2,$3,$4,'processing',$5)`,
+      [deviceId, operationId, entityType, JSON.stringify(payload || {}), userId]
+    );
+
+    let data = payload || {};
+    if (entityType === 'product') data = await createProduct(payload || {}, userId, client);
+    else if (entityType === 'customer') data = await createCustomer(payload || {}, client);
+    else if (entityType === 'sale') {
+      const { invoiceNumber: _ignoredInvoiceNumber, ...salePayload } = payload || {};
+      data = await createSale({ ...salePayload, userId }, client);
+    } else if (entityType === 'customer_payment') {
+      data = await addCustomerPayment(payload.customerId, payload.amount, payload.note, userId, client);
+    } else if (entityType === 'return') {
+      data = await createReturn(payload.saleId, payload.items, payload.reason, userId, client);
+    } else if (entityType === 'inventory_adjustment') {
+      data = await adjustStock(payload.productId, payload.quantity, payload.type, payload.note, userId, client);
+    } else if (entityType === 'expense') {
+      data = await createExpense(payload || {}, userId, client);
+    } else if (entityType === 'favorite') {
+      data = await toggleFavorite(userId, payload.productId, client);
+    }
+
+    const entityId = data?.id ? String(data.id) : null;
+    await client.query(
+      `UPDATE sync_events SET status='applied',entity_id=$3,result=$4,applied_at=now() WHERE device_id=$1 AND operation_id=$2`,
+      [deviceId, operationId, entityId, JSON.stringify(data ?? null)]
+    );
+
+    return { ok: true, data: { applied: true, entity: data, entityId } };
+  });
+}

@@ -1,0 +1,12 @@
+Bazaar final paper-feed test (based on v4)
+
+Replace the files in the project's electron folder after making a backup.
+
+Only functional change from v4:
+- Final feed command changed from ESC J 48 dots to ESC J 160 dots.
+- No automatic cutter command is added.
+- ESC * graphics rendering, stripe pacing, receipt layout and label-printing path remain unchanged.
+
+Test with a short receipt first, then a 25-item receipt. The additional feed is intended
+to expose enough blank paper for manual tearing. If the blank tail is too long, report
+that result so the feed distance can be reduced.

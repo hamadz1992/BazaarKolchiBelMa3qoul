@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-  [string]$DatabaseName = 'BazaarKolchiBelMa3qoul'
+  [string]$DatabaseName = 'BazaarKolchiBelMa3qoul',
   [string]$HostName = 'localhost',
   [int]$Port = 5432,
   [string]$DbUser = 'postgres'
@@ -62,7 +62,13 @@ function Set-EnvValue([string]$Path, [string]$Key, [string]$Value) {
       $line,
       'DB_POOL_MAX=10',
       'PORT=8787',
-      'CORS_ORIGIN=http://localhost:5173,null',
+      'HOST=0.0.0.0',
+      'PUBLIC_BASE_URL=',
+      'TLS_KEY_FILE=',
+      'TLS_CERT_FILE=',
+      'CLOUDFLARE_TUNNEL_TOKEN=',
+      'CLOUDFLARED_PATH=',
+      'CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173,https://appassets.androidplatform.net',
       'SESSION_DAYS=30',
       'ADMIN_PASSWORD=' + $AdminPassword,
       'VITE_API_URL=http://localhost:8787/api'

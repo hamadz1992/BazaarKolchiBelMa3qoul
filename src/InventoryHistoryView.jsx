@@ -41,7 +41,8 @@ export default function InventoryHistoryView() {
     });
     const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { remove?.(); document.removeEventListener('visibilitychange', onVisible); };
+    const syncTimer = setInterval(() => { if (document.visibilityState !== 'hidden') refresh(); }, 5000);
+    return () => { remove?.(); document.removeEventListener('visibilitychange', onVisible); clearInterval(syncTimer); };
   }, [remote]);
 
   const filtered = useMemo(

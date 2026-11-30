@@ -403,3 +403,42 @@
 .inventoryHistoryView .historyOnly{
   transform:translateY(-50px) !important;
 }
+
+
+/* FINAL — تنسيق خانة إجراء حركة المخزون فقط */
+.movementsView:not(.inventoryHistoryView) .movementTable th:nth-child(5),
+.movementsView:not(.inventoryHistoryView) .movementTable td:nth-child(5){
+  text-align:center !important;
+  vertical-align:middle !important;
+}
+
+.movementsView:not(.inventoryHistoryView) .movementActions{
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  gap:8px !important;
+  flex-wrap:nowrap !important;
+  width:100% !important;
+  box-sizing:border-box !important;
+}
+
+.movementsView:not(.inventoryHistoryView) .movementActions button{
+  width:62px !important;
+  min-width:62px !important;
+  max-width:62px !important;
+  height:34px !important;
+  min-height:34px !important;
+  padding:0 7px !important;
+  margin:0 !important;
+  box-sizing:border-box !important;
+  justify-content:center !important;
+  align-items:center !important;
+  white-space:nowrap !important;
+  line-height:1 !important;
+}
+
+.movementsView:not(.inventoryHistoryView) .movementActions button svg{
+  width:15px !important;
+  height:15px !important;
+  flex:0 0 15px !important;
+}

@@ -23,7 +23,7 @@ PostgreSQL هو **المصدر الوحيد للحقيقة** للبيانات ا
 Copy-Item .env.example .env
 ```
 
-ثم ضع `DATABASE_URL` و`ADMIN_PASSWORD` قويًا (12 محرفًا على الأقل ومتعدد الأنواع).
+ثم ضع `DATABASE_URL`. عند أول تشغيل فقط، يُستخدم `ADMIN_PASSWORD` لإنشاء حساب المدير، ويجب أن يتكون من 6 أرقام. بعد إنشاء الحساب لا يُعاد ضبط كلمة المرور تلقائيًا عند إعادة تشغيل الخادم.
 
 التثبيت:
 
@@ -40,7 +40,7 @@ npm run db:migrate
 فحص الأمان:
 
 ```powershell
-npm run audit:security
+npm run test:security
 npm run check
 ```
 
@@ -65,7 +65,7 @@ npm run build
 تشغيل سطح المكتب:
 
 ```powershell
-npm run desktop:dev
+npm run desktop
 ```
 
 ## الاختبارات المالية
@@ -134,3 +134,54 @@ npm run mobile:serve
 
 ### Password policy
 Application user passwords and `ADMIN_PASSWORD` are exactly 6 digits.
+
+
+## 0.3.1 Integrity Hardening
+
+This release keeps the existing 6-digit password policy and strengthens runtime integrity: `/api/sync` now performs idempotency locking and the business write in one PostgreSQL transaction, cash sessions are database-enforced as single-open, and the admin bootstrap secret is no longer used to overwrite an existing password. Additional integration/static tests cover these controls.
+
+Electron remains pinned to `43.2.0` in this release to avoid changing the dependency lockfile without a validated package installation.
+
+## الاتصال البعيد الآمن
+
+برنامج سطح المكتب هو **المصدر الرئيسي للبيانات**. للاتصال من Android خارج الشبكة المحلية، لا تفتح المنفذ 8787 مباشرة على الإنترنت. الإصدار الحالي يدعم Cloudflare Tunnel اختياريًا ومشفرًا، بحيث يبقى API وقاعدة PostgreSQL على الكمبيوتر.
+
+الإعداد مرة واحدة على كمبيوتر المحل:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/setup-cloudflare-tunnel.ps1
+```
+
+بعد إنشاء Tunnel دائم في Cloudflare، ضع في `.env`:
+
+```text
+CLOUDFLARED_PATH=C:\ProgramData\BazaarKolchiBelMa3qoul\cloudflared.exe
+CLOUDFLARE_TUNNEL_TOKEN=...
+PUBLIC_BASE_URL=https://your-hostname.example.com
+```
+
+عند تشغيل البرنامج يبدأ الـTunnel تلقائيًا إذا كان Token موجودًا. إذا لم يوجد، يستمر البرنامج طبيعيًا على Local/Wi-Fi ولا يفتح أي منفذ إضافي.
+
+> لا تستخدم Quick Tunnel للإنتاج؛ استخدم Named Tunnel بعنوان ثابت حتى يمكن لتطبيق Android حفظ عنوان الكمبيوتر بشكل دائم.
+
+## الاتصال البعيد عبر Cloudflare Tunnel
+
+الكمبيوتر هو الـServer وقاعدة البيانات تبقى محليًا. لا يتم فتح المنفذ 8787 مباشرة للإنترنت.
+
+بعد تثبيت البرنامج وإعداد PostgreSQL، نفّذ مرة واحدة:
+
+```powershell
+npm run remote:quick
+```
+
+سيطلب تسجيل الدخول إلى Cloudflare، ثم اسم Tunnel واسم HTTPS ضمن نطاق تملكه وتديره في Cloudflare. بعد نجاح الإعداد يُحفظ الإعداد في `%ProgramData%\\BazaarKolchiBelMa3qoul`، ويبدأ Tunnel تلقائيًا مع البرنامج.
+
+عنوان API البعيد يصبح:
+
+`https://HOSTNAME/api`
+
+تحتاج نسخة Android إلى استخدام هذا العنوان للاتصال البعيد. Local وWi-Fi لا يتغيران.
+
+
+### GitHub cloud rendezvous credential
+Run `npm run github:setup` once on Windows. The PAT is stored using Windows DPAPI and read automatically by the desktop tunnel publisher.
