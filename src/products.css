@@ -1,0 +1,636 @@
+.productsView{padding:0 0 30px}.productsHeader{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}.productsHeader h1{font-size:24px;margin:0}.productsHeader p{margin:4px 0 0;color:#7b8492;font-size:13px}.primaryAction{background:#e91e63;color:#fff;border-radius:7px;min-height:42px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:700;box-shadow:0 4px 12px #e91e6328}.primaryAction:hover{background:#d91859}.productsToolbar{display:flex;gap:12px;align-items:center;margin-bottom:14px}.searchBox{height:44px;background:#fff;border:1px solid #dfe4ec;border-radius:8px;display:flex;align-items:center;gap:9px;padding:0 13px;flex:1;max-width:620px;color:#7a8494}.searchBox input{border:0;outline:0;width:100%;font:inherit;font-size:13px}.productsCount{background:#fff;border:1px solid #dfe4ec;border-radius:8px;padding:10px 16px;color:#5b6574;font-size:13px}.productsPanel{background:#fff;border:1px solid #e1e6ef;border-radius:10px;box-shadow:0 2px 8px #1420340a;overflow:hidden}.productsTableWrap{overflow:auto}.productsTable{width:100%;border-collapse:collapse;min-width:900px}.productsTable th{background:#f8fafc;color:#596475;font-size:12px;font-weight:700;padding:14px 13px;text-align:right;border-bottom:1px solid #e7ebf1;white-space:nowrap}.productsTable td{padding:14px 13px;border-bottom:1px solid #edf0f4;color:#424d5d;font-size:12px;white-space:nowrap}.productsTable tbody tr:hover{background:#fbfcfe}.productName{display:flex;align-items:center;gap:9px;min-width:170px}.productIcon{width:36px;height:36px;border-radius:8px;background:#f0f5ff;color:#1666d9;display:grid;place-items:center}.salePrice{font-weight:700;color:#0c9b6a}.stockOk,.stockLow{display:inline-grid;place-items:center;min-width:34px;padding:4px 8px;border-radius:6px;font-weight:700}.stockOk{background:#eaf8f2;color:#0c9b6a}.stockLow{background:#fdeaf0;color:#d51c57}.rowActions{display:flex;gap:6px}.rowActions button{width:34px;height:34px;border:1px solid #e0e5ec;background:#fff;color:#687385;border-radius:6px;display:grid;place-items:center}.rowActions button:hover{color:#e91e63;border-color:#e91e63}.rowActions button:last-child:hover{color:#d51c57;border-color:#d51c57}.emptyProducts{text-align:center;padding:50px;color:#7b8492}.modalBackdrop{position:fixed;inset:0;background:#06142680;display:grid;place-items:center;padding:20px;z-index:50}.productModal{width:min(680px,100%);background:#fff;border-radius:12px;box-shadow:0 18px 60px #06142635;padding:22px}.modalHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}.modalHead h2{margin:0;font-size:19px}.modalHead>button{background:#f4f6f9;color:#566173;width:36px;height:36px;border-radius:7px;display:grid;place-items:center}.formGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.formGrid label{font-size:12px;color:#566173;font-weight:600;display:flex;flex-direction:column;gap:6px}.formGrid input{height:42px;border:1px solid #dce2ea;border-radius:7px;padding:0 11px;outline:0;font:inherit;font-size:13px}.formGrid input:focus{border-color:#e91e63;box-shadow:0 0 0 3px #e91e6312}.modalActions{display:flex;justify-content:flex-start;gap:10px;margin-top:22px}.cancelBtn{height:42px;padding:0 18px;background:#f2f4f7;color:#536072;border-radius:7px;font-weight:600}@media(max-width:700px){.productsHeader{align-items:flex-start;gap:12px;flex-direction:column}.productsToolbar{flex-direction:column;align-items:stretch}.searchBox{max-width:none}.formGrid{grid-template-columns:1fr}}
+
+.productsHeaderActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}.quickAction{height:42px;padding:0 13px;border:1px solid #dfe4ec;background:#fff;color:#526174;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600}.quickAction:hover{border-color:#e91e63;color:#e91e63;background:#fff7fa}@media(max-width:900px){.productsHeaderActions{width:100%;justify-content:flex-start}}
+
+
+
+
+
+/* Stable, non-grid products layout: avoid display:contents and competing toolbar rules. */
+
+.productsView { display:block; padding:0 0 30px; }
+
+.productsHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
+
+.productsHeader > div:first-child { display:block; }
+
+.productsHeaderActions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+
+.productsToolbar { display:flex; flex-wrap:nowrap; align-items:center; gap:8px; width:100%; min-width:0; margin-bottom:14px; }
+
+.productsToolbar > \* { flex:0 0 auto; min-width:0; }
+
+.productsToolbar .searchBox { display:flex; flex:1 1 280px; min-width:180px; width:auto; max-width:none; position:relative; z-index:1; }
+
+.productsToolbar .searchBox input { display:block; flex:1 1 auto; min-width:0; width:100%; pointer-events:auto; user-select:text; -webkit-user-select:text; position:relative; z-index:2; }
+
+.productsToolbar .productsCount { order:99; min-width:92px; height:44px; padding:0 12px; display:flex; align-items:center; justify-content:center; white-space:nowrap; box-sizing:border-box; }
+
+.productsToolbar .favoritesFilter { height:44px; white-space:nowrap; }
+
+.productsToolbar .bulkDeleteBtn { height:44px; min-height:44px; padding:0 13px; border:1px solid #f2cbd4; background:#fff; color:#d51c57; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; gap:7px; font-size:13px; font-weight:600; white-space:nowrap; transition:background .2s,border-color .2s; }
+
+.productsToolbar .bulkDeleteBtn:hover:not(:disabled) { background:#fff1f4; border-color:#e91e63; }
+
+.productsToolbar .bulkDeleteBtn:disabled { opacity:.45; cursor:not-allowed; }
+
+.productsPanel { display:block; grid-column:auto; width:100%; }
+
+@media(max-width:900px) { .productsHeaderActions { width:100%; justify-content:flex-start; } .productsToolbar { gap:6px; flex-wrap:wrap; } .productsToolbar .searchBox { flex:1 1 100%; } .productsToolbar .productsCount { min-width:72px; padding:0 8px; } }
+
+
+
+/* Non-blocking React confirmation for product deletion; avoids native window\.confirm focus side-effects. */
+
+.deleteConfirmModal { width:min(420px,100%); }
+
+.deleteConfirmModal p { margin:0; color:#566173; line-height:1.8; }
+
+/* =========================================================
+   نافذة إضافة / تعديل السلعة — قواعد موحّدة وسهلة التعديل
+   ملاحظة: الحاوية الرئيسية هي productModalSplit.
+   ========================================================= */
+
+/* الحاوية الرئيسية: منها نتحكم بعرض وارتفاع النافذة */
+.productModalSplit {
+  width: min(500px, 92vw) !important;
+  max-width: 500px !important;
+
+  /* التحكم في ارتفاع النافذة */
+  height: 560px !important;
+  max-height: 560px !important;
+  min-height: 0 !important;
+
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+  border-radius: 16px !important;
+}
+
+/* رأس النافذة: عنوان إضافة السلعة وزر الإغلاق */
+.productModalSplit .modalHead {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin: 0 !important;
+  padding: 1px 10px !important;
+  box-sizing: border-box !important;
+}
+
+/* محتوى النافذة: عمود بيانات السلعة وعمود الباركود */
+.productModalSplit .productModalColumns {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  align-items: start !important;
+  gap: 10px !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+  padding: 8px 12px !important;
+  box-sizing: border-box !important;
+}
+
+/* بطاقتا بيانات السلعة والباركود */
+.productModalSplit .barcodeSection,
+.productModalSplit .productDataSection {
+  display: block !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 10px !important;
+  border: 1px solid #e1e6ef !important;
+  border-radius: 11px !important;
+  background: #fbfcfe !important;
+  box-sizing: border-box !important;
+}
+
+/* عنوان كل بطاقة */
+.productModalSplit .barcodeSection h3,
+.productModalSplit .productDataSection h3 {
+  display: block !important;
+  margin: 0 0 8px !important;
+  font-size: 14px !important;
+}
+
+/* حقول بيانات السلعة: كل حقل في سطر مستقل */
+.productModalSplit .productDataGrid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 6px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+/* أسماء الحقول */
+.productModalSplit .productDataGrid label {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 3px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  font-size: 11px !important;
+  box-sizing: border-box !important;
+}
+
+/* مربعات الإدخال والقوائم */
+.productModalSplit .productDataGrid input,
+.productModalSplit .productDataGrid select {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: 32px !important;
+  margin: 0 !important;
+  padding: 0 10px !important;
+  border: 1px solid #dfe5ee !important;
+  border-radius: 8px !important;
+  background: #fff !important;
+  box-sizing: border-box !important;
+}
+
+/* شريط إدخال الباركود */
+.productModalSplit .barcodeEntryWrap {
+  display: flex !important;
+  align-items: center !important;
+  width: 100% !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  margin: 0 0 8px !important;
+  padding: 0 9px !important;
+  box-sizing: border-box !important;
+}
+
+/* حقل الكتابة داخل شريط الباركود */
+.productModalSplit .barcodeEntryWrap input {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+/* بطاقة قائمة الباركودات: بطاقة واحدة، والتمرير داخلها */
+.productModalSplit .barcodeListCard {
+  width: 100% !important;
+  min-height: 0 !important;
+  max-height: 230px !important;
+  margin: 0 !important;
+  overflow: auto !important;
+  box-sizing: border-box !important;
+}
+
+/* صف كل باركود */
+.productModalSplit .barcodeListRow {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  min-height: 36px !important;
+  box-sizing: border-box !important;
+}
+
+/* رسالة القائمة الفارغة */
+.productModalSplit .barcodeEmpty {
+  min-height: 100px !important;
+  padding: 12px 8px !important;
+  display: grid !important;
+  place-items: center !important;
+  box-sizing: border-box !important;
+}
+
+/* تذييل النافذة: أزرار الحفظ والإلغاء */
+.productModalSplit .modalActions {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin: 0 !important;
+  padding: 6px 12px !important;
+  box-sizing: border-box !important;
+}
+
+/* ارتفاع أزرار التذييل */
+.productModalSplit .modalActions button {
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 16px !important;
+  box-sizing: border-box !important;
+}
+
+/* شاشة صغيرة: عمود واحد */
+@media (max-width: 700px) {
+  .productModalSplit {
+    width: min(560px, 94vw) !important;
+    max-height: 88vh !important;
+  }
+
+  .productModalSplit .productModalColumns {
+    grid-template-columns: minmax(0, 1fr) !important;
+    overflow: auto !important;
+    gap: 8px !important;
+    padding: 8px !important;
+  }
+
+  .productModalSplit .barcodeListCard {
+    max-height: 180px !important;
+  }
+
+  .productModalSplit .modalActions {
+    padding: 6px 10px !important;
+  }
+
+  .productModalSplit .modalActions button {
+    flex: 1 1 auto !important;
+  }
+}
+
+/* شاشة قصيرة: تقليل ارتفاعات ومسافات إضافية */
+@media (max-height: 650px) {
+  .productModalSplit {
+    max-height: 72vh !important;
+  }
+
+  .productModalSplit .productModalColumns {
+    padding-top: 5px !important;
+    padding-bottom: 5px !important;
+  }
+
+  .productModalSplit .productDataGrid {
+    gap: 4px !important;
+  }
+
+  .productModalSplit .productDataGrid input,
+  .productModalSplit .productDataGrid select {
+    height: 29px !important;
+  }
+
+  .productModalSplit .barcodeListCard {
+    max-height: 180px !important;
+  }
+
+  .productModalSplit .barcodeEmpty {
+    min-height: 70px !important;
+  }
+}
+/* إعادة إظهار سهم القائمة المنسدلة */
+.productModalSplit select {
+  appearance: auto !important;
+  -webkit-appearance: auto !important;
+  -moz-appearance: auto !important;
+
+  background: revert !important;
+  background-image: none !important;
+
+  padding-right: 8px !important;
+  padding-left: 8px !important;
+
+  border: 1px solid #ccc;
+  cursor: pointer;
+}
+
+/* التأكد من عدم إخفاء السهم بواسطة عناصر داخلية */
+.productModalSplit select::-ms-expand {
+  display: block !important;
+}
+/* سهم واضح للقوائم المنسدلة داخل نافذة السلعة (بديل للسهم المتأثر بالستايلات العامة) */
+.productModalSplit .productDataGrid select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  background-color: #fff !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: left 10px center !important;
+  background-size: 12px 12px !important;
+  padding-left: 28px !important;
+  padding-right: 10px !important;
+  cursor: pointer !important;
+}
+
+
+/* عرض 10 أسطر باركود داخل بطاقة الباركود */
+.productModalSplit {
+  height: min(760px, 86vh) !important;
+  max-height: 86vh !important;
+}
+.productModalSplit .barcodeListCard {
+  height: 360px !important;
+  min-height: 360px !important;
+  max-height: 360px !important;
+  overflow-y: auto !important;
+}
+.productModalSplit .barcodeListRow {
+  min-height: 34px !important;
+  padding: 2px 4px !important;
+  box-sizing: border-box !important;
+}
+@media (max-height: 650px) {
+  .productModalSplit { height: 86vh !important; max-height: 86vh !important; }
+  .productModalSplit .barcodeListCard { height: 340px !important; min-height: 340px !important; max-height: 340px !important; }
+  .productModalSplit .barcodeListRow { min-height: 32px !important; }
+}
+
+
+/* لون أرقام الباركود بالأخضر */
+.productModalSplit .barcodeListRow span { color: #16a34a !important; }
+
+
+/* ===== Modern colorful Add Product modal (inspired by approved mockup) ===== */
+.productModalSplit {
+  width: min(1040px, 96vw) !important;
+  max-width: 1040px !important;
+  height: min(690px, 92vh) !important;
+  max-height: 92vh !important;
+  border-radius: 22px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: #fff !important;
+  box-shadow: 0 24px 70px rgba(34, 25, 80, .18) !important;
+}
+.productModalSplit .modalHead {
+  position: relative !important;
+  min-height: 76px !important;
+  padding: 14px 24px !important;
+  background: linear-gradient(115deg, #ffffff 0%, #f5f1ff 57%, #7b2cc2 57%, #5b20b6 100%) !important;
+  border-bottom: 1px solid #e8e3f5 !important;
+  margin: 0 !important;
+}
+.productModalSplit .modalHead h2 {
+  color: #fff !important;
+  font-size: 23px !important;
+  font-weight: 800 !important;
+  text-shadow: 0 1px 2px rgba(35,15,75,.15);
+}
+.productModalSplit .modalHead > button {
+  background: #f4f3fa !important;
+  color: #5c6380 !important;
+  border: 1px solid #e0def0 !important;
+  border-radius: 11px !important;
+  width: 38px !important;
+  height: 38px !important;
+}
+.productModalSplit .productModalColumns {
+  direction: ltr !important;
+  grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr) !important;
+  gap: 18px !important;
+  padding: 20px 22px !important;
+  overflow: auto !important;
+  align-items: stretch !important;
+}
+.productModalSplit .barcodeSection {
+  direction: rtl !important;
+  border: 1px solid #e6dcff !important;
+  border-radius: 18px !important;
+  background: linear-gradient(180deg, #f4efff 0%, #faf8ff 100%) !important;
+  padding: 16px !important;
+}
+.productModalSplit .productDataSection {
+  direction: rtl !important;
+  border: 0 !important;
+  border-radius: 18px !important;
+  background: #fff !important;
+  padding: 10px 4px !important;
+}
+.productModalSplit .barcodeSection h3,
+.productModalSplit .productDataSection h3 {
+  color: #17194f !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+  padding-bottom: 12px !important;
+  margin-bottom: 14px !important;
+}
+.productModalSplit .barcodeSection h3 {
+  border-bottom: 1px solid #e4d9fb !important;
+}
+.productModalSplit .productDataGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px 14px !important;
+}
+.productModalSplit .productDataGrid label {
+  color: #202653 !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  gap: 6px !important;
+}
+.productModalSplit .productDataGrid label:first-child {
+  grid-column: 1 / -1 !important;
+}
+.productModalSplit .productDataGrid input,
+.productModalSplit .productDataGrid select {
+  height: 44px !important;
+  border-radius: 11px !important;
+  border: 1px solid #d9deeb !important;
+  background: #fff !important;
+  color: #19204e !important;
+  font-size: 14px !important;
+  padding: 0 12px !important;
+  box-shadow: none !important;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease !important;
+}
+.productModalSplit .productDataGrid input:focus,
+.productModalSplit .productDataGrid select:focus {
+  outline: none !important;
+  border-color: #7b48d7 !important;
+  box-shadow: 0 0 0 3px #7b48d71a !important;
+}
+.productModalSplit .productDataGrid label:nth-child(2) input,
+.productModalSplit .productDataGrid label:nth-child(2) select {
+  border-color: #7ca7ff !important;
+  background: #f3f7ff !important;
+}
+.productModalSplit .productDataGrid label:nth-child(3) input,
+.productModalSplit .productDataGrid label:nth-child(3) select {
+  border-color: #82cfb0 !important;
+  background: #f0fbf6 !important;
+}
+.productModalSplit .productDataGrid label:nth-child(4) input {
+  border-color: #f5bd72 !important;
+  background: #fff8ed !important;
+}
+.productModalSplit .productDataGrid label:nth-child(5) input {
+  border-color: #ee9cc4 !important;
+  background: #fff3f9 !important;
+}
+.productModalSplit .productDataGrid label:nth-child(6) input {
+  border-color: #79b7ff !important;
+  background: #f1f8ff !important;
+}
+.productModalSplit .productDataGrid label:nth-child(7) input {
+  border-color: #70d1b6 !important;
+  background: #effbf7 !important;
+}
+.productModalSplit .barcodeEntryWrap {
+  height: 46px !important;
+  min-height: 46px !important;
+  border: 1px solid #b9a2f1 !important;
+  border-radius: 12px !important;
+  background: #fff !important;
+  margin-bottom: 14px !important;
+  padding: 0 10px !important;
+  color: #6526b9 !important;
+}
+.productModalSplit .barcodeEntryWrap input {
+  height: 42px !important;
+  border: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  color: #1a1d4c !important;
+  box-shadow: none !important;
+}
+.productModalSplit .barcodeListCard {
+  height: auto !important;
+  min-height: 120px !important;
+  max-height: 330px !important;
+  overflow-y: auto !important;
+  background: transparent !important;
+  border: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+}
+.productModalSplit .barcodeListRow {
+  min-height: 54px !important;
+  border: 1px solid #d5c6fa !important;
+  border-radius: 13px !important;
+  padding: 8px 12px !important;
+  background: linear-gradient(90deg, #f7f3ff 0%, #efe8ff 100%) !important;
+  flex: 0 0 auto !important;
+  gap: 12px !important;
+}
+.productModalSplit .barcodeListRow span {
+  color: #182052 !important;
+  font-size: 15px !important;
+  font-weight: 750 !important;
+  letter-spacing: .2px !important;
+}
+.productModalSplit .barcodeListRow button {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 8px !important;
+  color: #e11d48 !important;
+  background: #fff1f4 !important;
+  border: 1px solid #ffd1dc !important;
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 auto !important;
+}
+.productModalSplit .barcodeListRow button:hover {
+  background: #ffe0e8 !important;
+}
+.productModalSplit .barcodeEmpty {
+  min-height: 160px !important;
+  color: #7773a0 !important;
+  background: #f8f5ff !important;
+  border: 1px dashed #c8b6f5 !important;
+  border-radius: 13px !important;
+  font-size: 13px !important;
+  text-align: center !important;
+}
+.productModalSplit .modalActions {
+  min-height: 72px !important;
+  padding: 12px 22px !important;
+  border-top: 1px solid #eee9f7 !important;
+  background: #fff !important;
+  gap: 10px !important;
+}
+.productModalSplit .modalActions button {
+  height: 44px !important;
+  min-height: 44px !important;
+  border-radius: 11px !important;
+  padding: 0 22px !important;
+  font-size: 14px !important;
+}
+.productModalSplit .modalActions .primaryAction {
+  background: linear-gradient(135deg, #8b39d2, #5b20b6) !important;
+  box-shadow: 0 6px 16px #6c2bb82c !important;
+  color: #fff !important;
+}
+.productModalSplit .modalActions .cancelBtn {
+  background: #f7f7fb !important;
+  border: 1px solid #dedced !important;
+  color: #58617e !important;
+}
+@media (max-width: 760px) {
+  .productModalSplit {
+    width: 96vw !important;
+    height: min(92vh, 820px) !important;
+    max-height: 92vh !important;
+  }
+  .productModalSplit .productModalColumns {
+    direction: rtl !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+    padding: 12px !important;
+  }
+  .productModalSplit .productDataGrid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .productModalSplit .productDataGrid label:first-child {
+    grid-column: auto !important;
+  }
+  .productModalSplit .modalActions button {
+    flex: 1 1 auto !important;
+  }
+}
+
+/* ===== Compact product modal: smaller footprint while retaining the colorful design ===== */
+.productModalSplit {
+  width: min(780px, 92vw) !important;
+  max-width: 780px !important;
+  height: min(520px, 86vh) !important;
+  max-height: 86vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  border-radius: 16px !important;
+}
+.productModalSplit .modalHead {
+  min-height: 54px !important;
+  flex: 0 0 54px !important;
+  padding: 8px 16px !important;
+}
+.productModalSplit .modalHead h2 { font-size: 19px !important; }
+.productModalSplit .modalHead > button { width: 32px !important; height: 32px !important; border-radius: 9px !important; }
+.productModalSplit .productModalColumns {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr) !important;
+  gap: 12px !important;
+  padding: 12px 16px !important;
+  overflow: auto !important;
+}
+.productModalSplit .barcodeSection { padding: 12px !important; border-radius: 14px !important; }
+.productModalSplit .productDataSection { padding: 6px 2px !important; }
+.productModalSplit .barcodeSection h3,
+.productModalSplit .productDataSection h3 {
+  font-size: 15px !important;
+  padding-bottom: 8px !important;
+  margin-bottom: 10px !important;
+}
+.productModalSplit .productDataGrid { gap: 10px 10px !important; }
+.productModalSplit .productDataGrid label { font-size: 12px !important; gap: 4px !important; }
+.productModalSplit .productDataGrid input,
+.productModalSplit .productDataGrid select { height: 38px !important; border-radius: 9px !important; font-size: 13px !important; padding: 0 10px !important; }
+.productModalSplit .barcodeEntryWrap { height: 40px !important; min-height: 40px !important; margin-bottom: 10px !important; border-radius: 10px !important; }
+.productModalSplit .barcodeEntryWrap input { height: 36px !important; font-size: 13px !important; }
+.productModalSplit .barcodeListCard { min-height: 80px !important; max-height: 230px !important; gap: 7px !important; }
+.productModalSplit .barcodeListRow { min-height: 40px !important; padding: 5px 9px !important; border-radius: 10px !important; gap: 8px !important; }
+.productModalSplit .barcodeListRow span { font-size: 13px !important; }
+.productModalSplit .barcodeListRow button { width: 26px !important; height: 26px !important; border-radius: 7px !important; }
+.productModalSplit .barcodeEmpty { min-height: 110px !important; font-size: 12px !important; padding: 10px !important; }
+.productModalSplit .modalActions {
+  flex: 0 0 auto !important;
+  min-height: 54px !important;
+  padding: 8px 16px !important;
+}
+.productModalSplit .modalActions button { height: 38px !important; min-height: 38px !important; border-radius: 9px !important; padding: 0 16px !important; font-size: 13px !important; }
+@media (max-width: 760px) {
+  .productModalSplit { width: 94vw !important; height: min(620px, 90vh) !important; max-height: 90vh !important; }
+  .productModalSplit .productModalColumns { grid-template-columns: 1fr !important; }
+  .productModalSplit .barcodeSection { min-height: 190px !important; }
+  .productModalSplit .barcodeListCard { max-height: 150px !important; }
+}

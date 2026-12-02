@@ -1,0 +1,155 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(process.cwd());
+const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+const auth = fs.readFileSync(path.join(root, 'server', 'auth.mjs'), 'utf8');
+const http = fs.readFileSync(path.join(root, 'server', 'http.mjs'), 'utf8');
+const server = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
+const syncMigration = fs.readFileSync(path.join(root, 'database', 'migrations', '003_auth_sync.sql'), 'utf8');
+const financialMigration = fs.readFileSync(path.join(root, 'database', 'migrations', '017_financial_audit_hardening.sql'), 'utf8');
+const expenses = fs.readFileSync(path.join(root, 'server', 'expenses.mjs'), 'utf8');
+
+test('Electron main and POS windows are sandboxed', () => {
+  assert.match(main, /contextIsolation:\s*true/);
+  assert.match(main, /nodeIntegration:\s*false/);
+  assert.match(main, /sandbox:\s*true/);
+});
+
+test('production Electron CSP is strict and does not allow eval', () => {
+  assert.match(main, /installProductionCSP/);
+  assert.match(main, /script-src 'self'/);
+  assert.doesNotMatch(main, /script-src[^\n]*unsafe-eval/);
+  assert.match(main, /object-src 'none'/);
+});
+
+test('HomeCard does not receive key through props spread', () => {
+  const ui = fs.readFileSync(path.join(root, 'src/main.jsx'), 'utf8');
+  assert.match(ui, /homeCards\.map\(\(\{key:cardKey,\.\.\.card\}\)=>/);
+  assert.doesNotMatch(ui, /HomeCard key=\{card\.key\} \{\.\.\.card\}/);
+});
+
+test('6-digit password policy remains unchanged', () => {
+  assert.match(auth, /\^\\d\{6\}\$/);
+  assert.match(auth, /يجب أن تتكون من 6 أرقام فقط/);
+});
+
+test('HTTP responses carry a request correlation id', () => {
+  assert.match(http, /X-Request-ID/);
+  assert.match(http, /ensureRequestId/);
+  assert.match(http, /requestIdOf/);
+  assert.match(server, /ensureRequestId\(req\)/);
+  assert.match(server, /\[\$\{req\.requestId\}\]/);
+});
+
+test('HTTP security headers are present', () => {
+  for (const header of ['X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy', 'Permissions-Policy']) assert.match(http, new RegExp(`['\"]${header}['\"]`));
+});
+
+test('API authentication and sync idempotency hooks remain present', () => {
+  assert.match(server, /requireAuth\(req\)/);
+  assert.match(syncMigration, /UNIQUE\(device_id, operation_id\)/);
+  assert.match(server, /operationId/);
+});
+
+
+test('sync uses an atomic transaction and PostgreSQL operation lock', async () => {
+  const sync = fs.readFileSync(path.join(root, 'server/sync.mjs'), 'utf8');
+  assert.match(sync, /withTransaction/);
+  assert.match(sync, /pg_advisory_xact_lock/);
+  assert.match(sync, /['\"]processing['\"]/);
+  assert.match(sync, /status='applied'/);
+});
+
+test('cash-register permissions are retired while sync result persistence remains', async () => {
+  const migration = fs.readFileSync(path.join(root, 'database/migrations/015_integrity_hardening.sql'), 'utf8');
+  assert.match(fs.readFileSync(path.join(root, 'database/migrations/020_remove_cash_register.sql'), 'utf8'), /DELETE FROM permissions/);
+  assert.match(migration, /sync_events ADD COLUMN IF NOT EXISTS user_id/);
+  assert.match(migration, /sync_events ADD COLUMN IF NOT EXISTS result/);
+  assert.match(migration, /sync_events ADD COLUMN IF NOT EXISTS applied_at/);
+});
+
+test('admin password is bootstrap-only after the account exists', async () => {
+  const auth = fs.readFileSync(path.join(root, 'server/auth.mjs'), 'utf8');
+  assert.match(auth, /if \(!userId\) \{\s*validateStrongPassword\(ADMIN_PASSWORD/);
+  assert.match(auth, /ADMIN_PASSWORD is a bootstrap secret only/);
+  assert.doesNotMatch(auth, /verifyPassword\(ADMIN_PASSWORD, currentHash\)/);
+});
+
+test('mobile bootstrap is permission-scoped', () => {
+  assert.match(server, /getUserPermissions\(u\.id\)/);
+  assert.match(server, /can\('products\.view'\) \? listProducts/);
+  assert.match(server, /can\('customers\.view'\) \? listCustomers/);
+  assert.match(server, /can\('sales\.view'\) \? listSales/);
+  assert.match(server, /can\('reports\.view'\) \? listDebtors/);
+  assert.match(server, /can\('expenses\.view'\) \? listExpenses/);
+});
+
+test('sale settlement is shared by create and update and tracked by source sale', () => {
+  const sales = fs.readFileSync(path.join(root, 'server/sales.mjs'), 'utf8');
+  const migration = fs.readFileSync(path.join(root, 'database/migrations/016_financial_integrity.sql'), 'utf8');
+  assert.match(sales, /calculateCustomerSettlementTx/);
+  assert.match(sales, /applyCustomerSettlementTx/);
+  assert.match(sales, /removeSaleGeneratedCustomerPaymentTx/);
+  assert.match(sales, /source_sale_id/);
+  assert.match(migration, /source_sale_id UUID REFERENCES sales\(id\)/);
+  assert.match(migration, /uq_customer_payments_source_sale/);
+});
+
+test('login failure accounting is serialized per username', () => {
+  assert.match(auth, /pg_advisory_xact_lock\(hashtext\(\$1\)\)/);
+  assert.match(auth, /recordLoginFailure[\s\S]*withTransaction/);
+});
+
+
+test('financial records are cancellation-based and revision-audited', () => {
+  assert.match(financialMigration, /expenses ADD COLUMN IF NOT EXISTS status/);
+  assert.match(financialMigration, /CREATE TABLE IF NOT EXISTS sale_revisions/);
+  assert.match(financialMigration, /sales_discount_not_over_subtotal/);
+  assert.match(expenses, /UPDATE expenses SET status='cancelled'/);
+  assert.match(expenses, /EXPENSE_CANCELLED/);
+});
+
+test('CORS does not implicitly trust null or private LAN origins', () => {
+  assert.match(server, /if \(!origin\) return false/);
+  assert.match(server, /return corsOrigins\.has\(origin\)/);
+  assert.doesNotMatch(server, /origin === 'null'\) return true/);
+  assert.doesNotMatch(server, /a === 10 \|\|/);
+});
+
+
+test('deeper financial constraints and active-expense reporting are enforced', () => {
+  const migration = fs.readFileSync(path.join(root, 'database/migrations/018_deeper_financial_constraints.sql'), 'utf8');
+  const reports = fs.readFileSync(path.join(root, 'server/reports.mjs'), 'utf8');
+  assert.match(migration, /products_current_stock_nonnegative/);
+  assert.match(migration, /sales_total_matches_components/);
+  assert.match(migration, /cash_sessions_opening_nonnegative/);
+  assert.match(reports, /let expensesWhere = "WHERE e\.status='active'"/);
+});
+
+test('sale revision snapshot is written after the new line items exist', () => {
+  const sales = fs.readFileSync(path.join(root, 'server/sales.mjs'), 'utf8');
+  const itemsPos = sales.indexOf('const newItems=(await client.query(`SELECT * FROM sale_items');
+  const revisionPos = sales.indexOf('INSERT INTO sale_revisions');
+  assert.ok(itemsPos >= 0 && revisionPos >= 0 && itemsPos < revisionPos);
+});
+
+test('returns persist discounted refund values and reports consume them', () => {
+  const returns = fs.readFileSync(path.join(root, 'server/returns.mjs'), 'utf8');
+  const reports = fs.readFileSync(path.join(root, 'server/reports.mjs'), 'utf8');
+  const migration = fs.readFileSync(path.join(root, 'database/migrations/019_reconciliation_and_return_pricing.sql'), 'utf8');
+  assert.match(returns, /refund_total/);
+  assert.match(returns, /discountFactor/);
+  assert.match(reports, /COALESCE\(ri\.refund_total,ri\.line_total\)/);
+  assert.match(migration, /return_items ADD COLUMN IF NOT EXISTS refund_total/);
+});
+
+
+
+test('handler initializes request ids before routing', () => {
+  const server = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
+  assert.match(server, /ensureRequestId\(req\);\s*return runWithRequestContext\([\s\S]*?applyCors\(req,res\)/);
+  assert.match(server, /console\.error\(\`\[api\]\[\$\{req\.requestId\}\]/);
+});

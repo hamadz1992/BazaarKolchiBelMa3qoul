@@ -1,0 +1,179 @@
+.salesView{padding-bottom:40px}.salesToolbar{display:flex;align-items:center;gap:12px;margin-bottom:16px;width:100%}.salesTitle{display:flex;align-items:center;gap:10px;margin:0;font-size:28px;white-space:nowrap}.salesTitle svg{color:#e91e63}.salesCount{background:#fff;border:1px solid #dfe5ee;border-radius:9px;padding:10px 15px;color:#475467;white-space:nowrap;order:4}.searchBox,.period{height:44px;background:#fff;border:1px solid #d6deea;border-radius:8px;display:flex;align-items:center;gap:9px;padding:0 12px}.searchBox{flex:1;min-width:180px}.searchBox svg,.period svg{color:#8a94a6;flex-shrink:0}.searchBox input,.period select{border:0;outline:0;background:transparent;font-family:inherit;width:100%;height:100%}.period{width:190px;flex-shrink:0}.salesNotice{background:#fff8e8;border:1px solid #f1dfae;color:#806000;border-radius:9px;padding:11px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}.salesNotice button,.rowActions button,.modalHead button{border:0;background:transparent;cursor:pointer;color:#667085}.salesTableWrap{background:#fff;border:1px solid #dfe5ee;border-radius:12px;overflow:hidden}.salesTable{width:100%;border-collapse:collapse}.salesTable th,.salesTable td{padding:14px 15px;text-align:right;border-bottom:1px solid #edf0f5;font-size:13px}.salesTable th{background:#f8fafc;color:#667085;font-weight:600}.salesTable td{color:#344054}.salesTable tr:last-child td{border-bottom:0}.totalCell{font-weight:700}.status{display:inline-flex;padding:5px 9px;border-radius:20px;background:#eafaf2;color:#16704e;font-size:12px}.status.cancelled{background:#fff0f0;color:#b42318}.rowActions{display:flex;gap:5px}.rowActions button{width:32px;height:32px;border:1px solid #e2e7ef;border-radius:7px;display:grid;place-items:center}.rowActions button:hover{background:#f7f9fc;color:#e91e63}.emptySales{padding:65px 20px;display:flex;flex-direction:column;align-items:center;gap:8px;color:#8490a2}.emptySales strong{color:#344054}.salesOverlay{position:fixed;inset:0;background:rgba(15,23,42,.45);display:grid;place-items:center;z-index:20;padding:20px}.invoiceModal{background:#fff;width:min(620px,100%);max-height:85vh;overflow:auto;border-radius:14px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.18)}.modalHead{display:flex;align-items:flex-start;justify-content:space-between;border-bottom:1px solid #edf0f5;padding-bottom:15px}.modalHead h2{margin:0 0 5px}.modalHead strong{color:#e91e63}.modalHead button{width:34px;height:34px;border-radius:7px}.invoiceMeta{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:17px 0;color:#667085;font-size:13px}.invoiceItems{border-top:1px solid #edf0f5}.invoiceItems>div{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #edf0f5}.invoiceTotal{display:flex;justify-content:space-between;align-items:center;padding:18px 0;font-size:16px}.invoiceTotal strong{font-size:20px;color:#e91e63}.invoicePrintActions{display:flex;gap:8px}.printInvoice,.cancelInvoice{flex:1;border:0;border-radius:8px;padding:11px;font-family:inherit;display:flex;justify-content:center;align-items:center;gap:7px;cursor:pointer}.printInvoice{background:#e91e63;color:#fff}.cancelInvoice{background:#fff0f0;color:#b42318}.printReceipt{display:none}.receiptStore{text-align:center;font-size:14px;font-weight:700;margin-bottom:4px}.receiptLine{display:flex;justify-content:space-between;gap:4px;margin:2px 0}.receiptTotal{display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-top:4px}.receiptFooter{text-align:center;margin-top:6px;font-size:10px}@media print{@page{size:80mm auto;margin:0}.salesView>*{display:none!important}.salesOverlay{position:static!important;display:block!important;background:#fff!important;padding:0!important}.invoiceModal{display:none!important}.printReceipt{display:block!important;width:80mm;min-height:40mm;height:auto;box-sizing:border-box;padding:3mm;font-family:Arial,sans-serif;font-size:9px;line-height:1.25;color:#000;direction:rtl;overflow:hidden}.printReceipt hr{border:0;border-top:1px solid #000;margin:3px 0}.receiptStore{font-size:13px}.receiptTotal{font-size:13px}}@media(max-width:800px){.salesToolbar{flex-direction:column}.period{width:auto}.salesTable{min-width:850px}.salesTableWrap{overflow:auto}.salesHeader{align-items:flex-start}.invoiceMeta{grid-template-columns:1fr}}
+
+/* Sales invoice details: fixed header and footer with one full, scrollable receipt area. */
+.invoiceDetailsOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(15, 23, 42, .52);
+  backdrop-filter: blur(2px);
+}
+
+.invoiceDetailsWindow {
+  width: min(560px, calc(100vw - 32px)) !important;
+  height: min(600px, calc(100vh - 32px));
+  height: min(600px, calc(100dvh - 32px));
+  max-height: calc(100vh - 32px) !important;
+  max-height: calc(100dvh - 32px) !important;
+  padding: 0 !important;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .25);
+}
+
+.invoiceWindowHeader {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 64px;
+  background: #fff;
+  border-bottom: 1px solid #e8edf3;
+}
+
+.invoiceWindowHeading {
+  min-width: 0;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.invoiceWindowHeading h2 {
+  margin: 0;
+  color: #142f55;
+  font-size: 20px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.invoiceWindowHeading span {
+  display: block;
+  margin-top: 4px;
+  color: #7b8798;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.invoiceWindowClose {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.invoiceWindowClose:hover {
+  background: #f1f4f8;
+  color: #e91e63;
+}
+
+.invoiceWindowBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 16px 22px;
+  background: #f3f6fa;
+  scrollbar-gutter: stable;
+}
+
+.salesInvoicePreview {
+  width: 100%;
+  min-height: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: visible;
+}
+
+.salesInvoicePreview .receiptPreview {
+  width: 390px;
+  max-width: 100%;
+  flex: 0 0 auto;
+  zoom: .82;
+  margin: 0 auto 8px;
+  border: 1px solid #e1e6ed;
+  border-radius: 9px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, .10);
+}
+
+.invoiceWindowFooter {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid #e8edf3;
+  background: #fff;
+  box-shadow: 0 -5px 18px rgba(15, 23, 42, .04);
+}
+
+.invoiceWindowFooter .printInvoice,
+.invoiceWindowFooter .cancelInvoice {
+  min-height: 46px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.invoiceWindowFooter .printInvoice:disabled {
+  opacity: .7;
+  cursor: wait;
+}
+
+@media (max-height: 720px) {
+  .invoiceDetailsWindow {
+    height: min(560px, calc(100vh - 24px));
+    height: min(560px, calc(100dvh - 24px));
+  }
+  .salesInvoicePreview .receiptPreview { zoom: .78; }
+  .invoiceWindowHeader { min-height: 66px; }
+  .invoiceWindowFooter { padding: 9px 14px; }
+}
+
+@media (max-width: 560px) {
+  .invoiceDetailsOverlay { padding: 7px; }
+  .invoiceDetailsWindow {
+    width: calc(100vw - 14px) !important;
+    height: calc(100vh - 14px);
+    height: calc(100dvh - 14px);
+    max-height: none !important;
+    border-radius: 12px;
+  }
+  .invoiceWindowHeader { min-height: 66px; padding: 10px 52px; }
+  .invoiceWindowHeading h2 { font-size: 17px; }
+  .invoiceWindowHeading span { font-size: 11px; }
+  .invoiceWindowClose { left: 9px; width: 34px; height: 34px; }
+  .invoiceWindowBody { padding: 12px 8px 16px; }
+  .salesInvoicePreview .receiptPreview { zoom: .82; }
+  .invoiceWindowFooter { gap: 8px; padding: 9px; }
+  .invoiceWindowFooter .printInvoice,
+  .invoiceWindowFooter .cancelInvoice { min-height: 43px; padding: 9px 6px; font-size: 12px; }
+}
+
+@media print {
+  .invoiceDetailsOverlay,
+  .invoiceDetailsWindow,
+  .invoiceWindowHeader,
+  .invoiceWindowBody,
+  .invoiceWindowFooter { display: none !important; }
+}

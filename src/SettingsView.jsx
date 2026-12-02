@@ -1,0 +1,232 @@
+import React,{useEffect,useState} from 'react';
+import {Settings,Store,ReceiptText,Save,RefreshCw,History,RotateCcw,Warehouse} from 'lucide-react';
+import './settings.css';
+import {api,apiEnabled} from './api-client.js';
+
+const defaults={
+  shopName:'كل شيء بالمعقول',phone:'',address:'',currency:'دج',invoiceFooter:'شكراً لتعاملكم معنا',
+  stagnant:{days:30,minProfitPercent:5,discountFirst:10,discountSecond:15,discountThird:20},
+  zakat:{nisab:1800000,rate:2.5,hawlDays:354,startDate:''}
+};
+
+const copyStagnant=v=>({
+  days:Number(v?.days??30),
+  minProfitPercent:Number(v?.minProfitPercent??5),
+  discountFirst:Number(v?.discountFirst??10),
+  discountSecond:Number(v?.discountSecond??15),
+  discountThird:Number(v?.discountThird??20)
+});
+
+function normalizeSettings(x,current=defaults){
+  const store=x?.store||{};
+  return {
+    ...current,
+    shopName:store.store_name??current.shopName,
+    phone:store.phone??'',
+    address:store.address??'',
+    currency:store.currency==='DZD'?'دج':(store.currency??current.currency),
+    invoiceFooter:store.invoice_footer??current.invoiceFooter,
+    stagnant:copyStagnant(x?.stagnant??current.stagnant),
+    zakat:{nisab:Number(x?.zakat?.nisab??current.zakat?.nisab??1800000),rate:Number(x?.zakat?.rate??current.zakat?.rate??2.5),hawlDays:Number(x?.zakat?.hawlDays??current.zakat?.hawlDays??354),startDate:x?.zakat?.startDate??current.zakat?.startDate??''}
+  };
+}
+
+export default function SettingsView(){
+  const remote=apiEnabled();
+  const[form,setForm]=useState({...defaults,stagnant:copyStagnant(defaults.stagnant)});
+  const[msg,setMsg]=useState('');
+  const[saving,setSaving]=useState(false);
+  const[savingStagnant,setSavingStagnant]=useState(false);
+  const[stagnantMsg,setStagnantMsg]=useState('');
+  const[updateInfo,setUpdateInfo]=useState({version:'',checking:false,message:'',versions:[]});
+
+  const load=async()=>{
+    if(!remote)return;
+    try{
+      const x=await api('/settings');
+      setForm(prev=>normalizeSettings(x,prev));
+    }catch(err){setMsg(err?.message||'تعذر تحميل الإعدادات من الخادم');}
+  };
+
+  useEffect(()=>{
+    load();
+    try{window.desktopAPI?.getInfo?.().then(x=>setUpdateInfo(v=>({...v,version:x?.version||''}))).catch(()=>{});}catch{}
+    try{window.desktopAPI?.listPreviousVersions?.().then(x=>setUpdateInfo(v=>({...v,versions:Array.isArray(x)?x:[]}))).catch(()=>{});}catch{}
+  },[remote]);
+
+  const save=async()=>{
+    if(saving)return;
+    try{
+      setSaving(true);setMsg('جاري حفظ إعدادات المحل والفواتير...');
+      if(!remote){setMsg('تم حفظ الإعدادات محليًا');return;}
+      await api('/settings',{method:'PUT',body:JSON.stringify({
+        shopName:form.shopName??'',phone:form.phone??'',address:form.address??'',
+        currency:form.currency??'دج',invoiceFooter:form.invoiceFooter??''
+      })});
+      const saved=await api('/settings');
+      setForm(prev=>normalizeSettings(saved,prev));
+      setMsg('تم حفظ إعدادات المحل والفواتير بنجاح');
+    }catch(err){setMsg(err?.message||'تعذر حفظ الإعدادات');}
+    finally{setSaving(false);}
+  };
+
+  const saveStagnant=async()=>{
+  if(savingStagnant)return;
+
+  try{
+    setSavingStagnant(true);
+    setStagnantMsg('جاري حفظ إعدادات المخزون الراكد...');
+
+    if(!remote){
+      setStagnantMsg('تم حفظ إعدادات المخزون الراكد محليًا');
+      return;
+    }
+
+    const stagnant=copyStagnant(form.stagnant);
+
+    const result=await api('/settings/stagnant',{
+      method:'PUT',
+      body:JSON.stringify({stagnant})
+    });
+
+    const saved={
+      days:Number(result?.days??result?.stagnant_days??stagnant.days),
+      minProfitPercent:Number(
+        result?.minProfitPercent??
+        result?.stagnant_min_profit_percent??
+        stagnant.minProfitPercent
+      ),
+      discountFirst:Number(
+        result?.discountFirst??
+        result?.stagnant_discount_first??
+        stagnant.discountFirst
+      ),
+      discountSecond:Number(
+        result?.discountSecond??
+        result?.stagnant_discount_second??
+        stagnant.discountSecond
+      ),
+      discountThird:Number(
+        result?.discountThird??
+        result?.stagnant_discount_third??
+        stagnant.discountThird
+      )
+    };
+
+    setForm(prev=>({
+      ...prev,
+      stagnant:saved
+    }));
+
+    setStagnantMsg(
+      `تم حفظ إعدادات المخزون الراكد: ${saved.days} يومًا`
+    );
+
+  }catch(err){
+    setStagnantMsg(
+      err?.message||'تعذر حفظ إعدادات المخزون الراكد'
+    );
+  }finally{
+    setSavingStagnant(false);
+  }
+};
+
+  const resetStagnant=()=>{
+    setForm(prev=>({...prev,stagnant:copyStagnant(defaults.stagnant)}));
+    setStagnantMsg('تمت استعادة القيم الافتراضية محليًا. اضغط حفظ المخزون الراكد لتطبيقها.');
+  };
+
+
+  const checkUpdates=async()=>{
+    if(!window.desktopAPI?.checkForUpdates){setUpdateInfo(v=>({...v,message:'التحديث متاح في نسخة Windows المثبتة فقط.'}));return;}
+    setUpdateInfo(v=>({...v,checking:true,message:''}));
+    try{
+      const result=await window.desktopAPI.checkForUpdates();
+      let message='لا يوجد إصدار أحدث.';
+      if(result?.available&&result?.postponed)message=`تم تأجيل الإصدار ${result.version}.`;
+      else if(result?.updated)message='تم بدء التحديث وإعادة تشغيل البرنامج.';
+      else if(result?.available&&result?.version)message=`الإصدار المتاح: ${result.version}`;
+      else if(result?.error)message=result.error;
+      setUpdateInfo(v=>({...v,checking:false,message}));
+      window.desktopAPI?.listPreviousVersions?.().then(x=>setUpdateInfo(v=>({...v,versions:Array.isArray(x)?x:v.versions}))).catch(()=>{});
+    }catch(err){setUpdateInfo(v=>({...v,checking:false,message:err?.message||'تعذر فحص التحديث'}));}
+  };
+
+  const rollback=async(version)=>{
+    try{
+      setUpdateInfo(v=>({...v,checking:true,message:''}));
+      const result=await window.desktopAPI.rollbackVersion(version);
+      setUpdateInfo(v=>({...v,checking:false,message:result?.cancelled?'تم إلغاء الاستعادة.':'بدأت استعادة الإصدار السابق وسيعاد تشغيل البرنامج.'}));
+    }catch(err){setUpdateInfo(v=>({...v,checking:false,message:err?.message||'تعذر استعادة الإصدار'}));}
+  };
+
+  return <div className="settingsView" dir="rtl">
+    <div className="settingsHeader"><h1><Settings/> الإعدادات العامة</h1><p>إدارة معلومات المحل والإعدادات الأساسية للبرنامج.</p></div>
+
+    <div className="settingsGrid">
+      <section className="settingsCard">
+        <div className="settingsCardHead"><Store/><div><h2>معلومات المحل</h2><p>تُحفظ في PostgreSQL.</p></div></div>
+        <div className="settingsForm">
+          <label>اسم المحل<input value={form.shopName||''} onChange={e=>setForm(v=>({...v,shopName:e.target.value}))}/></label>
+          <label>رقم الهاتف<input value={form.phone||''} onChange={e=>setForm(v=>({...v,phone:e.target.value}))}/></label>
+          <label className="wide">العنوان<input value={form.address||''} onChange={e=>setForm(v=>({...v,address:e.target.value}))}/></label>
+          <label>العملة<select value={form.currency||'دج'} onChange={e=>setForm(v=>({...v,currency:e.target.value}))}><option value="دج">دج</option><option value="USD">USD</option><option value="EUR">EUR</option></select></label>
+        </div>
+      </section>
+
+      <section className="settingsCard">
+        <div className="settingsCardHead"><ReceiptText/><div><h2>الفواتير</h2><p>النص الذي يظهر أسفل الفاتورة.</p></div></div>
+        <label className="wide invoiceFooter">نص أسفل الفاتورة<textarea value={form.invoiceFooter||''} onChange={e=>setForm(v=>({...v,invoiceFooter:e.target.value}))}/></label>
+      </section>
+
+      <div className="settingsOperationalGrid">
+        <section className="settingsCard stagnantSettingsCard">
+          <div className="settingsCardHead"><Warehouse/><div><h2>تصريف المخزون الراكد</h2><p>إعداد مستقل يُحفظ مباشرة في PostgreSQL.</p></div></div>
+          <div className="settingsForm stagnantSettingsForm">
+            <label>يعتبر المنتج راكدًا بعد<input type="number" min="30" max="3650" step="1" value={form.stagnant?.days??30} onChange={e=>setForm(v=>({...v,stagnant:{...v.stagnant,days:e.target.value}}))}/><small>يومًا</small></label>
+            <label>الحد الأدنى للربح فوق التكلفة<input type="number" min="0" max="100" step="0.1" value={form.stagnant?.minProfitPercent??5} onChange={e=>setForm(v=>({...v,stagnant:{...v.stagnant,minProfitPercent:e.target.value}}))}/><small>%</small></label>
+            <label>الخصم الأول<input type="number" min="0" max="100" step="0.1" value={form.stagnant?.discountFirst??10} onChange={e=>setForm(v=>({...v,stagnant:{...v.stagnant,discountFirst:e.target.value}}))}/><small>عند مدة الركود</small></label>
+            <label>الخصم الثاني<input type="number" min="0" max="100" step="0.1" value={form.stagnant?.discountSecond??15} onChange={e=>setForm(v=>({...v,stagnant:{...v.stagnant,discountSecond:e.target.value}}))}/><small>عند ضعف المدة</small></label>
+            <label>الخصم الثالث<input type="number" min="0" max="100" step="0.1" value={form.stagnant?.discountThird??20} onChange={e=>setForm(v=>({...v,stagnant:{...v.stagnant,discountThird:e.target.value}}))}/><small>عند 4 أضعاف المدة</small></label>
+            <div style={{display:'flex',gap:'8px',alignItems:'center',flexWrap:'wrap'}}>
+              <button type="button" className="resetStagnant" onClick={resetStagnant}><RotateCcw size={16}/> استعادة الافتراضي</button>
+<button
+  type="button"
+  className={`saveStagnantBtn${savingStagnant?' isSaving':''}`}
+  onClick={saveStagnant}
+  disabled={savingStagnant}
+>
+  {savingStagnant
+    ? <RefreshCw size={17}/>
+    : <Save size={17}/>
+  }
+
+  {savingStagnant
+    ? 'جاري الحفظ...'
+    : 'حفظ إعدادات المخزون'
+  }
+</button>
+            </div>
+            {stagnantMsg&&<div className="settingsMessage">{stagnantMsg}</div>}
+          </div>
+        </section>
+
+
+
+        <section className="settingsCard updateCard">
+          <div className="settingsCardHead"><RefreshCw/><div><h2>تحديث البرنامج</h2><p>يفحص البرنامج تلقائيًا بعد تسجيل الدخول، ويسألك قبل التحديث.</p></div></div>
+          <div className="updatePanel">
+            <div className="updateCurrent"><span>الإصدار الحالي</span><strong>{updateInfo.version||'—'}</strong></div>
+            <button onClick={checkUpdates} disabled={updateInfo.checking}><RefreshCw size={17}/>{updateInfo.checking?'جاري الفحص...':'التحقق من وجود تحديث'}</button>
+            {updateInfo.message&&<div className="settingsMessage">{updateInfo.message}</div>}
+            <div className="rollbackBlock"><div className="rollbackHead"><History size={17}/><strong>آخر 3 إصدارات محفوظة</strong></div>
+              {updateInfo.versions?.length?<div className="rollbackList">{updateInfo.versions.map(v=><div className="rollbackItem" key={v.version}><div><strong>{v.version}</strong><small>{v.createdAt?new Date(v.createdAt).toLocaleString('ar-DZ'):''}</small></div><button onClick={()=>rollback(v.version)} disabled={updateInfo.checking}><RotateCcw size={15}/> استعادة</button></div>)}</div>:<div className="rollbackEmpty">لا توجد إصدارات سابقة محفوظة بعد.</div>}
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div className="settingsActions"><button type="button" onClick={save} disabled={saving}><Save size={18}/>{saving?'جاري الحفظ...':'حفظ إعدادات المحل والفواتير'}</button>{msg&&<span>{msg}</span>}</div>
+  </div>;
+}

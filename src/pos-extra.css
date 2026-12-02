@@ -1,0 +1,1947 @@
+.productResults .posProduct{
+  width:100%;
+  min-height:56px;
+  padding:8px 12px;
+  border:1px solid #d9e2ee;
+  border-radius:10px;
+  background:#fff;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  direction:rtl;
+  text-align:right;
+  cursor:pointer;
+  box-sizing:border-box;
+  box-shadow:0 1px 3px rgba(16,35,61,.04);
+  transition:border-color .15s ease,box-shadow .15s ease,transform .15s ease,background .15s ease;
+}
+.productResults .posProduct:hover{
+  background:#fbfdff;
+  border-color:#a9c4e8;
+  box-shadow:0 5px 14px rgba(16,35,61,.08);
+  transform:translateY(-1px);
+}
+.productResults .posProduct:active{transform:translateY(0)}
+.productResults .posProduct:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.productResults .posProductName{
+  flex:1;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:14px;
+  line-height:1.4;
+  font-weight:800;
+  color:#17233a;
+}
+.productResults .posProductPrice{
+  flex:0 0 auto;
+  min-width:92px;
+  height:34px;
+  padding:0 10px;
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border:1px solid #d6e5f8;
+  border-radius:8px;
+  background:#f4f8fe;
+  color:#155dcc;
+  font-size:13px;
+  line-height:1;
+  font-weight:900;
+  white-space:nowrap;
+}
+.productResults .posProductPrice::first-letter{font-weight:900}
+
+      .posMessage{display:flex;align-items:center;justify-content:space-between;gap:10px}
+      .saleNotificationPrint{border:1px solid #155dcc;background:#fff;color:#155dcc;border-radius:7px;min-height:32px;padding:0 9px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+      .saleNotificationPrint:disabled{opacity:.65;cursor:wait}
+      .saleReceiptNotice{
+        margin-top:8px;
+        padding:8px 10px;
+        border:1px solid #d9e2ef;
+        border-radius:8px;
+        background:#fff;
+        display:flex;
+        align-items:center;
+        justify-content:space-between;
+        gap:10px;
+        direction:rtl;
+      }
+      .saleReceiptNoticeText{
+        display:flex;
+        align-items:center;
+        gap:7px;
+        min-width:0;
+      }
+      .saleReceiptNoticeText>svg{
+        color:#20a463;
+        flex-shrink:0;
+      }
+      .saleReceiptNoticeText div{
+        display:flex;
+        flex-direction:column;
+        gap:1px;
+        min-width:0;
+      }
+      .saleReceiptNoticeText strong{
+        font-size:12px;
+        color:#17233a;
+      }
+      .saleReceiptNoticeText span{
+        font-size:10px;
+        color:#7b8798;
+      }
+      .saleReceiptNoticeActions{
+        display:flex;
+        align-items:center;
+        gap:5px;
+        flex-shrink:0;
+      }
+      .saleReceiptNoticeActions button{
+        height:30px;
+        padding:0 8px;
+        border-radius:6px;
+        border:1px solid #d5dfec;
+        background:#fff;
+        color:#17233a;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        gap:4px;
+        font-size:10px;
+        font-weight:700;
+        cursor:pointer;
+        white-space:nowrap;
+      }
+      .saleReceiptNoticeActions button:last-child{
+        border-color:#155dcc;
+        background:#155dcc;
+        color:#fff;
+      }
+      .saleReceiptNoticeActions button:disabled{
+        opacity:.65;
+        cursor:wait;
+      }
+      .todayInvoicesOverlay{position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+      .todayInvoicesModal{width:min(600px,96vw);max-height:90vh;min-height:360px;background:#fff;border:1px solid #dce4ef;border-radius:12px;box-shadow:0 20px 50px rgba(15,23,42,.18);overflow:hidden;display:flex;flex-direction:column}
+      .todayInvoicesHeader{min-height:68px;padding:0 18px;border-bottom:1px solid #e5eaf1;display:flex;align-items:center;justify-content:space-between}
+      .todayInvoicesHeader h2{margin:0;font-size:20px;color:#17233a}
+      .todayInvoicesHeader span{display:block;margin-top:4px;color:#7b8798;font-size:13px}
+      .todayInvoicesClose{width:38px;height:38px;border:1px solid #e0e6ef;border-radius:8px;background:#fff;color:#17233a;display:grid;place-items:center;cursor:pointer}
+      .todayInvoicesList{padding:12px;overflow-y:auto}
+      .todayInvoiceCard{border:1px solid #e1e7ef;border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#fff;display:grid;grid-template-columns:90px 86px 62px 88px 92px minmax(100px,1fr) minmax(95px,.8fr) minmax(70px,.65fr);align-items:center;gap:7px;direction:rtl}
+      .todayInvoiceNumber,.todayInvoiceDate,.todayInvoiceTime,.todayInvoiceQty,.todayInvoiceTotal{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+      .todayInvoiceNumber{color:#17233a;font-size:14px;font-weight:900;overflow:visible !important;text-overflow:clip !important;white-space:nowrap !important;min-width:0}
+      .todayInvoiceDate,.todayInvoiceTime,.todayInvoiceQty{color:#6f7c8f;font-size:11px}
+      .todayInvoiceTotal{color:#155dcc;font-size:14px;font-weight:800}
+      .todayInvoiceCard .invoiceViewBtn,.todayInvoiceCard .invoicePrintBtn{min-height:32px;height:32px;padding:0 7px;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+      .invoiceViewBtn{border:1px solid #d5dfec;background:#fff;color:#17233a}
+      .invoicePrintBtn{border:1px solid #155dcc;background:#155dcc;color:#fff}
+      .invoiceEditBtn{border:1px solid #d5dfec;background:#f8fafc;color:#155dcc;min-height:32px;height:32px;padding:0 7px;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+      @media (max-width:720px){
+        .todayInvoiceCard{grid-template-columns:78px 78px 58px 76px 82px minmax(90px,1fr) 90px 66px;gap:5px;padding:7px}
+        .todayInvoiceNumber{font-size:12px}
+        .todayInvoiceDate,.todayInvoiceTime,.todayInvoiceQty{font-size:10px}
+        .todayInvoiceTotal{font-size:12px}
+        .todayInvoiceCard .invoiceViewBtn,.todayInvoiceCard .invoicePrintBtn{font-size:10px;padding:0 4px}
+      }
+      .todayInvoicesEmpty{min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#8a96a7;text-align:center}
+      .todayInvoicesEmpty strong{color:#4b586b;font-size:16px}
+      .todayInvoicesEmpty span{font-size:13px}
+
+      .customerFieldButton{border:0;cursor:pointer;text-align:right;font:inherit}
+      .customerFieldButton strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .customerSelectorModal{width:min(520px,92vw)}
+      .customerSearchBox{display:flex;align-items:center;gap:8px;border:1px solid #d7dee8;border-radius:10px;padding:0 10px;height:44px;background:#fff;margin:14px 0 10px}
+      .customerSearchBox input{flex:1;border:0;outline:0;background:transparent;font:inherit;min-width:0}
+      .customerSearchBox button{border:0;background:transparent;cursor:pointer;display:grid;place-items:center}
+      .customerList{max-height:320px;overflow-y:auto;display:grid;gap:6px;padding:2px}
+      .customerOption{width:100%;min-height:46px;border:1px solid #e0e6ee;border-radius:9px;background:#fff;display:flex;align-items:center;gap:10px;padding:0 12px;cursor:pointer;font:inherit;text-align:right}
+      .customerOption span{flex:1}
+      .customerOption:hover,.customerOption.active{background:#f4f7fb;border-color:#b9c7d8}
+      .customerNoResult{padding:18px 10px;text-align:center;color:#667085}
+
+      /* المفضلة ثابتة داخل منطقة السلع فقط */
+
+      /* نفس عرض ومنطقة جدول السلة/المنتجات */
+
+      /* شاشة مبلغ رقمية */
+      .amountOverlay{position:fixed;inset:0;z-index:3000;background:rgba(10,18,28,.28);display:flex;align-items:center;justify-content:center;padding:16px}
+      .cancelConfirmOverlay{position:fixed;inset:0;z-index:4000;background:rgba(10,18,28,.30);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+      .cancelConfirmModal{width:min(420px,92vw);background:#fff;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.22);padding:20px;box-sizing:border-box;border:1px solid rgba(15,23,42,.10)}
+      .cancelConfirmModal h3{margin:0 0 10px;font-size:18px;font-weight:800}
+      .cancelConfirmModal p{margin:0;color:#475569;line-height:1.7;font-size:14px}
+      .cancelConfirmActions{display:flex;justify-content:flex-start;gap:8px;margin-top:18px}
+      .cancelConfirmActions button{border:0;border-radius:9px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer}
+      .cancelConfirmNo{background:#eef2f7;color:#334155}
+      .cancelConfirmYes{background:#dc2626;color:#fff}
+
+      .amountModal{position:relative;width:min(360px,92vw);background:#fff;border:1px solid #d8e1ed;border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.18);padding:20px;direction:rtl}
+      .amountModalClose{position:absolute;top:9px;left:9px;width:30px;height:30px;border:0;background:transparent;cursor:pointer;display:grid;place-items:center}
+      .amountModal h3{margin:0 0 5px;font-size:18px}.amountModal p{margin:0 0 14px;color:#6b7280;font-size:11px}
+      .amountModal input{width:100%;height:48px;border:1px solid #cbd6e4;border-radius:8px;outline:0;padding:0 12px;box-sizing:border-box;direction:ltr;text-align:center;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+      .amountModalActions{display:flex;gap:8px;margin-top:12px}.amountModalActions button{flex:1}
+
+      .directAmountProduct{
+        border:1px solid #f0b429 !important;
+        background:#fff8e1 !important;
+        border-radius:6px;
+        padding:3px 6px;
+      }
+      .directAmountProduct strong{
+        color:#9a6700 !important;
+        font-weight:900 !important;
+      }
+      .directAmountProduct small{
+        display:none;
+        margin-top:2px;
+        color:#7a5200;
+        font-size:9px;
+        font-weight:700;
+      }
+      .qtyControls button:disabled,.qtyControls input:disabled{
+        opacity:.45 !important;
+        cursor:not-allowed !important;
+      }
+      .posProductMeta{
+        flex:0 0 auto;
+        display:flex;
+        flex-direction:column;
+        align-items:flex-end;
+        gap:1px;
+      }
+      .posProductStock{
+        font-size:9px;
+        color:#7b8798;
+        white-space:nowrap;
+      }
+      .customerDebtTrack{display:flex;flex-direction:column}.customerDebtTrack.autoScroll{animation:customerDebtAutoScroll calc(var(--debt-count) * 3.2s) linear infinite}.customerDebtTrack:hover{animation-play-state:paused}
+      @keyframes customerDebtAutoScroll{0%{transform:translateY(0)}100%{transform:translateY(calc(var(--debt-count) * -40px))}}
+      .customerDebtEmpty{height:100%;display:flex;align-items:center;justify-content:center;color:#7b8798;font-size:10px}
+      .invoiceCancelBtn{border:1px solid #f3b5b5;background:#fff5f5;color:#b42318;min-width:32px;height:32px;border-radius:7px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+      .todayInvoiceCard .invoiceViewBtn,.todayInvoiceCard .invoiceEditBtn,.todayInvoiceCard .invoicePrintBtn,.todayInvoiceCard .invoiceCancelBtn{width:34px;min-width:34px;height:32px;padding:0}
+
+      /* Final compact payment panel: no page/sidebar scrollbar, only internal debt list scrolls if needed. */
+
+      /* Invoice actions stay on one compact row. */
+      .todayInvoiceCard{grid-template-columns:90px 86px 62px 88px 92px minmax(120px,1fr) !important;gap:7px !important}
+      .invoiceActionIcons button{width:34px !important;min-width:34px !important;height:32px !important;padding:0 !important;display:flex !important;align-items:center !important;justify-content:center !important;flex:0 0 34px !important}
+      .todayInvoiceCard .invoiceActionIcons .invoicePrintBtn{background:#155dcc !important;color:#fff !important}
+      @media(max-width:720px){
+        .invoiceActionIcons{gap:4px !important}
+        .invoiceActionIcons button{width:30px !important;min-width:30px !important;height:30px !important;flex-basis:30px !important}
+      }
+
+
+.invoiceDetailsOverlay{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:18px;z-index:100100 !important}.invoiceDetailsModal{width:min(480px,94vw);height:min(86vh,780px);background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.22);display:flex;flex-direction:column;overflow:hidden}.invoiceDetailsHeader{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #e9edf3}.invoiceDetailsHeader h2{margin:0 0 3px;font-size:17px}.invoiceDetailsHeader span{font-size:12px;color:#667085}.invoiceDetailsHeader button,.invoiceDetailsClose{border:0;background:#f2f4f7;border-radius:8px;width:34px;height:34px;display:grid;place-items:center;cursor:pointer}.invoiceDetailsFrame{flex:1;width:100%;border:0;background:#fff}.invoiceDetailsPrintError{margin:0 16px 10px;padding:9px 11px;border:1px solid #f2b8b5;background:#fff4f2;color:#b42318;border-radius:8px;font-size:12px;line-height:1.5;white-space:pre-wrap}.invoiceDetailsPrint:disabled{opacity:.6;cursor:not-allowed}
+.invoiceDetailsActions{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid #e9edf3}.invoiceDetailsPrint{border:0;background:#6f2bd9;color:#fff;border-radius:8px;padding:9px 13px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit}.invoiceDetailsClose{width:auto;padding:0 14px;font-family:inherit}@media(max-width:620px){.invoiceDetailsOverlay{padding:0}.invoiceDetailsModal{width:100vw;height:100vh;border-radius:0}}
+
+.invoiceDetailsBody{flex:1;overflow:auto;background:#f7f8fb;padding:18px}.invoicePreviewPaper{width:min(520px,100%);margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px;direction:rtl;box-shadow:0 3px 12px rgba(16,24,40,.06);font-family:Arial,Tahoma,sans-serif}.invoicePreviewStore{text-align:center;font-size:22px;font-weight:900;color:#5b20c9}.invoicePreviewTitle{text-align:center;font-size:14px;font-weight:800;margin-top:4px}.invoicePreviewMeta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0;padding:10px;border:1px dashed #d0d5dd;border-radius:8px;font-size:12px;color:#475467}.invoicePreviewMeta span:last-child:nth-child(odd){grid-column:1/-1}.invoicePreviewTable{border:1px solid #e4e7ec;border-radius:8px;overflow:hidden}.invoicePreviewRow{display:grid;grid-template-columns:minmax(0,1.8fr) .65fr .85fr 1fr;gap:6px;padding:9px 8px;border-bottom:1px solid #eef2f6;font-size:12px;align-items:center}.invoicePreviewRow:last-child{border-bottom:0}.invoicePreviewHead{background:#f8fafc;font-weight:800;color:#344054}.invoicePreviewRow>span:not(:first-child){text-align:center}.invoicePreviewTotals{margin-top:14px;border-top:1px solid #dfe3e8;padding-top:8px}.invoicePreviewTotals>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:13px}.invoicePreviewTotals>div:last-child b{font-size:17px;color:#5b20c9}.invoicePreviewDebtSep{margin-top:6px;padding-top:10px!important;border-top:1px dashed #d0d5dd}@media(max-width:620px){.invoicePreviewPaper{padding:14px}.invoicePreviewMeta{grid-template-columns:1fr}.invoicePreviewMeta span:last-child:nth-child(odd){grid-column:auto}.invoicePreviewRow{grid-template-columns:minmax(0,1.5fr) .6fr .8fr .9fr;font-size:11px}}
+
+.invoiceDetailsBodyHtml{padding:10px;background:#f3f5f8;display:flex;min-height:0}
+.invoiceDetailsReceiptFrame{flex:1;width:100%;min-height:520px;border:1px solid #e2e6ec;border-radius:8px;background:#fff;display:block}
+
+.invoiceDetailsBodyHtml{justify-content:center;align-items:flex-start;overflow:auto}.invoiceDetailsBodyHtml .receiptPreview{flex:0 0 auto;max-width:100%;margin:0 auto;box-shadow:0 4px 18px rgba(15,23,42,.08)}
+
+/* نظام التنبيهات الموحد لنقطة البيع: أسفل تفاصيل البيع وديون العملاء. */
+.appNotification{
+position: absolute;
+  z-index:20;
+  width:100%;
+  min-height:64px;
+  margin:8px 0 0;
+  padding:10px 12px;
+  border:2px solid;
+  border-radius:12px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  direction:rtl;
+  box-sizing:border-box;
+  box-shadow:0 8px 24px rgba(15,23,42,.12);
+  animation:appNotificationIn .18s ease-out;
+  pointer-events:none;
+}
+.appNotification.error{background:#fff1f2;border-color:#ef4444;color:#991b1b}
+.appNotification.warning{background:#fff8eb;border-color:#f59e0b;color:#92400e}
+.appNotification.success{background:#ecfdf3;border-color:#22c55e;color:#166534}
+.appNotification.info{background:#eff6ff;border-color:#3b82f6;color:#1e40af}
+.appNotificationIcon{width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;background:currentColor;color:#fff}
+.appNotificationBody{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.appNotificationBody strong{font-size:14px;font-weight:900}
+.appNotificationBody span{font-size:13px;font-weight:700;line-height:1.45;word-break:break-word}
+.appNotificationClose{width:30px;height:30px;flex:0 0 30px;border:0;border-radius:7px;background:transparent;color:currentColor;display:grid;place-items:center;cursor:pointer;pointer-events:auto}
+.appNotificationClose:hover{background:rgba(0,0,0,.07)}
+/* أخطاء الباركود/المنتج تظهر في منتصف الشاشة كما طلبت، مع عدم تعطيل الكتابة في شريط البحث. */
+.appNotification.center{
+  position:fixed;
+  top:50%;
+  left:50%;
+  right:auto;
+  width:min(500px,calc(100vw - 40px));
+  margin:0;
+  transform:translate(-50%,-50%);
+z-index:1000001 !important;
+  min-height:92px;
+  padding:16px 18px;
+  box-shadow:0 22px 70px rgba(127,29,29,.30);
+  animation:appNotificationCenterIn .18s ease-out;
+}
+.appNotification.center .appNotificationIcon{width:50px;height:50px;flex-basis:50px}
+.appNotification.center .appNotificationBody strong{font-size:18px}
+.appNotification.center .appNotificationBody span{font-size:16px}
+@keyframes appNotificationIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes appNotificationCenterIn{from{opacity:0;transform:translate(-50%,-46%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@media(max-width:600px){.appNotification{min-height:58px;padding:9px}.appNotification.center{width:calc(100vw - 24px);min-height:82px}.appNotification.center .appNotificationBody strong{font-size:16px}.appNotification.center .appNotificationBody span{font-size:14px}}
+
+
+.amountOverlay,.customerOverlay,.cancelConfirmOverlay,.todayInvoicesOverlay,.invoiceDetailsOverlay,.invoiceOverlay{z-index:100000!important}
+
+/* ===== Barcode popup ===== */
+.barcodeOverlay{
+  position:fixed!important;
+  inset:0!important;
+  z-index:1000000!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  padding:24px!important;
+  box-sizing:border-box!important;
+  background:rgba(15,23,42,.58)!important;
+  backdrop-filter:blur(2px)!important;
+  direction:rtl!important;
+}
+.barcodeModal{
+  position:relative!important;
+  width:min(560px,94vw)!important;
+  max-height:calc(100vh - 48px)!important;
+  overflow-y:auto!important;
+  box-sizing:border-box!important;
+  background:#fff!important;
+  border:1px solid #d7e0eb!important;
+  border-radius:18px!important;
+  box-shadow:0 24px 70px rgba(15,23,42,.28)!important;
+  padding:24px!important;
+  direction:rtl!important;
+  text-align:right!important;
+}
+.barcodeModalClose{
+  position:absolute!important;
+  top:14px!important;
+  left:14px!important;
+  width:38px!important;
+  height:38px!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  border:1px solid #e1e7ef!important;
+  border-radius:10px!important;
+  background:#f7f9fc!important;
+  color:#344054!important;
+  cursor:pointer!important;
+  z-index:2!important;
+}
+.barcodeModalClose:hover{background:#e9edf3!important}
+
+
+/* ===== تحسين تصميم نافذة الباركود فقط ===== */
+
+
+
+
+
+
+.barcodeModalHeader{
+  display:flex!important;
+  align-items:center!important;
+  gap:13px!important;
+  min-height:54px!important;
+  margin:0 42px 20px 0!important;
+}
+
+.barcodeModalHeader .barcodeModalIcon{
+  width:48px!important;
+  height:48px!important;
+  flex:0 0 48px!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  border-radius:12px!important;
+  background:#eef5ff!important;
+  color:#155dcc!important;
+  border:1px solid #d9e7fb!important;
+}
+
+.barcodeModalHeader h2{
+  margin:0!important;
+  color:#17233a!important;
+  font-size:21px!important;
+  font-weight:800!important;
+  line-height:1.35!important;
+}
+
+.barcodeModalHeader p{
+  margin:4px 0 0!important;
+  color:#7a8798!important;
+  font-size:12px!important;
+  line-height:1.5!important;
+}
+
+.barcodeModalSearch{
+  width:100%!important;
+  min-height:48px!important;
+  box-sizing:border-box!important;
+  display:flex!important;
+  align-items:center!important;
+  gap:9px!important;
+  padding:0 13px!important;
+  border:1px solid #cbd7e6!important;
+  border-radius:11px!important;
+  background:#fff!important;
+  box-shadow:0 2px 8px rgba(15,23,42,.04)!important;
+  transition:border-color .15s ease,box-shadow .15s ease!important;
+}
+
+.barcodeModalSearch:focus-within{
+  border-color:#6b9de6!important;
+  box-shadow:0 0 0 3px rgba(21,93,204,.10)!important;
+}
+
+.barcodeModalSearch svg{
+  flex:0 0 auto!important;
+  color:#155dcc!important;
+}
+
+.barcodeModalSearch input{
+  flex:1!important;
+  min-width:0!important;
+  height:46px!important;
+  border:0!important;
+  outline:0!important;
+  background:transparent!important;
+  color:#17233a!important;
+  font:inherit!important;
+  font-size:14px!important;
+  text-align:right!important;
+  direction:rtl!important;
+}
+
+.barcodeModalSearch input::placeholder{
+  color:#98a2b3!important;
+}
+
+.barcodeModalHint{
+  min-height:150px!important;
+  margin-top:16px!important;
+  padding:22px 16px!important;
+  box-sizing:border-box!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:7px!important;
+  border:1px dashed #cbd7e6!important;
+  border-radius:13px!important;
+  background:#f8fafc!important;
+  color:#7a8798!important;
+  text-align:center!important;
+}
+
+.barcodeModalHint svg{
+  color:#91a0b4!important;
+  margin-bottom:2px!important;
+}
+
+.barcodeModalHint strong{
+  color:#344054!important;
+  font-size:14px!important;
+  font-weight:800!important;
+}
+
+.barcodeModalHint span{
+  color:#98a2b3!important;
+  font-size:11px!important;
+}
+
+.barcodeProductCard{
+  margin-top:16px!important;
+  padding:15px!important;
+  display:grid!important;
+  grid-template-columns:48px minmax(0,1fr) auto!important;
+  align-items:center!important;
+  gap:12px!important;
+  border:1px solid #dce4ef!important;
+  border-radius:13px!important;
+  background:#f8fafc!important;
+}
+
+.barcodeProductIcon{
+  width:48px!important;
+  height:48px!important;
+  display:grid!important;
+  place-items:center!important;
+  border-radius:11px!important;
+  background:#eef5ff!important;
+  color:#155dcc!important;
+}
+
+.barcodeProductInfo{
+  min-width:0!important;
+}
+
+.barcodeProductInfo h3{
+  margin:0 0 3px!important;
+  color:#17233a!important;
+  font-size:15px!important;
+  font-weight:800!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  white-space:nowrap!important;
+}
+
+.barcodeProductInfo>span{
+  color:#7a8798!important;
+  font-size:10px!important;
+}
+
+.barcodeProductMeta{
+  display:flex!important;
+  align-items:center!important;
+  flex-wrap:wrap!important;
+  gap:9px!important;
+  margin-top:7px!important;
+  color:#667085!important;
+  font-size:10px!important;
+}
+
+.barcodeProductMeta b{
+  color:#155dcc!important;
+  font-size:12px!important;
+}
+
+.barcodeEditBtn{
+  min-height:36px!important;
+  padding:0 11px!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:5px!important;
+  border:1px solid #cbd8e8!important;
+  border-radius:8px!important;
+  background:#fff!important;
+  color:#155dcc!important;
+  font:inherit!important;
+  font-size:11px!important;
+  font-weight:700!important;
+  cursor:pointer!important;
+  white-space:nowrap!important;
+}
+
+.barcodeEditForm{
+  margin-top:16px!important;
+  padding:16px!important;
+  border:1px solid #dce4ef!important;
+  border-radius:13px!important;
+  background:#f8fafc!important;
+}
+
+.barcodeEditTitle{
+  display:flex!important;
+  align-items:center!important;
+  gap:7px!important;
+  margin-bottom:12px!important;
+  color:#17233a!important;
+  font-size:14px!important;
+}
+
+.barcodeEditGrid{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:10px!important;
+}
+
+.barcodeEditGrid label{
+  display:flex!important;
+  flex-direction:column!important;
+  gap:5px!important;
+  color:#475467!important;
+  font-size:10px!important;
+  font-weight:700!important;
+}
+
+.barcodeEditGrid input{
+  width:100%!important;
+  height:38px!important;
+  box-sizing:border-box!important;
+  padding:0 9px!important;
+  border:1px solid #d5deea!important;
+  border-radius:8px!important;
+  background:#fff!important;
+  outline:0!important;
+  font:inherit!important;
+  font-size:12px!important;
+}
+
+.barcodeEditGrid input:focus{
+  border-color:#6b9de6!important;
+  box-shadow:0 0 0 3px rgba(21,93,204,.08)!important;
+}
+
+.barcodeEditActions{
+  display:flex!important;
+  justify-content:flex-start!important;
+  gap:7px!important;
+  margin-top:13px!important;
+}
+
+.barcodeEditActions button{
+  min-height:36px!important;
+  padding:0 12px!important;
+  border-radius:8px!important;
+  font:inherit!important;
+  font-size:11px!important;
+  font-weight:700!important;
+  cursor:pointer!important;
+}
+
+.barcodeCancelEdit{
+  border:1px solid #d5deea!important;
+  background:#fff!important;
+  color:#475467!important;
+}
+
+.barcodeSaveEdit{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:5px!important;
+  border:1px solid #155dcc!important;
+  background:#155dcc!important;
+  color:#fff!important;
+}
+
+@media(max-width:600px){
+  .barcodeModal{
+    width:100%!important;
+    padding:18px!important;
+  }
+  .barcodeModalHeader{
+    margin-right:0!important;
+    padding-left:42px!important;
+  }
+  .barcodeProductCard{
+    grid-template-columns:42px minmax(0,1fr)!important;
+  }
+  .barcodeProductIcon{
+    width:42px!important;
+    height:42px!important;
+  }
+  .barcodeEditBtn{
+    grid-column:1/-1!important;
+    width:100%!important;
+  }
+  .barcodeEditGrid{
+    grid-template-columns:1fr!important;
+  }
+}
+.todayInvoiceCard {
+  display: grid !important;
+  grid-template-columns: 150px minmax(0, 1fr) 105px 92px 80px !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  background: #ffeb3b !important;
+  color: #000 !important;
+  border: 1px solid #000 !important;
+  box-sizing: border-box !important;
+  overflow: hidden;
+}
+
+.todayInvoiceCard > div:first-child,
+.todayInvoiceCard > span,
+.todayInvoiceCard > b,
+.todayInvoiceCard > strong {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+.todayInvoiceCard > span,
+.todayInvoiceCard > b,
+.todayInvoiceCard > strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border-left: 1px solid #000;
+  color: #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.todayInvoiceCard > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 4px;
+  border-right: 1px solid #000;
+}
+
+/* تقليل ارتفاع صفوف السلع */
+.posCartHead > span,
+.posCartRow > span,
+.posCartRow > strong {
+  padding-top: 5px !important;
+  padding-bottom: 5px !important;
+  line-height: 1.2 !important;
+}
+
+/* ارتفاع أقل لرأس الجدول والصفوف */
+.posCartHead,
+.posCartRow {
+  min-height: 38px !important;
+  box-sizing: border-box;
+}
+
+/* ===== جدول السلع ===== */
+
+.posCartTable {
+  border: 1px solid #000 !important;
+  border-radius: 4px;
+  overflow: auto;
+  background: #ffeb3b !important;
+}
+
+/* تقسيم موحد للأعمدة */
+.posCartHead,
+.posCartRow {
+  display: grid !important;
+  grid-template-columns: 36px minmax(0, 1fr) 105px 95px 120px;
+  gap: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  color: #000 !important;
+  box-sizing: border-box;
+}
+
+/* رأس الجدول */
+.posCartHead {
+  background: #1e3a5f !important;
+  border-bottom: 1px solid #000 !important;
+}
+
+.posCartHead > span {
+  background: #1e3a5f !important;
+  color: #fff !important;
+  font-weight: 800 !important;
+}
+
+/* خلايا الرأس والصفوف */
+.posCartHead > span,
+.posCartRow > span,
+.posCartRow > strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 5px 6px !important;
+  line-height: 1.2 !important;
+  border: 0 !important;
+  border-left: 1px solid #000 !important;
+  box-sizing: border-box;
+}
+
+/* صفوف السلع */
+.posCartRow {
+  min-height: 32px;
+  background: #ffeb3b !important;
+  border-bottom: 1px solid #000 !important;
+}
+
+.posCartRow > span,
+.posCartRow > strong {
+  color: #000 !important;
+  background: transparent !important;
+}
+
+/* الصف المحدد */
+.posCartRow.selected {
+  background: #ffeb3b !important;
+}
+
+/* السلة الفارغة */
+.posCartEmpty {
+  background: transparent !important;
+  color: #000 !important;
+}
+/* إصلاح التفاعل مع البحث والأزرار والنوافذ */
+.posCartSection,
+.posCartTable {
+  pointer-events: auto;
+}
+
+.posCartTable {
+  position: relative;
+  z-index: 1;
+}
+
+.posCartHead,
+.posCartRow,
+.posCartEmpty {
+  pointer-events: auto;
+}
+
+/* ======================================================================
+   BAZAAR POS â€” RESPONSIVE LAYOUT REBUILD
+   This section intentionally overrides legacy POS layout rules above.
+   It targets the current POSView.jsx class names only.
+   No printing code or printer settings are included.
+   ====================================================================== */
+
+.posView {
+  width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+  height: 100vh;
+  padding: clamp(8px, 1.2vw, 16px);
+  box-sizing: border-box;
+  overflow: auto;
+  direction: rtl;
+  background: #f4f7fb;
+}
+
+.posWorkspace {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(300px, 0.82fr);
+  gap: clamp(8px, 1vw, 14px);
+  align-items: stretch;
+  box-sizing: border-box;
+}
+
+.posSalesArea {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(180px, 1fr) minmax(112px, 17%);
+  gap: clamp(6px, .8vw, 10px);
+  align-content: stretch;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.posPriceBar {
+  position: relative;
+  inset: auto;
+  transform: none !important;
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  height: auto;
+  margin: 0;
+  padding: 8px clamp(10px, 1.2vw, 18px);
+  display: grid;
+  grid-template-columns: minmax(110px, .7fr) minmax(0, 1.3fr);
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  overflow: hidden;
+  direction:rtl;
+}
+
+.posProductCount {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.posGrandTotal {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.posGrandTotal strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(24px, 3vw, 42px);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.posCartTabs {
+  position: relative;
+  inset: auto;
+  transform: none !important;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.posCartTab {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  height: auto;
+  padding: 4px 6px;
+  font-size: clamp(11px, 1.2vw, 15px);
+  white-space: nowrap;
+}
+
+.posSearchSection {
+  position: relative;
+  inset: auto;
+  transform: none !important;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  height: auto;
+  margin: 0;
+  padding: 5px;
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  box-sizing: border-box;
+  z-index: 30;
+  direction:ltr;
+  flex-direction:row;
+}
+
+.posBarcodeButton {
+  flex: 0 0 clamp(82px, 12%, 132px);
+  min-width: 0;
+  min-height: 38px;
+  height: auto;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.posSearchBox {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 38px;
+  height: auto;
+  display: flex;
+  align-items: center;
+}
+
+.posSearchBox input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  font-size: clamp(12px, 1.15vw, 15px);
+}
+
+.posProductResults {
+  position: absolute !important;
+  top: 164px !important;
+  inset-inline: 0 !important;
+  left: auto !important;
+  right: auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: min(42vh, 340px) !important;
+  margin: 0 !important;
+  padding: 8px !important;
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)) !important;
+  gap: 7px !important;
+  overflow: auto !important;
+  z-index: 1000 !important;
+  box-sizing: border-box !important;
+}
+
+.posCartSection {
+  position: relative;
+  inset: auto;
+  transform: none !important;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.posCartTable {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  flex: 1 1 auto;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.posCartHead,
+.posCartRow {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(30px, .38fr) minmax(0, 2.1fr) minmax(65px, .9fr) minmax(48px, .65fr) minmax(75px, 1fr);
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.posCartHead > *,
+.posCartRow > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.posCartRow {
+  min-height: 48px;
+  font-size: clamp(11px, 1.15vw, 15px);
+}
+
+.posCartRow strong {
+  white-space: nowrap;
+}
+
+.posFavoritesSection {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  float: none !important;
+  align-self: stretch !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  z-index: 1 !important;
+}
+
+.posFavoritesHeader {
+  flex: 0 0 34px;
+  min-height: 34px;
+  height: 34px;
+  box-sizing: border-box;
+}
+
+.posFavoritesGrid {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: auto !important;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  grid-template-rows: none;
+  gap: 6px;
+  padding: 6px;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.posFavoriteCard {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  height: auto !important;
+  padding: 5px;
+  gap: 3px;
+  box-sizing: border-box;
+}
+
+.posFavoriteCard span,
+.posFavoriteCard strong {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.posSidePanel {
+  position: relative;
+  inset: auto;
+  transform: none !important;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: clamp(7px, .8vw, 10px);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.posSideActions {
+  width: 100%;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 7px !important;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-auto-rows: minmax(48px, auto) !important;
+  gap: 6px !important;
+  box-sizing: border-box !important;
+}
+
+.posSideActions .posAction {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 48px !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 5px 3px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  font-size: clamp(10px, .95vw, 12px) !important;
+  white-space: normal;
+  box-sizing: border-box !important;
+}
+
+.posSideActions .posAction span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.posSaleDetails {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  top: auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  height: 100% !important;
+  margin: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: auto !important;
+  box-sizing: border-box !important;
+}
+
+.posPanelTitle {
+  flex: 0 0 auto;
+  min-height: 40px;
+}
+
+.posPayLine {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 54px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 7px 10px;
+  box-sizing: border-box;
+}
+
+.posPayLine strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(14px, 1.7vw, 21px);
+}
+
+.posPayLine input {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.posCompleteSale {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  margin: 8px !important;
+  min-height: 50px !important;
+  font-size: clamp(15px, 1.6vw, 19px) !important;
+}
+
+.posKeyboardShortcuts {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 8px 10px;
+  box-sizing: border-box;
+}
+
+.posKeyboardShortcutsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+}
+
+.posKeyboardShortcut {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+}
+
+.posKeyboardShortcut span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.posView .appNotification:not(.center) {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: 12px;
+  top: auto;
+  width: min(520px, calc(100vw - 24px));
+  margin: 0;
+  z-index: 1000001;
+}
+
+@media (max-width: 1100px) {
+  .posView {
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+  }
+
+  .posWorkspace {
+    height: auto;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .posSalesArea {
+    height: min(760px, 100vh);
+    min-height: 560px;
+  }
+
+  .posSidePanel {
+    height: auto;
+    min-height: 0;
+    grid-template-rows: auto auto;
+    overflow: visible;
+  }
+
+  .posSaleDetails {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .posSideActions {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 700px) {
+  .posView {
+    padding: 7px;
+  }
+
+  .posSalesArea {
+    height: auto;
+    min-height: 650px;
+    grid-template-rows: auto auto auto minmax(260px, 1fr) minmax(130px, auto);
+    overflow: visible;
+  }
+
+  .posPriceBar {
+    min-height: 58px;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    padding-inline: 8px;
+  }
+
+  .posGrandTotal strong {
+    font-size: clamp(21px, 6vw, 32px);
+  }
+
+  .posProductCount {
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .posCartTabs {
+    gap: 4px;
+  }
+
+  .posCartTab {
+    min-height: 38px;
+    padding-inline: 2px;
+    font-size: 10px;
+  }
+
+  .posSearchSection {
+    gap: 5px;
+  }
+
+  .posBarcodeButton {
+    flex-basis: 76px;
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+
+  .posSearchBox input {
+    font-size: 12px;
+  }
+
+  .posProductResults {
+    top: 145px !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    max-height: 38vh !important;
+  }
+
+  .posCartHead,
+  .posCartRow {
+    grid-template-columns: 28px minmax(0, 1.6fr) minmax(58px, .9fr) minmax(38px, .55fr) minmax(64px, 1fr);
+    font-size: 10px;
+  }
+
+  .posCartRow {
+    min-height: 44px;
+  }
+
+  .posCartRow > * {
+    padding-inline: 3px;
+  }
+
+  .posFavoritesGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .posSideActions {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: minmax(48px, auto) !important;
+  }
+
+  .posSideActions .posAction {
+    font-size: 11px !important;
+  }
+
+  .posSaleDetails {
+    overflow: visible !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .posPriceBar {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .posProductCount,
+  .posGrandTotal {
+    justify-content: center;
+  }
+
+  .posCartHead,
+  .posCartRow {
+    grid-template-columns: 24px minmax(0, 1.4fr) minmax(50px, .8fr) minmax(34px, .5fr) minmax(58px, .9fr);
+    font-size: 9px;
+  }
+
+  .posFavoritesGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* End responsive POS layout rebuild */
+
+
+/* =========================================================
+   BAZAAR POS â€” RESPONSIVE LAYOUT CORRECTION v2
+   Corrects legacy fixed/absolute positioning on the POS grid.
+   Does not modify printing, data, API, or application logic.
+   ========================================================= */
+
+.posView,
+.posView * {
+  box-sizing: border-box;
+}
+
+.posView .posWorkspace {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 205px) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  direction: ltr !important;
+  align-items: stretch !important;
+  gap: 7px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  overflow: hidden !important;
+}
+
+.posView .posSalesArea {
+  position: relative !important;
+  display: grid !important;
+  grid-template-columns: minmax(220px, 30%) minmax(0, 1fr) !important;
+  grid-template-rows: 86px 44px 44px minmax(0, 1fr) !important;
+  grid-template-areas:
+    "favorites price"
+    "favorites tabs"
+    "favorites search"
+    "favorites cart" !important;
+  direction: ltr !important;
+  align-items: stretch !important;
+  gap: 7px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+}
+
+.posView .posSalesArea > .posFavoritesSection {
+  grid-area: favorites !important;
+  position: relative !important;
+  inset: auto !important;
+  float: none !important;
+  transform: none !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
+  align-self: stretch !important;
+  justify-self: stretch !important;
+  z-index: 1 !important;
+  overflow: auto !important;
+}
+
+.posView .posSalesArea > .posPriceBar {
+  grid-area: price !important;
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  justify-self: stretch !important;
+  align-self: stretch !important;
+}
+
+.posView .posSalesArea > .posCartTabs {
+  grid-area: tabs !important;
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  justify-self: stretch !important;
+  align-self: stretch !important;
+}
+
+.posView .posSalesArea > .posSearchSection {
+  grid-area: search !important;
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  justify-self: stretch !important;
+  align-self: stretch !important;
+}
+
+.posView .posSalesArea > .posCartSection {
+  grid-area: cart !important;
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 80% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  height: 92% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
+  justify-self: end !important;
+  align-self: stretch !important;
+  overflow: auto !important;
+}
+
+.posView .posSalesArea > .posProductResults {
+  position: absolute !important;
+  top: 137px !important;
+  right: 0 !important;
+  left: auto !important;
+  width: 70% !important;
+  max-width: 70% !important;
+  min-width: 0 !important;
+  max-height: min(42vh, 360px) !important;
+  z-index: 30 !important;
+  transform: none !important;
+}
+
+.posView .posSidePanel {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+  width: 110% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  height: 80% !important;
+  margin: 0 !important;
+  overflow: auto !important;
+}
+
+.posView .posSidePanel > .posSaleDetails {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 110% !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  align-self: stretch !important;
+  overflow: auto !important;
+}
+
+.posView .posSidePanel > .posSideActions {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+
+/* Tablet and narrow windows: stack panels instead of overlaying them. */
+@media (max-width: 900px) {
+  .posView {
+    height: auto !important;
+    min-height: 100vh !important;
+    overflow: auto !important;
+  }
+
+  .posView .posWorkspace {
+    height: auto !important;
+    min-height: 0 !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto auto !important;
+    overflow: visible !important;
+  }
+
+  .posView .posSalesArea {
+    height: auto !important;
+    min-height: 650px !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: minmax(130px, auto) 86px 44px 44px minmax(280px, 1fr) !important;
+    grid-template-areas:
+      "favorites"
+      "price"
+      "tabs"
+      "search"
+      "cart" !important;
+    overflow: visible !important;
+  }
+
+  .posView .posSalesArea > .posFavoritesSection {
+    max-height: 240px !important;
+  }
+
+  .posView .posSalesArea > .posProductResults {
+    top: auto !important;
+    right: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .posView .posSidePanel {
+    height: auto !important;
+    grid-template-rows: auto auto !important;
+    overflow: visible !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .posView .posSalesArea {
+    grid-template-rows: minmax(110px, auto) 72px 40px 42px minmax(260px, 1fr) !important;
+  }
+
+  .posView .posSalesArea > .posFavoritesSection {
+    max-height: 200px !important;
+  }
+
+  .posView .posSalesArea > .posPriceBar .posGrandTotal strong {
+    font-size: clamp(22px, 6vw, 34px) !important;
+  }
+}
+
+/* End Bazaar POS responsive layout correction v2 */
+
+/* POS responsive layout fix v3 */
+.posView .posSalesArea {
+  --pos-favorites-width: clamp(190px, 25%, 300px);
+  grid-template-columns: minmax(260px, 35%) minmax(0, 1fr) !important;
+}
+
+.posView .posSalesArea > .posProductResults {
+  top: 200px !important;
+  left: auto !important;
+  right: 0 !important;
+  width: 40% !important;
+  max-width: 40% !important;
+  min-width: 0 !important;
+}
+
+@media (max-width: 900px) {
+  .posView .posSalesArea {
+    --pos-favorites-width: 100%;
+  }
+
+  .posView .posSalesArea > .posProductResults {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+  }
+}
+/* End POS responsive layout fix v3 */
+
+
+@media (max-width: 900px) {
+  .posView .posSalesArea {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+/* End single-column correction */
+
+
+/* POS mobile/tablet scrolling fix */
+@media (max-width: 900px) {
+  html,
+  body,
+  #root,
+  .posView {
+    height: auto !important;
+    min-height: 80% !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+
+  .posView .posWorkspace,
+  .posView .posSalesArea,
+  .posView .posSidePanel {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
+/* End scrolling fix */
+
+
+/* Smart Layout Correction: measurement and overflow protection */
+.posView {
+  --pos-available-width: 100%;
+  --pos-available-height: 100%;
+}
+
+.posView [data-pos-layout],
+.posView .posWorkspace,
+.posView .posSalesArea,
+.posView .posSidePanel {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.posView .posSideActions > button,
+.posView .posFavoriteCard,
+.posView .posCartTab,
+.posView .posSearchResult {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.posView .posFavoriteCard span,
+.posView .posSearchResultName,
+.posView .posAction span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.posView .posGrandTotal strong,
+.posView .posFavoriteCard strong,
+.posView .posSearchResultPrice {
+  font-variant-numeric: tabular-nums;
+}
+/* End Smart Layout Correction */
+
+/* Preserve current favorites appearance */
+.posFavoritesHeader strong { font-size: 15px; }
+.posFavoritesHeader svg { color: #ed1b68; }
+.posFavoritesEmpty {
+  height: calc(100% - 38px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8a96a7;
+  font-size: 13px;
+}
+
+
+/* Compact product table */
+.posView .posCartHead { height: 32px !important; min-height: 32px !important; font-size: 12px !important; }
+.posView .posCartRow { height: 28px !important; min-height: 28px !important; font-size: 12px !important; }
+.posView .posCartHead > span, .posView .posCartRow > span, .posView .posCartRow > strong { padding: 2px 3px !important; font-size: 12px !important; line-height: 1.1 !important; }
+
+/* Compact product table */
+.posView .posCartHead { height: 32px !important; min-height: 32px !important; font-size: 12px !important; }
+.posView .posCartRow { height: 28px !important; min-height: 28px !important; font-size: 12px !important; }
+.posView .posCartHead > span, .posView .posCartRow > span, .posView .posCartRow > strong { padding: 2px 3px !important; font-size: 12px !important; line-height: 1.1 !important; }
+/* Reverse cart table column order */
+.posView .posCartHead, .posView .posCartRow { direction: rtl !important; }
+
+/* Reduce search bar width */
+.posView .posSalesArea > .posSearchSection { width: 80% !important; max-width: 80% !important; justify-self: end !important; }
+
+/* Reduce cart tab buttons width */
+.posView .posCartTabs > button { width: 80% !important; min-width: 0 !important; justify-self: center !important; }
+
+/* Shift cart tabs slightly right */
+.posView .posCartTabs { transform: translateX(10px) !important; }
+
+/* Shift cart tabs slightly right */
+.posView .posCartTabs { transform: translateX(10px) !important; }
+
+/* Shift cart tabs right */
+.posView .posSalesArea > .posCartTabs { transform: translateX(10px) !important; }
+
+/* Slightly smaller cart tabs */
+.posView .posCartTabs > button { width: 75% !important; }
+
+/* Reduce price bar width */
+.posView .posSalesArea > .posPriceBar { width: 80% !important; max-width: 80% !important; justify-self: end !important; }
+
+/* Fix right-side panel clipping */
+.posView .posSidePanel { width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; }
+
+/* Fix side panel width and bottom clipping */
+.posView .posSidePanel { width: 100% !important; max-width: 100% !important; height: 100% !important; max-height: none !important; min-height: 0 !important; align-self: stretch !important; justify-self: stretch !important; overflow-x: hidden !important; overflow-y: auto !important; box-sizing: border-box !important; }
+
+/* Restore sales workspace layout */
+.posView .posWorkspace { grid-template-columns: minmax(0, 1fr) 205px !important; direction: ltr !important; overflow: hidden !important; }
+.posView .posSalesArea { width: 100% !important; min-width: 0 !important; }
+.posView .posSidePanel > .posSaleDetails { width: 100% !important; max-width: 100% !important; }
+
+/* Increase favorites panel width */
+.posView .posSalesArea { --pos-favorites-width: clamp(240px, 32%, 360px) !important; }
+
+/* Increase favorites panel width more */
+.posView .posSalesArea { --pos-favorites-width: clamp(260px, 38%, 420px) !important; }
+
+/* Remove special favorites width */
+@media (min-width: 701px) { .posView .posSalesArea { --pos-favorites-width: auto !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; } }
+
+/* Restore previous favorites layout */
+@media (min-width: 701px) { .posView .posSalesArea { --pos-favorites-width: clamp(260px, 38%, 420px) !important; grid-template-columns: minmax(260px, 35%) minmax(0, 1fr) !important; } }
+
+/* Balance favorites and sales without horizontal overflow */
+@media (min-width: 901px) { .posView .posSalesArea { grid-template-columns: minmax(220px, min(38%, calc(100% - 580px))) minmax(0, 1fr) !important; } }
+
+/* Increase price bar width */
+.posView .posSalesArea > .posPriceBar { width: 90% !important; max-width: 90% !important; }
+
+/* Expand sales elements without changing favorites */
+.posView .posSalesArea > .posPriceBar { width: 100% !important; max-width: 100% !important; }
+.posView .posSalesArea > .posCartTabs { width: 100% !important; max-width: 100% !important; transform: none !important; }
+.posView .posCartTabs > button { width: 90% !important; }
+.posView .posSalesArea > .posSearchSection { width: 100% !important; max-width: 100% !important; }
+.posView .posSalesArea > .posCartSection { width: 95% !important; }
+
+/* Slightly expand cart table */
+.posView .posSalesArea > .posCartSection { width: 98% !important; }
+
+/* Full cart table width */
+.posView .posSalesArea > .posCartSection { width: 100% !important; max-width: 100% !important; }
+
+/* Reduce favorites panel height */
+.posView .posSalesArea > .posFavoritesSection { height: 85% !important; max-height: 85% !important; align-self: start !important; }
+
+/* Increase favorites panel height */
+.posView .posSalesArea > .posFavoritesSection { height: 95% !important; max-height: 95% !important; }
+
+/* Favorites panel height */
+.posView .posSalesArea > .posFavoritesSection { height: 94% !important; max-height: 94% !important; }
+
+/* Increase payment details height */
+.posView .posSidePanel > .posSaleDetails { height: 90% !important; min-height: 0 !important; align-self: start !important; }
+
+/* Payment details height 92% */
+.posView .posSidePanel > .posSaleDetails { height: 92% !important; }
+
+/* Move customer debts label to the right */
+.posView .posDebtTicker { flex-direction: row-reverse !important; }
+
+/* Force debts label to the far right */
+.posView .posDebtTicker { position:fixed !important; }
+.posView .posDebtTickerLabel { position:absolute !important; right:0 !important; left:auto !important; top:0 !important; z-index:5 !important; }
+.posView .posDebtTickerViewport { padding-right:110px !important; box-sizing:border-box !important; }
+
+/* Compact payment rows */
+.posView .posSidePanel > .posSaleDetails .posPayLine {
+  min-height: 50px !important;
+  padding: 3px 12px !important;
+  box-sizing: border-box !important;
+}
+.posView .posSidePanel > .posSaleDetails .posPayLine input {
+  height: 34px !important;
+}
+
+
+.posView .posSidePanel > .posSaleDetails .posPayLine { min-height: 40px !important; }
+
+.posView .posSidePanel > .posSaleDetails .posPayLine strong {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  font-size: clamp(13px, 1.4vw, 19px) !important;
+}
+
+
+.posView .posSidePanel > .posSaleDetails .posPayLine {
+  grid-template-columns: minmax(0, 38%) minmax(0, 62%) !important;
+}
+.posView .posSidePanel > .posSaleDetails .posPayLine strong {
+  font-size: 14px !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  min-width: 0 !important;
+}
+/* POS search results: vertical list */
+.posView .posSalesArea > .posProductResults {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 6px !important;
+}
+
+.posView .posSalesArea > .posProductResults > .posSearchResult {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  min-height: 48px !important;
+  height: auto !important;
+  gap: 12px !important;
+  text-align: right !important;
+}
+
+.posView .posSalesArea > .posProductResults .posSearchResultName {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.posView .posSalesArea > .posProductResults .posSearchResultPrice,
+.posView .posSalesArea > .posProductResults .posSearchResultOut {
+  flex: 0 0 auto !important;
+}
+.posView .posSalesArea > .posProductResults .posSearchResultName {
+  flex: 0 1 auto !important;
+  width: fit-content !important;
+}
+
+.posView .posSalesArea > .posProductResults > .posSearchResult {
+  justify-content: flex-start !important;
+}
+.posView .posSalesArea > .posProductResults {
+  width: fit-content !important;
+  max-width: 100% !important;
+}
+.posView .posSalesArea > .posProductResults {
+  max-height: 45vh !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+}
+.posView .posSalesArea > .posProductResults {
+  height: 45vh !important;
+  max-height: 45vh !important;
+  overflow-y: scroll !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #888 #eee !important;
+}
+
+.posView .posSalesArea > .posProductResults::-webkit-scrollbar {
+  width: 10px !important;
+}
+
+.posView .posSalesArea > .posProductResults::-webkit-scrollbar-track {
+  background: #eee !important;
+}
+
+.posView .posSalesArea > .posProductResults::-webkit-scrollbar-thumb {
+  background: #888 !important;
+  border-radius: 8px !important;
+}

@@ -1,0 +1,131 @@
+{
+  "name": "bazaar-kolchi-belma3qoul",
+  "private": true,
+  "version": "0.5.9",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "desktop": "node scripts/run-desktop.cjs",
+    "desktop:dev": "npm run desktop",
+    "build": "vite build",
+    "preview": "vite preview",
+    "dist:win": "npm run build && electron-builder --win",
+    "api": "node server/index.mjs",
+    "db:migrate": "node server/migrate.mjs",
+    "mobile:serve": "node scripts/mobile-server.cjs",
+    "electron:check": "node scripts/check-electron.cjs",
+    "electron:repair": "node scripts/repair-electron.cjs",
+    "db:check": "node server/db-check.mjs",
+    "db:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-postgres.ps1",
+    "postinstall": "node scripts/repair-electron.cjs",
+    "check": "node scripts/critical-hardening-check.cjs",
+    "prebuild": "npm run check",
+    "test": "node --test tests/permissions-alignment.test.mjs tests/stagnant-settings.test.mjs tests/zakat-feature.test.mjs",
+    "test:financial": "node scripts/run-financial-tests.mjs",
+    "test:security": "node --test tests/security-hardening.test.mjs",
+    "test:sync": "node scripts/run-sync-tests.mjs",
+    "test:all": "npm run test && npm run test:security && npm run test:financial && npm run test:sync",
+    "remote:quick": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-quick-tunnel.ps1",
+    "github:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-github-credential.ps1",
+    "audit:security": "node scripts/security-audit.cjs",
+    "remote:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-cloudflare-tunnel.ps1",
+    "db:audit": "node scripts/db-production-audit.mjs"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron-updater": "6.8.9",
+    "lucide-react": "^0.468.0",
+    "pdf-to-printer": "^5.8.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "vite": "^6.3.5",
+    "pg": "^8.16.3",
+    "dotenv": "^16.6.1"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "electron": "43.2.0",
+    "electron-builder": "^26.0.12",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "com.belma3qoul.bazaar",
+    "productName": "بازار كل شيء بالمعقول",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json",
+      "server/**/*",
+      "!.env",
+      "!.env.*",
+      "!.env.example",
+      "database/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime/node-bin",
+        "to": "node"
+      },
+      {
+        "from": "scripts/setup-quick-tunnel.ps1",
+        "to": "setup-quick-tunnel.ps1"
+      },
+      {
+        "from": "scripts/bazaar-postgres-setup.ps1",
+        "to": "bazaar-postgres-setup.ps1"
+      },
+      {
+        "from": "scripts/repair-bazaar-db-ownership.ps1",
+        "to": "repair-bazaar-db-ownership.ps1"
+      }
+    ],
+    "asarUnpack": [
+      "server/**/*",
+      "electron/thermal-spool.ps1",
+      "database/**/*",
+      "node_modules/pg/**/*",
+      "node_modules/pg-cloudflare/**/*",
+      "node_modules/pg-connection-string/**/*",
+      "node_modules/pg-int8/**/*",
+      "node_modules/pg-pool/**/*",
+      "node_modules/pg-protocol/**/*",
+      "node_modules/pg-types/**/*",
+      "node_modules/pgpass/**/*",
+      "node_modules/postgres-array/**/*",
+      "node_modules/postgres-bytea/**/*",
+      "node_modules/postgres-date/**/*",
+      "node_modules/postgres-interval/**/*",
+      "node_modules/split2/**/*",
+      "node_modules/xtend/**/*",
+      "node_modules/dotenv/**/*"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/BazaarKolchiBelMa3qoul.ico",
+      "artifactName": "BazaarKolchiBelMa3qoul-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "hamadz1992",
+      "repo": "BazaarKolchiBelMa3qoul",
+      "releaseType": "release"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh",
+      "differentialPackage": true
+    },
+    "asar": true,
+    "electronUpdaterCompatibility": ">=6"
+  },
+  "allowScripts": {
+    "electron@43.2.0": true
+  }
+}

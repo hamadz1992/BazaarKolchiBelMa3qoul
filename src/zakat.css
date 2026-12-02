@@ -1,0 +1,71 @@
+.zakatView{display:grid;gap:16px;padding-bottom:28px;color:#172033}
+.zakatHeader{display:flex;align-items:center;gap:13px;flex-wrap:wrap}
+.zakatHeaderIcon{width:48px;height:48px;border-radius:13px;background:#eef2ff;color:#4f46e5;display:grid;place-items:center;flex:0 0 auto}
+.zakatHeaderText{flex:1;min-width:200px}
+.zakatHeaderText h1{margin:0 0 4px;font-size:25px}
+.zakatHeaderText p{margin:0;color:#718096;font-size:13px}
+.zakatHeaderActions{display:flex;gap:8px;flex-wrap:wrap}
+.zakatHeaderActions button,.zakatCalculateBtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:9px;padding:10px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.zakatSecondaryBtn{background:#eef2ff;color:#4338ca}
+.zakatRefreshBtn{background:#f1f5f9;color:#334155}
+.zakatRefreshBtn:disabled{opacity:.6;cursor:wait}
+.zakatSpin{animation:zakatSpin .8s linear infinite}
+@keyframes zakatSpin{to{transform:rotate(360deg)}}
+.zakatStatus{display:flex;align-items:center;gap:12px;padding:16px;border:1px solid #e2e8f0;border-radius:12px;background:#fff}
+.zakatStatus>svg{flex:0 0 auto}
+.zakatStatus>div:nth-child(2){flex:1}
+.zakatStatus strong{display:block;font-size:15px}
+.zakatStatus p{margin:4px 0 0;font-size:12px;color:#64748b}
+.zakatStatusDate{display:grid;gap:4px;text-align:left}
+.zakatStatusDate small{font-size:10px;color:#64748b}
+.zakatStatusDate b{font-size:12px}
+.zakatStatus-neutral{color:#475569}
+.zakatStatus-info{color:#2563eb;background:#eff6ff;border-color:#bfdbfe}
+.zakatStatus-warning{color:#b45309;background:#fffbeb;border-color:#fde68a}
+.zakatStatus-success{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
+.zakatMetricGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.zakatMetric{position:relative;display:grid;gap:9px;min-width:0;padding:16px;background:#fff;border:1px solid #e2e8f0;border-radius:12px}
+.zakatMetricIcon{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#f1f5f9;color:#475569}
+.zakatMetricIcon svg{width:18px;height:18px}
+.zakatMetric small{font-size:11px;color:#64748b}
+.zakatMetric strong{font-size:clamp(15px,1.7vw,20px);overflow-wrap:anywhere}
+.zakatMetricTotal{border-color:#c7d2fe;background:#f8faff}
+.zakatMetricTotal .zakatMetricIcon{background:#e0e7ff;color:#4338ca}
+.zakatDetailsGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.zakatPanel{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:17px;min-width:0}
+.zakatPanelHead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:13px}
+.zakatPanelHead h2{font-size:15px;margin:0}
+.zakatPanelHead>span{font-size:10px;color:#94a3b8}
+.zakatDetailRows{display:grid;gap:0}
+.zakatDetailRows>div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:12px}
+.zakatDetailRows>div:last-child{border-bottom:0}
+.zakatDetailRows span{color:#64748b}
+.zakatDetailRows b{font-weight:700;text-align:left}
+.zakatGood{color:#047857}.zakatMuted{color:#b45309}
+.zakatFormula{display:grid;gap:0}
+.zakatFormula>div{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #f1f5f9;font-size:12px}
+.zakatFormula>div>span{color:#64748b}
+.zakatFormula>div>b{font-variant-numeric:tabular-nums}
+.zakatFormulaResult{border-bottom:0!important;border-top:1px solid #cbd5e1;margin-top:3px;padding-top:14px!important;font-weight:800}
+.zakatFormulaResult b{font-size:17px;color:#3730a3}
+.zakatHint{margin:12px 0 0;padding:10px 11px;background:#f8fafc;border-radius:8px;color:#64748b;font-size:11px;line-height:1.7}
+.zakatHintWarning{background:#fffbeb;color:#92400e}
+.zakatActionArea{display:grid;justify-items:start;gap:12px}
+.zakatCalculateBtn{background:#4f46e5;color:#fff;padding:12px 20px;font-size:14px}
+.zakatCalculateBtn:hover{background:#4338ca}
+.zakatLocked{display:flex;align-items:center;gap:9px;color:#64748b;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:9px;padding:12px 14px;font-size:12px}
+.zakatCalculationResult{width:min(100%,440px);display:grid;gap:7px;padding:18px;border:1px solid #a7f3d0;border-radius:12px;background:#ecfdf5}
+.zakatCalculationResult small{color:#047857;font-size:11px}
+.zakatCalculationResult strong{font-size:27px;color:#065f46}
+.zakatCalculationResult p{margin:0;color:#64748b;font-size:11px}
+.zakatError{display:flex;align-items:center;gap:8px;padding:11px 13px;background:#fef2f2;color:#b91c1c;border-radius:9px;font-size:12px}
+.zakatLoading{padding:30px;text-align:center;color:#64748b}
+@media(max-width:900px){.zakatMetricGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.zakatDetailsGrid{grid-template-columns:1fr}}
+@media(max-width:560px){.zakatHeader{align-items:flex-start}.zakatHeaderActions{width:100%}.zakatHeaderActions button{flex:1}.zakatStatus{align-items:flex-start;flex-wrap:wrap}.zakatStatusDate{width:100%;text-align:right;padding-right:35px}.zakatMetric{padding:12px}.zakatMetric strong{font-size:15px}.zakatPanel{padding:13px}.zakatPanelHead{align-items:flex-start;flex-direction:column;gap:5px}}
+
+.zakatHomeReminder{width:100%;display:flex;align-items:center;gap:12px;text-align:right;padding:12px 15px;margin:0 0 16px;border:1px solid #fde68a;border-radius:12px;background:#fffbeb;color:#92400e;font:inherit;cursor:pointer}
+.zakatHomeReminder.isEligible{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
+.zakatHomeReminderIcon{width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.7);display:grid;place-items:center;flex:0 0 auto}
+.zakatHomeReminder>span:nth-child(2){display:grid;gap:3px;flex:1}
+.zakatHomeReminder strong{font-size:13px}
+.zakatHomeReminder small{font-size:11px;opacity:.85}

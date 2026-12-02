@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>نسخة احتياطية قبل الخروج</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Tahoma,sans-serif;background:#f7f9fc;color:#17243a}
+    .wrap{padding:16px 20px 14px}.head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+    .ico{width:48px;height:48px;border-radius:15px;background:#e7f1ff;color:#2673d9;display:grid;place-items:center;font-size:24px}
+    h1{font-size:19px;margin:0 0 5px;font-weight:700}.sub{font-size:13px;color:#66758b;line-height:1.7}
+    .msg{background:white;border:1px solid #e3e9f2;border-radius:14px;padding:10px 13px;font-size:14px;line-height:1.7;margin:8px 0 12px;overflow-wrap:anywhere}
+    .actions{display:flex;gap:8px}.btn{border:0;border-radius:10px;padding:9px 10px;font-size:13px;font-weight:600;cursor:pointer;flex:1;min-height:38px}
+    .btn:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}.primary{background:#2563eb;color:white}.secondary{background:#e9eef5;color:#334155}.ghost{background:transparent;color:#64748b;border:1px solid #d8e1ed}
+    .progress{display:none;margin:10px 0 2px}.track{height:8px;background:#e5edf7;border-radius:99px;overflow:hidden}.bar{height:100%;width:38%;background:linear-gradient(90deg,#2563eb,#60a5fa);border-radius:99px;animation:move 1.15s ease-in-out infinite alternate}
+    @keyframes move{from{transform:translateX(-8%)}to{transform:translateX(170%)}}.status{margin-top:9px;color:#64748b;font-size:12px}
+    .busy .actions{display:none}.busy .progress{display:block}.busy .msg{margin-bottom:8px}
+  </style>
+  <script defer src="backup-prompt-renderer.js"></script>
+</head>
+<body>
+  <div class="wrap" id="root">
+    <div class="head"><div class="ico">✓</div><div><h1>نسخة احتياطية قبل الخروج</h1><div class="sub">حافظ على بياناتك قبل إغلاق البرنامج</div></div></div>
+    <div class="msg" id="message">هل تريد إنشاء نسخة احتياطية من بياناتك قبل الخروج؟</div>
+    <div class="progress"><div class="track"><div class="bar"></div></div><div class="status" id="status">جارٍ إنشاء النسخة الاحتياطية…</div></div>
+    <div class="actions" id="actions">
+      <button class="btn primary" data-choice="save">حفظ نسخة والخروج</button>
+      <button class="btn secondary" data-choice="exit">خروج بدون حفظ</button>
+      <button class="btn ghost" data-choice="cancel">إلغاء</button>
+    </div>
+  </div>
+</body>
+</html>

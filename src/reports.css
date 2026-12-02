@@ -1,0 +1,358 @@
+.reportsView{padding:0 0 28px}.reportsHeader{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:14px}.reportsHeader h1{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:23px}.reportsHeader h1 svg{width:22px;color:#e91e63}.reportsHeader p{margin:0;color:#718096;font-size:11px}.periodControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.periods{display:flex;gap:4px;background:#fff;padding:4px;border:1px solid #e1e6ef;border-radius:9px}.periods button{border:0;background:transparent;padding:7px 13px;border-radius:7px;font-family:inherit;cursor:pointer;color:#667085;font-size:12px}.periods button.active{background:#ed1b68;color:#fff}.customRange{height:34px;display:flex;align-items:center;gap:6px;padding:0 8px;border:1px solid #e1e6ef;border-radius:9px;background:#fff;color:#7b8798;font-size:11px}.customRange input{border:0;outline:0;background:transparent;font-family:inherit;font-size:11px;color:#344054;width:118px}.reportError{color:#b42318;border:1px solid #f5c2c0;background:#fff7f7}.reportStats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}.reportStats article,.reportPanel{background:#fff;border:1px solid #e1e6ef;border-radius:10px;box-shadow:0 2px 8px rgba(16,35,61,.04)}.reportStats article{min-height:70px;padding:10px 12px;display:grid;grid-template-columns:34px 1fr;column-gap:9px;align-items:center}.reportStats article span{grid-row:span 2;width:34px;height:34px;border-radius:8px;background:#fff0f5;color:#ed1b68;display:flex;align-items:center;justify-content:center}.reportStats article span svg{width:18px;height:18px}.reportStats small{color:#718096;font-size:11px}.reportStats strong{font-size:18px;line-height:1.1;margin-top:3px}.reportsGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}.reportPanel{padding:15px}.reportPanel h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:6px}.summaryRow{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #edf1f6;font-size:12px}.summaryRow span{color:#667085}.summaryRow b{font-size:13px}.compactMessage{padding:10px;font-size:11px;margin-top:10px}.financialCompact{display:grid;grid-template-columns:1fr 1fr;gap:8px}.financialCompact>div{display:grid;grid-template-columns:24px 1fr;column-gap:7px;align-items:center;padding:9px;border:1px solid #edf1f6;border-radius:8px}.financialCompact svg{color:#ed1b68;width:18px}.financialCompact span{font-size:11px;color:#667085}.financialCompact b{grid-column:2;font-size:15px;margin-top:2px}.stockAlert{display:flex;align-items:center;gap:9px;padding:9px;border-radius:8px;background:#fff8eb;margin-bottom:7px}.stockAlert svg{width:18px;color:#e79b16}.stockAlert.empty{background:#f4f7fb}.stockAlert.empty svg{color:#718096}.stockAlert div{display:flex;flex:1;justify-content:space-between;gap:8px;font-size:11px}.stockAlert span{color:#667085}.reportTable>div{display:grid;grid-template-columns:1.5fr .8fr 1fr;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid #edf1f6;font-size:11px}.reportTable>div:last-child{border-bottom:0}.reportTable span{color:#667085}.reportTable b{text-align:left;font-size:12px}.reportTable.compact>div{grid-template-columns:1fr auto}.panelFooter{margin-top:8px;padding-top:8px;border-top:1px solid #edf1f6;font-size:10px;color:#7b8798}.chartPanel{margin-bottom:12px}.panelTitleRow{display:flex;justify-content:space-between;align-items:center;gap:8px}.panelTitleRow span{font-size:12px;color:#667085}.reportChartWrap{height:220px;width:100%}.reportChart{width:100%;height:100%;display:block}.chartGrid{stroke:#edf0f4;stroke-width:1}.chartArea{fill:#ed1b6818}.chartLine{fill:none;stroke:#ed1b68;stroke-width:2.4}.chartDot{fill:#ed1b68}.chartValue{font-size:9px;fill:#253047}.chartLabel{font-size:9px;fill:#667085}.inventorySummary{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}.inventorySummary>div{border:1px solid #edf1f6;border-radius:8px;padding:10px;display:flex;justify-content:space-between;gap:8px;align-items:center}.inventorySummary span{color:#667085;font-size:11px}.inventorySummary b{font-size:13px}.notesPanel{margin-top:12px}.reportNote{margin:0;color:#667085;line-height:1.7;font-size:11px}.emptyReport{padding:16px;text-align:center;color:#7b8798;background:#fafbfd;border-radius:8px}.reportsGrid:last-of-type{margin-bottom:12px}@media(max-width:1000px){.reportsHeader{flex-direction:column}.periodControls{width:100%}.reportStats{grid-template-columns:repeat(2,1fr)}.reportsGrid{grid-template-columns:1fr}.financialCompact{grid-template-columns:1fr}.inventorySummary{grid-template-columns:1fr}}@media(max-width:650px){.reportStats{grid-template-columns:1fr}.periodControls{align-items:stretch}.periods{width:100%;justify-content:space-between}.customRange{width:100%;justify-content:space-between}.customRange input{width:125px}.reportTable>div{grid-template-columns:1fr auto}.reportTable>div span{grid-column:1}.reportTable>div b{grid-column:2;grid-row:1 / span 2}.reportChartWrap{height:190px}}
+
+/* ===== Dashboard organization pass ===== */
+.dashboardSectionLabel{
+  margin:16px 2px 7px;
+  font-size:12px;
+  font-weight:800;
+  color:#253047;
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.dashboardSectionLabel::before{
+  content:"";
+  width:4px;
+  height:16px;
+  border-radius:4px;
+  background:#ed1b68;
+}
+.dashboardKpis{margin-bottom:0}
+.dashboardFinancial{margin-bottom:0}
+.dashboardFinancial .reportPanel{min-height:0}
+.dashboardFinancial .financialPanel h2 svg{width:18px;height:18px;color:#ed1b68}
+.dashboardFinancial .financialCompact{min-height:76px}
+.dashboardInventory,.dashboardPeopleExpenses{margin-bottom:0}
+.inventoryValuePanel{margin-bottom:0}
+.inventoryValuePanel h2{margin-bottom:10px}
+.dashboardPeopleExpenses .reportPanel{min-height:0}
+.notesPanel{margin-top:0}
+@media(max-width:1000px){
+  .dashboardSectionLabel{margin-top:13px}
+}
+
+
+/* ===== لوحة التحكم: بطاقات علوية صغيرة وواضحة ===== */
+.dashboardKpis{
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  gap:8px !important;
+}
+.dashboardKpis article{
+  min-height:62px !important;
+  height:62px !important;
+  padding:8px 10px !important;
+  grid-template-columns:30px minmax(0,1fr) !important;
+  column-gap:8px !important;
+  align-items:center !important;
+}
+.dashboardKpis article span{
+  width:30px !important;
+  height:30px !important;
+  border-radius:7px !important;
+}
+.dashboardKpis article span svg{
+  width:16px !important;
+  height:16px !important;
+}
+.dashboardKpis article small{
+  font-size:10px !important;
+  line-height:1.15 !important;
+  white-space:nowrap !important;
+  overflow:hidden !important;
+  text-overflow:ellipsis !important;
+}
+.dashboardKpis article strong{
+  font-size:16px !important;
+  line-height:1.1 !important;
+  margin-top:2px !important;
+  white-space:nowrap !important;
+}
+/* لا شروحات إضافية تحت اسم المؤشر */
+.dashboardKpis article > small:last-child:not(:first-of-type){
+  display:none !important;
+}
+.operationsItemsKpi{
+  display:grid !important;
+  grid-template-columns:30px minmax(0,1fr) !important;
+}
+.operationsItemsKpi > small{
+  align-self:center !important;
+}
+.operationsItemsValues{
+  grid-column:2 !important;
+  display:flex !important;
+  align-items:center !important;
+  gap:14px !important;
+  margin-top:2px !important;
+}
+.operationsItemsValues > div{
+  display:flex !important;
+  align-items:baseline !important;
+  gap:5px !important;
+}
+.operationsItemsValues strong{
+  margin:0 !important;
+  font-size:16px !important;
+}
+.operationsItemsValues em{
+  font-style:normal !important;
+  color:#718096 !important;
+  font-size:9px !important;
+}
+.operationsItemsValues > i{
+  width:1px !important;
+  height:18px !important;
+  background:#e6eaf0 !important;
+}
+@media(max-width:1000px){
+  .dashboardKpis{grid-template-columns:repeat(3,minmax(0,1fr)) !important}
+}
+@media(max-width:650px){
+  .dashboardKpis{grid-template-columns:1fr !important}
+}
+
+
+/* ===== لوحة التحكم: المبيعات + الأكثر مبيعًا ===== */
+.dashboardSalesTop{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;
+  gap:12px !important;
+  margin-bottom:12px !important;
+}
+.dashboardSalesTop .reportPanel{
+  min-height:300px;
+  margin:0 !important;
+}
+.dashboardSalesTop .chartPanel{
+  overflow:hidden;
+}
+.salesDonutLayout{
+  min-height:238px;
+  display:grid;
+  grid-template-columns:minmax(190px,1fr) minmax(150px,.8fr);
+  align-items:center;
+  gap:12px;
+  padding:4px 8px 10px;
+}
+.salesDonut{
+  width:min(230px,100%);
+  aspect-ratio:1;
+  margin:auto;
+}
+.salesDonut svg{width:100%;height:100%;display:block;overflow:visible}
+.donutTrack{fill:none;stroke:#eef2f6;stroke-width:22}
+.donutSlice{fill:none;stroke:#ed1b68;stroke-width:22;stroke-linecap:butt}
+.donutSlice:nth-of-type(3n+1){stroke:#1769e8}
+.donutSlice:nth-of-type(3n+2){stroke:#14a77a}
+.donutSlice:nth-of-type(3n){stroke:#f59e0b}
+.donutCenterValue{font-size:13px;font-weight:800;fill:#172033}
+.donutCenterLabel{font-size:8px;fill:#718096}
+.salesDonutLegend{display:flex;flex-direction:column;gap:7px;min-width:0}
+.donutLegendRow{display:grid;grid-template-columns:9px 1fr auto;gap:7px;align-items:center;padding:6px 0;border-bottom:1px solid #edf1f6;font-size:10px;color:#667085}
+.donutLegendRow:last-child{border-bottom:0}
+.donutLegendRow b{font-size:10px;color:#172033}
+.donutLegendDot{width:8px;height:8px;border-radius:50%;background:#ed1b68}
+.donutLegendDot{background:#ed1b68}
+.donutLegendRow:nth-child(3n+1) .donutLegendDot{background:#1769e8}
+.donutLegendRow:nth-child(3n+2) .donutLegendDot{background:#14a77a}
+.donutLegendRow:nth-child(3n) .donutLegendDot{background:#f59e0b}
+.topSellingPanel .reportTable>div{min-height:46px;padding:8px 0}
+.topSellingPanel .reportTable strong{display:flex;align-items:center;gap:7px;min-width:0}
+.topSellingPanel .reportTable strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topSellingPanel .topRank{font-style:normal;width:22px;height:22px;border-radius:7px;background:#fff0f5;color:#ed1b68;display:inline-grid;place-items:center;font-size:10px;font-weight:800;flex:none}
+.topSellingPanel .reportTable span{font-size:10px}
+.topSellingPanel .reportTable b{font-size:11px}
+@media(max-width:850px){
+  .dashboardSalesTop{grid-template-columns:1fr !important}
+  .dashboardSalesTop .reportPanel{min-height:0}
+}
+@media(max-width:520px){
+  .salesDonutLayout{grid-template-columns:1fr;gap:6px}
+  .salesDonut{width:190px}
+}
+
+
+/* ملخص الفترة: دائرة نسبية بين الأكثر مبيعًا وباقي المبيعات */
+.periodSummaryPanel{min-height:300px}
+.periodSummaryDonutWrap{min-height:238px;display:grid;grid-template-columns:minmax(190px,1fr) minmax(180px,1fr);align-items:center;gap:10px;padding:4px 8px 10px}
+.periodSummaryDonut{width:min(220px,100%);aspect-ratio:1;margin:auto}
+.periodSummaryDonut svg{width:100%;height:100%;display:block}
+.periodDonutTrack,.periodDonutRest,.periodDonutTop{fill:none;stroke-width:20}
+.periodDonutTrack{stroke:#eef2f6}
+.periodDonutRest{stroke:#1769e8;stroke-linecap:butt}
+.periodDonutTop{stroke:#ed1b68;stroke-linecap:butt}
+.periodDonutValue{font-size:13px;font-weight:800;fill:#172033}
+.periodDonutLabel{font-size:8px;fill:#718096}
+.periodSummaryLegend{display:flex;flex-direction:column;gap:9px}
+.periodLegendRow{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid #edf1f6}
+.periodLegendRow:last-child{border-bottom:0}
+.periodLegendRow>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.periodLegendRow b{font-size:11px;color:#172033}
+.periodLegendRow small{font-size:9px;color:#718096;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.periodLegendRow>strong{font-size:12px;color:#172033}
+.periodLegendDot{width:9px;height:9px;border-radius:50%}
+.periodLegendDot.top{background:#ed1b68}
+.periodLegendDot.rest{background:#1769e8}
+@media(max-width:850px){.periodSummaryDonutWrap{grid-template-columns:1fr}.periodSummaryDonut{width:190px}}
+
+/* ===== لوحة التحكم: ثلاث دوائر نسبية في صف واحد ===== */
+.dashboardSalesCircles{
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  gap:12px !important;
+  margin-bottom:12px !important;
+}
+.dashboardSalesCircles .circlePanel{
+  min-height:320px !important;
+  margin:0 !important;
+  overflow:hidden;
+}
+.dashboardSalesCircles .salesDonutLayout,
+.dashboardSalesCircles .periodSummaryDonutWrap,
+.dashboardSalesCircles .topSellingDonutWrap{
+  min-height:250px;
+  grid-template-columns:1fr;
+  justify-items:center;
+  align-content:center;
+  gap:8px;
+  padding:4px 12px 12px;
+}
+.dashboardSalesCircles .salesDonut,
+.dashboardSalesCircles .periodSummaryDonut,
+.dashboardSalesCircles .topSellingDonut{
+  width:190px;
+  max-width:100%;
+}
+.dashboardSalesCircles .salesDonutLegend,
+.dashboardSalesCircles .periodSummaryLegend,
+.dashboardSalesCircles .topSellingDonutLegend{
+  width:100%;
+  max-width:300px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:4px 10px;
+}
+.dashboardSalesCircles .donutLegendRow,
+.dashboardSalesCircles .periodLegendRow,
+.dashboardSalesCircles .topDonutLegendRow{
+  padding:5px 0;
+  font-size:9px;
+}
+.topSellingDonutWrap{display:grid;grid-template-columns:190px 1fr;align-items:center;gap:12px;padding:8px}
+.topSellingDonut{width:220px;aspect-ratio:1;margin:auto}
+.topSellingDonut svg{width:100%;height:100%;display:block}
+.topDonutTrack,.topDonutSlice{fill:none;stroke-width:20}
+.topDonutTrack{stroke:#eef2f6}
+.topDonutSlice{stroke-linecap:butt}
+.topDonutSlice-0{stroke:#ed1b68}.topDonutSlice-1{stroke:#1769e8}.topDonutSlice-2{stroke:#14a77a}.topDonutSlice-3{stroke:#f59e0b}.topDonutSlice-4{stroke:#7c5cff}
+.topDonutValue{font-size:13px;font-weight:800;fill:#172033}.topDonutLabel{font-size:7px;fill:#718096}
+.topSellingDonutLegend{display:flex;flex-direction:column;gap:5px;min-width:0}
+.topDonutLegendRow{display:grid;grid-template-columns:8px 1fr auto;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #edf1f6;font-size:9px;color:#667085}
+.topDonutLegendRow span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.topDonutLegendRow b{font-size:9px;color:#172033}
+.topDonutDot{width:8px;height:8px;border-radius:50%}.topDonutDot-0{background:#ed1b68}.topDonutDot-1{background:#1769e8}.topDonutDot-2{background:#14a77a}.topDonutDot-3{background:#f59e0b}.topDonutDot-4{background:#7c5cff}
+@media(max-width:1000px){.dashboardSalesCircles{grid-template-columns:1fr 1fr !important}.dashboardSalesCircles .circlePanel:last-child{grid-column:1 / -1}}
+@media(max-width:650px){.dashboardSalesCircles{grid-template-columns:1fr !important}.dashboardSalesCircles .circlePanel:last-child{grid-column:auto}.dashboardSalesCircles .salesDonut,.dashboardSalesCircles .periodSummaryDonut,.dashboardSalesCircles .topSellingDonut{width:175px}}
+
+/* إزالة الشكل الوردي غير المقصود أعلى لوحة التحكم */
+.reportsView::before,
+.reportsView::after{
+  content:none !important;
+  display:none !important;
+}
+.reportsView > svg{
+  display:none !important;
+}
+
+/* إصلاح نهائي: منع أي SVG زخرفي كبير من الظهور خارج لوحة التحكم */
+.fullViewStage > svg,
+.fullViewHeader > svg,
+.fullViewBody > svg,
+.fullViewBody > .decorative,
+.fullViewBody > [aria-hidden="true"]:has(svg){
+  display:none !important;
+}
+.fullViewHeader{
+  position:relative;
+  z-index:20;
+  overflow:hidden;
+  isolation:isolate;
+  background:#102a52 !important;
+}
+
+
+/* منع أي زخرفة وردية ضخمة خارج محتوى الدوائر في لوحة التحكم */
+.fullViewStage{position:relative;isolation:isolate;}
+.fullViewStage::before,.fullViewStage::after,.fullViewHeader::before,.fullViewHeader::after{content:none!important;display:none!important;}
+.fullViewHeader{position:relative;z-index:999999!important;isolation:isolate;}
+.fullViewBody{position:relative;z-index:1;}
+
+
+/* ===== الوضع المالي الحالي: دائرة نسبية ===== */
+.dashboardFinancial{grid-template-columns:1fr !important}
+.dashboardFinancial .financialPanel{min-height:320px !important;margin:0 !important;overflow:hidden}
+.financialDonutWrap{min-height:250px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:12px;padding:4px 14px 12px}
+.financialDonut{width:210px;aspect-ratio:1;margin:auto}
+.financialDonut svg{width:100%;height:100%;display:block}
+.financialDonutTrack,.financialDonutPaid,.financialDonutDebt{fill:none;stroke-width:20}
+.financialDonutTrack{stroke:#eef2f6}
+.financialDonutPaid{stroke:#14a77a;stroke-linecap:butt}
+.financialDonutDebt{stroke:#ed1b68;stroke-linecap:butt}
+.financialDonutValue{font-size:13px;font-weight:800;fill:#172033}
+.financialDonutLabel{font-size:7px;fill:#718096}
+.financialDonutLegend{display:flex;flex-direction:column;gap:8px;max-width:330px;width:100%;margin:auto}
+.financialLegendRow{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #edf1f6}
+.financialLegendRow:last-child{border-bottom:0}
+.financialLegendRow>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.financialLegendRow b{font-size:11px;color:#172033}
+.financialLegendRow small{font-size:9px;color:#718096}
+.financialLegendRow>strong{font-size:12px;color:#172033}
+.financialLegendDot{width:9px;height:9px;border-radius:50%}
+.financialLegendDot.paid{background:#14a77a}
+.financialLegendDot.debt{background:#ed1b68}
+@media(max-width:650px){.financialDonutWrap{grid-template-columns:1fr}.financialDonut{width:185px}}
+
+
+/* ===== أعلى المدينين: دائرة نسبية ===== */
+.topDebtorsPanel{min-height:320px !important;overflow:hidden}
+.topDebtorsDonutWrap{min-height:250px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:12px;padding:4px 14px 12px}
+.topDebtorsDonut{width:210px;aspect-ratio:1;margin:auto}
+.topDebtorsDonut svg{width:100%;height:100%;display:block}
+.debtorsDonutTrack,.debtorsDonutSlice{fill:none;stroke-width:20}
+.debtorsDonutTrack{stroke:#eef2f6}
+.debtorsDonutSlice-0{stroke:#ed1b68}.debtorsDonutSlice-1{stroke:#1769e8}.debtorsDonutSlice-2{stroke:#14a77a}.debtorsDonutSlice-3{stroke:#f59e0b}.debtorsDonutSlice-4{stroke:#7c5cff}
+.debtorsDonutValue{font-size:13px;font-weight:800;fill:#172033}
+.debtorsDonutLabel{font-size:7px;fill:#718096}
+.topDebtorsDonutLegend{display:flex;flex-direction:column;gap:6px;max-width:330px;width:100%;margin:auto}
+.debtorsLegendRow{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #edf1f6}
+.debtorsLegendRow:last-child{border-bottom:0}
+.debtorsLegendRow>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.debtorsLegendRow b{font-size:11px;color:#172033;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.debtorsLegendRow small{font-size:9px;color:#718096}
+.debtorsLegendRow>strong{font-size:12px;color:#172033}
+.debtorsDonutDot{width:9px;height:9px;border-radius:50%}
+.debtorsDonutDot-0{background:#ed1b68}.debtorsDonutDot-1{background:#1769e8}.debtorsDonutDot-2{background:#14a77a}.debtorsDonutDot-3{background:#f59e0b}.debtorsDonutDot-4{background:#7c5cff}
+@media(max-width:650px){.topDebtorsDonutWrap{grid-template-columns:1fr}.topDebtorsDonut{width:185px}}
+
+
+.stagnantPanel{margin:0 0 18px;overflow:hidden}
+.stagnantHeader{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:18px 20px;border-bottom:1px solid rgba(0,0,0,.07)}
+.stagnantHeader h2{display:flex;align-items:center;gap:9px;margin:0 0 5px;font-size:18px}
+.stagnantHeader h2 svg{width:20px;height:20px}
+.stagnantHeader p{margin:0;font-size:13px;opacity:.7}
+.stagnantCount{white-space:nowrap;padding:7px 11px;border-radius:999px;background:rgba(220,120,0,.1);font-weight:800;font-size:13px}
+.stagnantList{display:grid;gap:0}
+.stagnantItem{display:grid;grid-template-columns:auto minmax(180px,1fr) auto auto;align-items:center;gap:14px;padding:13px 20px;border-bottom:1px solid rgba(0,0,0,.055)}
+.stagnantItem:last-child{border-bottom:0}
+.stagnantProductIcon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:rgba(80,110,220,.08)}
+.stagnantProductInfo{min-width:0;display:flex;flex-direction:column;gap:5px}
+.stagnantProductInfo strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stagnantProductInfo small{display:flex;align-items:center;gap:5px;opacity:.68;font-size:12px}
+.stagnantPrices{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.stagnantPrices span{text-decoration:line-through;opacity:.55;font-size:12px}
+.stagnantPrices b{font-size:14px}
+.stagnantPrices em{font-style:normal;font-weight:800;font-size:12px;padding:4px 7px;border-radius:7px;background:rgba(30,150,90,.1)}
+.stagnantApply{border:0;border-radius:9px;padding:9px 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;background:rgba(30,150,90,.12);color:inherit}
+.stagnantApply:hover{background:rgba(30,150,90,.2)}
+.stagnantEmpty{display:flex;align-items:center;gap:12px;padding:22px 20px}
+.stagnantEmpty div{display:flex;flex-direction:column;gap:4px}
+.stagnantEmpty span{font-size:12px;opacity:.68}
+.stagnantMore{padding:11px 20px;text-align:center;font-size:12px;opacity:.65;background:rgba(0,0,0,.025)}
+@media(max-width:760px){.stagnantHeader{flex-direction:column}.stagnantItem{grid-template-columns:auto 1fr}.stagnantPrices{grid-column:2;justify-content:flex-start}.stagnantApply{grid-column:2;justify-self:start}}

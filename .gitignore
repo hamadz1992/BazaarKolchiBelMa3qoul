@@ -1,0 +1,35 @@
+node_modules/
+.env
+.env.local
+.env.*
+!.env.example
+dist/
+release/
+*.log
+# Firebase service account secret
+/build-secrets/
+# Security and local backups
+database-backups/
+*.dump
+*.sql
+*.sqlite
+*.db
+*.zip
+*.bak
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+
+# Dependencies and generated builds
+node_modules/
+dist/
+release/
+release-doctor/

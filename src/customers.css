@@ -1,0 +1,166 @@
+.customersView{padding-bottom:40px}.customersHeader{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:24px}.customersHeader h1{display:flex;align-items:center;gap:10px;margin:0 0 7px;font-size:28px}.customersHeader h1 svg{color:#e91e63}.customersHeader p{margin:0;color:#718096}.customerPrimary{border:0;background:#ed1b68;color:#fff;border-radius:8px;height:42px;padding:0 16px;display:flex;align-items:center;gap:7px;font-family:inherit;font-weight:700;cursor:pointer}.customerPanel{background:#fff;border:1px solid #dfe5ee;border-radius:12px;box-shadow:0 2px 8px rgba(16,35,61,.04);padding:20px}.customerToolbar{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:18px}.customerToolbar>span{color:#667085;font-size:13px}.customerSearch{height:44px;max-width:520px;width:100%;border:1px solid #d6deea;border-radius:8px;display:flex;align-items:center;gap:9px;padding:0 12px;color:#7b8798}.customerSearch input{border:0;outline:0;width:100%;font-family:inherit;font-size:14px}.customerTableWrap{overflow:auto}.customerTable{width:100%;border-collapse:collapse}.customerTable th{background:#f7f9fc;color:#667085;font-size:13px;font-weight:700;padding:13px;text-align:right}.customerTable td{padding:14px 13px;border-bottom:1px solid #edf0f5;color:#475467;font-size:13px}.customerTable td svg{vertical-align:middle;margin-left:4px}.customerName{display:flex;align-items:center;gap:9px}.customerName span{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff1f6;color:#ed1b68}.customerName strong{color:#182230}.customerActions{display:flex;gap:6px}.customerActions button{width:34px;height:34px;border:1px solid #dbe2eb;background:#fff;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#475467;cursor:pointer}.customerActions button:hover{border-color:#ed1b68;color:#ed1b68}.customerActions .delete:hover{color:#d92d20;border-color:#fda29b}.customerEmpty{text-align:center;padding:45px;color:#7b8798}.customerBackdrop{position:fixed;inset:0;background:rgba(16,24,40,.45);display:flex;align-items:center;justify-content:center;padding:20px;z-index:100}.customerModal{width:min(500px,100%);background:#fff;border-radius:12px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.18)}.customerModalHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}.customerModalHead h2{margin:0;font-size:20px}.customerModalHead button{border:0;background:transparent;cursor:pointer;color:#667085}.customerModal label{display:block;font-size:13px;font-weight:700;color:#344054;margin-bottom:14px}.customerModal input{display:block;width:100%;box-sizing:border-box;height:43px;margin-top:7px;border:1px solid #d6deea;border-radius:8px;padding:0 11px;outline:0;font-family:inherit}.customerModal input:focus{border-color:#ed1b68}.customerModalActions{display:flex;justify-content:flex-start;gap:8px;margin-top:20px}.customerModalActions>button:first-child{border:1px solid #d6deea;background:#fff;border-radius:8px;height:40px;padding:0 15px;font-family:inherit;cursor:pointer}.customerModalActions .customerPrimary{height:40px}@media(max-width:700px){.customersHeader{align-items:flex-start;flex-direction:column}.customerToolbar{align-items:stretch;flex-direction:column}.customerSearch{max-width:none}}
+
+
+/* تقرير العميل — واجهة حديثة ومركزة على الحساب */
+.customerNameLink{border:0;background:transparent;padding:0;font:inherit;cursor:pointer;color:inherit;text-align:right}.customerNameLink:hover strong{color:#ed1b68}.customerRow{cursor:pointer}
+.customerReportPage{width:100%;min-width:0;min-height:calc(100vh - 120px);padding:0;background:#f7f8fa;box-sizing:border-box}
+.customerReport{width:100%;min-height:calc(100vh - 120px);margin:0;background:#f7f8fa;display:flex;flex-direction:column;overflow:visible;box-sizing:border-box;color:#172033}
+.customerReportHead{position:relative;display:grid;grid-template-columns:1fr;grid-template-areas:"title";align-items:center;gap:0;padding:14px 22px;background:#fff;border-bottom:1px solid #e6e9ef;box-sizing:border-box;min-height:70px}
+.customerReportTitle{grid-area:title;text-align:center;min-width:0}.customerReportTitle h2{display:flex;align-items:center;justify-content:center;gap:8px;margin:0;font-size:19px;line-height:1.2;color:#172033}.customerReportTitle h2 svg{color:#ed1b68}.customerReportTitle p{margin:5px 0 0;color:#7b8494;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.customerReportTitle p strong{color:#172033;font-weight:800}
+.customerReportHeadActions{position:absolute;left:22px;top:14px;display:flex;align-items:center;gap:6px;direction:ltr}.iconGhost{width:30px;height:30px;border:1px solid #dfe4ec;background:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#667085;cursor:pointer}.iconGhost:hover{border-color:#ed1b68;color:#ed1b68}
+.customerBackBtn{display:inline-flex;align-items:center;gap:6px;border:1px solid #e2e6ec;background:#fff;color:#667085;border-radius:8px;height:34px;padding:0 11px;font-family:inherit;font-weight:700;cursor:pointer;z-index:2}.customerBackBtn:hover{border-color:#ed1b68;color:#ed1b68}
+.customerReportLoading,.customerReportError{padding:70px 25px;text-align:center;color:#667085}.customerReportError{display:flex;flex-direction:column;align-items:center;gap:14px}
+.customerStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:10px 22px 7px}.customerStat{background:#fff;border:1px solid #e5e8ee;border-radius:10px;padding:7px 12px;min-width:0}.customerStat span{display:block;color:#7b8494;font-size:10px;margin-bottom:3px}.customerStat strong{display:block;color:#172033;font-size:16px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.customerStat small{display:block;color:#98a1af;font-size:9px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.customerStat.paid{border-color:#d7eadf}.customerStat.paid strong{color:#17824f}.customerStat.debt{background:#fff8e8;border-color:#f6dca3}.customerStat.debt strong{color:#b54708}
+.customerDebtActionBar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 22px 14px;padding:12px 14px;background:#fff;border:1px solid #e5e8ee;border-radius:12px}.customerDebtActionBar>div:first-child{display:flex;flex-direction:column;gap:3px;min-width:0}.customerDebtActionBar strong{font-size:13px;color:#172033}.customerDebtActionBar span{font-size:10px;color:#7b8494}.customerActionGroup{display:flex;align-items:center;gap:8px}.customerPrimary{border:0;background:#ed1b68;color:#fff;border-radius:8px;height:40px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-family:inherit;font-weight:800;cursor:pointer}.customerPrimary:disabled{opacity:.45;cursor:not-allowed}.customerSecondaryBtn{border:1px solid #dfe4ec;background:#fff;color:#344054;border-radius:8px;height:40px;padding:0 13px;display:inline-flex;align-items:center;gap:7px;font-family:inherit;font-weight:700;cursor:pointer}.customerSecondaryBtn:hover{border-color:#ed1b68;color:#ed1b68}.customerPayBtn{box-shadow:0 4px 12px rgba(237,27,104,.12)}
+.customerReportPanel.customerActivityPanel{margin:0 22px 22px;background:#fff;border:1px solid #e5e8ee;border-radius:12px;overflow:hidden}.customerTabsHead{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:0 14px;border-bottom:1px solid #edf0f5;min-height:58px}.customerTabs{display:flex;align-items:flex-end;gap:4px;height:58px}.customerTabs button{height:58px;border:0;border-bottom:2px solid transparent;background:transparent;color:#7b8494;font-family:inherit;font-size:13px;font-weight:800;padding:0 13px;display:inline-flex;align-items:center;gap:7px;cursor:pointer}.customerTabs button span{min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:#f2f4f7;color:#475467;display:inline-flex;align-items:center;justify-content:center;font-size:10px}.customerTabs button.active{color:#ed1b68;border-bottom-color:#ed1b68}.customerTabs button.active span{background:#fff1f6;color:#ed1b68}.customerActivityToolbar{display:flex;align-items:center;gap:12px;min-width:0}.customerActivityMeta{color:#98a1af;font-size:11px;white-space:nowrap}.customerActivitySearch{height:32px;width:min(280px,32vw);border:1px solid #dfe4ec;background:#fff;border-radius:8px;display:flex;align-items:center;gap:7px;padding:0 9px;color:#98a1af;box-sizing:border-box}.customerActivitySearch:focus-within{border-color:#ed1b68;box-shadow:0 0 0 2px rgba(237,27,104,.08)}.customerActivitySearch input{width:100%;min-width:0;border:0;outline:0;background:transparent;font-family:inherit;font-size:11px;color:#344054}.customerActivitySearch button{width:20px;height:20px;border:0;background:transparent;color:#98a1af;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.customerInvoiceList,.customerPaymentList{display:flex;flex-direction:column;gap:8px;padding:10px}
+.customerInvoiceTableWrap{width:100%;overflow-x:auto;padding:10px;box-sizing:border-box}
+.customerInvoiceTable{width:100%;min-width:850px;border-collapse:separate;border-spacing:0;table-layout:auto;background:#fff;border:1px solid #e6eaf0;border-radius:10px;overflow:hidden;direction:rtl}
+.customerInvoiceTable thead th{height:42px;padding:0 12px;background:#f8f9fb;color:#667085;font-size:11px;font-weight:800;text-align:right;white-space:nowrap;border-bottom:1px solid #e6eaf0}
+.customerInvoiceTable tbody td{height:52px;padding:7px 12px;color:#344054;font-size:12px;font-weight:600;text-align:right;white-space:nowrap;border-bottom:1px solid #edf0f4;vertical-align:middle}
+.customerInvoiceTable tbody tr:last-child td{border-bottom:0}
+.customerInvoiceTable tbody tr:hover{background:#fcfcfd}
+.customerInvoiceTable .invoiceNumberCell{font-weight:800;color:#172033}
+.customerInvoiceTable .invoiceDateCell{color:#667085;font-size:11px}
+.customerInvoiceTable td.isPaid{color:#17824f}
+.customerInvoiceTable td.isDebt{color:#b54708}
+.customerInvoiceTable td.isZero{color:#667085}
+.customerInvoiceTable .customerInvoiceActionsRow{justify-content:flex-start}
+.customerInvoiceTable .customerStatus{min-width:64px}
+.customerInvoiceTableEmpty{text-align:center!important;color:#98a1af!important;height:90px!important;font-weight:500!important}
+.customerInvoiceItem{display:grid;grid-template-columns:1.5fr repeat(4,minmax(100px,1fr)) auto;align-items:center;gap:10px;padding:12px 13px;border:1px solid #edf0f5;border-radius:10px;background:#fff;box-sizing:border-box}.customerInvoiceItem:hover{border-color:#e5bfd0;box-shadow:0 2px 10px rgba(16,24,40,.04)}.customerInvoiceIdentity,.customerInvoiceMetric{min-width:0;display:flex;flex-direction:column;gap:4px}.customerInvoiceIdentity>span,.customerInvoiceMetric>span,.customerPaymentItem span{color:#98a1af;font-size:10px}.customerInvoiceIdentity>strong{color:#172033;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.customerInvoiceIdentity>small{color:#7b8494;font-size:10px;display:flex;align-items:center;gap:4px;white-space:nowrap}.customerInvoiceMetric>b{color:#172033;font-size:12px;white-space:nowrap}.customerInvoiceMetric>b.isPaid{color:#17824f}.customerInvoiceMetric>b.isDebt{color:#b54708}.customerInvoiceMetric>b.isZero{color:#667085}.customerStatus{display:inline-flex;align-items:center;justify-content:center;min-width:62px;height:23px;padding:0 7px;border-radius:999px;background:#ecfdf3;color:#17824f;font-size:10px;font-weight:800}.customerStatus.cancelled{background:#fef3f2;color:#b42318}.statusMetric b{width:max-content}.customerInvoiceActionsRow{display:flex;gap:5px;direction:ltr}.customerInvoiceActionsRow button,.customerReceiptIcon{width:30px;height:30px;border:1px solid #e1e6ed;background:#fff;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#667085;cursor:pointer}.customerInvoiceActionsRow button:hover,.customerReceiptIcon:hover{border-color:#ed1b68;color:#ed1b68}.customerInvoiceActionsRow button:disabled{opacity:.35;cursor:not-allowed}.customerInvoiceActionsRow .dangerIcon:hover{border-color:#fda29b;color:#b42318}
+.customerPaymentItem{display:grid;grid-template-columns:1fr 1fr 2fr 1fr auto;align-items:center;gap:10px;padding:12px 13px;border:1px solid #edf0f5;border-radius:10px;background:#fff}.customerPaymentItem>div{min-width:0;display:flex;flex-direction:column;gap:4px}.customerPaymentItem strong{color:#172033;font-size:13px}.customerPaymentItem b{color:#475467;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.customerPaymentItem .isDebt{color:#b54708}.customerPaymentItem button{justify-self:end}
+.customerEmpty{text-align:center;padding:45px;color:#7b8798}
+.customerBackdrop{position:fixed;inset:0;background:rgba(16,24,40,.45);display:flex;align-items:center;justify-content:center;padding:20px;z-index:100}.customerInnerBackdrop{z-index:120}.customerModal{width:min(500px,100%);background:#fff;border-radius:12px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.18)}.customerModalHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}.customerModalHead h2{margin:0;font-size:20px}.customerModalHead button{border:0;background:transparent;cursor:pointer;color:#667085}.customerModal label{display:block;font-size:13px;font-weight:700;color:#344054;margin-bottom:14px}.customerModal input{display:block;width:100%;box-sizing:border-box;height:43px;margin-top:7px;border:1px solid #d6deea;border-radius:8px;padding:0 11px;outline:0;font-family:inherit}.customerModal input:focus{border-color:#ed1b68}.customerModalActions{display:flex;justify-content:flex-start;gap:8px;margin-top:20px}.customerModalActions>button:first-child{border:1px solid #d6deea;background:#fff;border-radius:8px;height:40px;padding:0 15px;font-family:inherit;cursor:pointer}.customerModalActions .customerPrimary{height:40px}.customerPaymentDebt{display:flex;justify-content:space-between;align-items:center;background:#fff8e8;border:1px solid #f6dca3;border-radius:9px;padding:10px 12px;margin-bottom:16px}.customerPaymentDebt span{font-size:11px;color:#7b8494}.customerPaymentDebt strong{font-size:18px;color:#b54708}.customerConfirmText{margin:0;color:#475467;line-height:1.8;font-size:13px}.customerDangerBtn{background:#b42318 !important}
+.customerReceiptModal{width:min(560px,100%);background:#fff;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,.2);overflow:hidden}.customerReceiptHead{display:flex;align-items:center;justify-content:space-between;padding:15px 17px;border-bottom:1px solid #edf0f5}.customerReceiptHead h2{display:flex;align-items:center;gap:7px;margin:0;font-size:17px}.customerReceiptHead span{display:block;color:#667085;font-size:11px;margin-top:3px}.customerReceiptBody{padding:20px}.receiptStoreName{text-align:center;font-size:20px;font-weight:800;color:#182230;margin-bottom:16px}.receiptMeta{border-top:1px dashed #cfd6df;border-bottom:1px dashed #cfd6df;padding:11px 0;display:grid;gap:7px;font-size:12px;color:#475467}.receiptItems{margin-top:14px;border-top:1px dashed #cfd6df;border-bottom:1px dashed #cfd6df;padding:10px 0;display:grid;gap:7px}.receiptItems>div{display:flex;justify-content:space-between;gap:10px;font-size:12px}.receiptTotals{margin-top:16px;display:grid;gap:7px}.receiptTotals>div{display:flex;justify-content:space-between}.receiptTotals strong{color:#182230}.receiptTotals>div:last-child{font-size:15px;font-weight:800;padding-top:7px;border-top:1px solid #edf0f5}
+@media(max-width:900px){
+  .customerReportHead{padding:14px 22px;}
+  .customerReportHeadActions{left:12px;top:12px;}
+  .customerReportTitle{text-align:right;}
+  .customerReportTitle h2{justify-content:flex-start;}
+  .customerStats{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .customerDebtActionBar{align-items:flex-start;flex-direction:column;}
+  .customerActionGroup{width:100%;}
+  .customerActionGroup button{flex:1;}
+
+  .customerPaymentItem{grid-template-columns:1fr 1fr;}
+  .customerPaymentItem .paymentNoteCell{grid-column:1/-1;}
+  .customerPaymentItem button{justify-self:start;}
+  .customerActivityToolbar{gap:8px;}
+  .customerActivitySearch{width:min(240px,38vw);}
+}
+@media(max-width:620px){
+  .customerReportHead{padding:12px 12px 12px 170px;min-height:68px;}
+  .customerReportHeadActions{left:10px;top:10px;gap:4px;}
+  .customerReportTitle h2{font-size:17px;}
+  .customerReportTitle p{font-size:11px;}
+  .customerStats{grid-template-columns:1fr 1fr;padding:14px 12px 10px;gap:8px;}
+  .customerStat{padding:12px;}
+  .customerStat strong{font-size:16px;}
+  .customerDebtActionBar,.customerReportPanel.customerActivityPanel{margin-left:12px;margin-right:12px;}
+  .customerInvoiceList,.customerPaymentList{padding:8px;}
+
+  .customerTabsHead{align-items:flex-start;flex-direction:column;gap:0;padding:0 10px;}
+  .customerActivityToolbar{width:100%;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+  .customerActivitySearch{width:min(260px,100%);order:0;}
+  .customerActivityMeta{padding-bottom:8px;order:1;}
+  .customerTabs{height:54px;}
+  .customerTabs button{height:54px;padding:0 10px;}
+  .customerPaymentItem{grid-template-columns:1fr 1fr;}
+  .customerBackBtn{padding:0 8px;font-size:10px;height:30px;}
+  .iconGhost{width:28px;height:28px;}
+}
+
+/* Stable currency order: number on the left, DZD unit on the right. */
+.currencyAmount{display:inline-flex!important;flex-direction:row;direction:ltr!important;unicode-bidi:isolate!important;align-items:baseline;justify-content:flex-start;gap:.25em;white-space:nowrap;font-variant-numeric:tabular-nums;writing-mode:horizontal-tb}
+.currencyNumber,.currencyUnit{direction:ltr!important;unicode-bidi:isolate!important;display:inline-block}
+
+
+/* Customer invoice receipt: numeric amounts only in item rows; currency stays in totals. */
+.customerReceiptBody .receiptItems>div>strong{direction:ltr!important;unicode-bidi:isolate!important;display:inline-block!important;text-align:left!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+.customerReceiptBody .receiptTotals .currencyAmount{display:inline-flex!important;flex-direction:row;direction:ltr!important;unicode-bidi:isolate!important;writing-mode:horizontal-tb;white-space:nowrap;gap:.25em}
+.customerReceiptBody .receiptTotals .currencyNumber,.customerReceiptBody .receiptTotals .currencyUnit{display:inline-block!important;direction:ltr!important;unicode-bidi:isolate!important}
+
+/* Customer payment history table */
+
+.customerPaymentTableWrap{width:100%;overflow-x:auto;padding:10px;box-sizing:border-box}
+.customerPaymentTable{width:100%;min-width:680px;border-collapse:separate;border-spacing:0;table-layout:auto;background:#fff;border:1px solid #e6eaf0;border-radius:10px;overflow:hidden;direction:rtl}
+.customerPaymentTable thead th{height:42px;padding:0 12px;background:#f8f9fb;color:#667085;font-size:11px;font-weight:800;text-align:right;white-space:nowrap;border-bottom:1px solid #e6eaf0}
+.customerPaymentTable tbody td{height:52px;padding:7px 12px;color:#344054;font-size:12px;font-weight:600;text-align:right;border-bottom:1px solid #edf0f4;vertical-align:middle}
+.customerPaymentTable tbody tr:last-child td{border-bottom:0}
+.customerPaymentTable tbody tr:hover{background:#fcfcfd}
+.customerPaymentTable .paymentAmountCell{font-weight:800;color:#172033;white-space:nowrap}
+.customerPaymentTable .paymentDateCell{color:#667085;font-size:11px;white-space:nowrap}
+.customerPaymentTable .paymentNoteCell{min-width:180px;white-space:normal;line-height:1.5}
+.customerPaymentTable .paymentBalanceCell{font-weight:800;color:#b54708;white-space:nowrap}
+.customerPaymentTable .customerInvoiceActionsRow{justify-content:flex-start}
+.customerPaymentTable .customerReceiptIcon{display:inline-flex;align-items:center;justify-content:center}
+.customerPaymentTableEmpty{text-align:center!important;color:#98a1af!important;height:90px!important;font-weight:500!important}
+
+/* Customer account statement modal */
+.customerStatementModal{width:min(1120px,calc(100vw - 36px));max-width:1120px;max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px);display:flex;flex-direction:column;overflow:hidden}
+.customerStatementHead{flex:0 0 auto;align-items:center}
+.customerStatementHead p{margin:5px 0 0;color:#667085;font-size:12px}
+.customerStatementBody{padding:18px;overflow:auto;min-height:0}
+.customerStatementStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px;width:100%;align-items:stretch}
+.customerStatementStats>div{border:1px solid #cbdaf0;border-radius:9px;padding:8px 12px;background:linear-gradient(135deg,#f0f6ff 0%,#ffffff 100%);display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:52px;box-shadow:0 2px 6px rgba(30,64,120,.05)}
+.customerStatementStats>div:nth-child(2){border-color:#a9dfc4;background:linear-gradient(135deg,#e9f8ef 0%,#ffffff 100%)}
+.customerStatementStats>div:nth-child(3){border-color:#f0d18a;background:linear-gradient(135deg,#fff5df 0%,#ffffff 100%)}
+.customerStatementStats span{font-size:11px;color:#536782;font-weight:800;white-space:nowrap}
+.customerStatementStats strong{font-size:14px;line-height:1.2;color:#18345b;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+.customerStatementTableWrap{width:100%;overflow-x:auto;border:1px solid #e5e9ef;border-radius:10px}
+.customerStatementTable{width:100%;min-width:780px;border-collapse:collapse;direction:rtl;background:#fff}
+.customerStatementTable th{padding:11px 12px;background:#f7f8fa;color:#667085;text-align:right;font-size:11px;font-weight:800;white-space:nowrap;border-bottom:1px solid #e5e9ef}
+.customerStatementTable td{padding:10px 12px;color:#344054;text-align:right;font-size:12px;border-bottom:1px solid #edf0f4;vertical-align:middle}
+.customerStatementTable tbody tr:last-child td{border-bottom:0}
+.customerStatementTable tbody tr:hover{background:#fcfcfd}
+.customerStatementTable td small{display:block;color:#98a2b3;font-size:10px;margin-top:4px}
+.customerStatementType{display:inline-flex;align-items:center;border-radius:20px;padding:4px 9px;font-size:10px;font-weight:800}
+.customerStatementType.invoice{background:#eef2ff;color:#4857a6}
+.customerStatementType.payment{background:#eaf8f0;color:#16804a}
+.customerStatementTable .statementBalance{font-weight:800;color:#b54708;white-space:nowrap}
+.customerStatementEmpty{text-align:center!important;color:#98a2b3!important;padding:30px!important}
+.customerStatementFooter{flex:0 0 auto;display:flex;justify-content:flex-end;gap:10px;padding:14px 18px;border-top:1px solid #e7ebf1;background:#fff}
+.customerStatementFooter button{min-height:40px;padding:0 18px;border:1px solid #dce2ea;border-radius:9px;background:#fff;color:#344054;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.customerStatementFooter .customerPrimary{background:#ed1760;border-color:#ed1760;color:#fff}
+@media(max-width:760px){
+ .customerStatementModal{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}
+ .customerStatementBody{padding:12px}
+ .customerStatementStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .customerStatementFooter{padding:10px 12px}
+ .customerStatementFooter button{flex:1;padding:0 8px}
+}
+
+/* Clearer color hierarchy for the customer statement */
+.customerStatementBody{background:#f4f7fc}
+.customerStatementHead{background:#edf3fc;border-bottom:1px solid #dce6f4;padding:18px 22px}
+.customerStatementTableWrap{background:#fff;border-color:#d5dfed;box-shadow:0 3px 12px rgba(35,65,110,.05)}
+.customerStatementTable th{background:#e8eff9;color:#29466e;font-size:12px}
+.customerStatementTable tbody tr:nth-child(even){background:#f7faff}
+.customerStatementTable td{color:#263b58}
+.customerStatementType.invoice{background:#e6edff;color:#344da8}
+.customerStatementType.payment{background:#def5e8;color:#137544}
+.customerStatementTable .statementBalance{color:#b45b08;font-weight:900}
+.customerStatementFooter{background:#edf3fc;border-top-color:#d8e3f1}
+.customerStatementFooter button:not(.customerPrimary){background:#fff;color:#29466e;border-color:#cbd8e9}
+@media(max-width:760px){
+ .customerStatementStats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .customerStatementStats>div{min-height:46px;padding:7px 8px;gap:5px}
+ .customerStatementStats strong{font-size:12px}
+}
+
+/* Customer activation controls */
+.customerListFilters{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.customerListFilters button{height:34px;padding:0 12px;border:1px solid #dbe3ee;border-radius:8px;background:#fff;color:#64748b;font-size:12px;font-weight:700;cursor:pointer}
+.customerListFilters button.active{background:#eaf1ff;border-color:#a9c2ef;color:#234f91}
+.customerListFilters>span{font-size:11px;color:#8793a5;white-space:nowrap;margin-inline-start:4px}
+.customerActions button.deactivate{color:#d97706;border-color:#f1d3a3;background:#fffaf0}
+.customerActions button.activate{color:#16804a;border-color:#b9e2ca;background:#f0fbf4}
+.customerInactiveRow{background:#fbfcfe}
+.customerInactiveRow .customerName strong{color:#778397}
+.customerInactiveBadge{display:inline-flex;align-items:center;margin-inline-start:7px;padding:3px 7px;border-radius:20px;background:#fff3df;color:#a45c08;font-size:10px;font-weight:800}
+@media(max-width:760px){
+ .customerToolbar{align-items:stretch;flex-direction:column}
+ .customerListFilters{justify-content:space-between}
+ .customerListFilters button{flex:1;padding:0 7px}
+}
