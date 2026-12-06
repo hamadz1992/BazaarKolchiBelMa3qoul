@@ -69,8 +69,15 @@ const [newProduct, setNewProduct] = useState({
   const [printingInvoice, setPrintingInvoice] = useState(false);
   const [completingSale, setCompletingSale] = useState(false);
   const [todayInvoicesOpen, setTodayInvoicesOpen] = useState(false);
+  const [returnModalOpen, setReturnModalOpen] = useState(false);
+const [returnableProducts, setReturnableProducts] = useState([]);
+const [returnProductsLoading, setReturnProductsLoading] = useState(false);
+const [selectedReturnProduct, setSelectedReturnProduct] = useState(null);
+const [returnQuantity, setReturnQuantity] = useState("1");
+const [returnSubmitting, setReturnSubmitting] = useState(false);
   const [todayInvoices, setTodayInvoices] = useState([]);
   const [pendingCancelInvoice, setPendingCancelInvoice] = useState(null);
+  const [clearCartConfirmOpen, setClearCartConfirmOpen] = useState(false);
   const [todayInvoiceSearch, setTodayInvoiceSearch] = useState("");
   const [todayInvoicesLoading, setTodayInvoicesLoading] = useState(false);
   const [todayInvoicePrintingId, setTodayInvoicePrintingId] = useState(null);
@@ -87,9 +94,19 @@ const [newProduct, setNewProduct] = useState({
   const [barcodeEditMode, setBarcodeEditMode] = useState(false);
   const [barcodeEditForm, setBarcodeEditForm] = useState(emptyBarcodeEdit);
   const barcodeInputRef = useRef(null);
+  const focusBarcode = () => requestAnimationFrame(() => barcodeInputRef.current?.focus());
   const [liveClock, setLiveClock] = useState(new Date());
   const lastSoundAtRef = useRef(0);
   const barcodeModalInputRef = useRef(null);
+  useEffect(() => {
+  if (!barcodeModalOpen) return;
+
+  const timer = setTimeout(() => {
+    barcodeModalInputRef.current?.focus();
+  }, 150);
+
+  return () => clearTimeout(timer);
+}, [barcodeModalOpen]);
   const cartTableRef = useRef(null);
   const posRootRef = useRef(null);
   const cart = carts[activeCart] || [];
@@ -183,6 +200,67 @@ const [newProduct, setNewProduct] = useState({
       });
     return () => { cancelled = true; };
   }, [addProductOpen, remote]);
+
+  const openReturnModal = async () => {
+  if (!remote) {
+    notify("الاتصال بالخادم مطلوب لتنفيذ المرتجع.", "error");
+    return;
+  }
+
+  setReturnModalOpen(true);
+  setReturnProductsLoading(true);
+  setReturnableProducts([]);
+  setSelectedReturnProduct(null);
+
+  try {
+    const products = await api("/returns/eligible-products");
+    setReturnableProducts(Array.isArray(products) ? products : []);
+  } catch (err) {
+    notify(err?.message || "تعذر تحميل المنتجات القابلة للإرجاع.", "error");
+  } finally {
+    setReturnProductsLoading(false);
+  }
+};
+
+const submitProductReturn = async () => {
+  const quantity = Number(returnQuantity);
+  const maxQuantity = Number(selectedReturnProduct?.remaining_quantity || 0);
+
+  if (!selectedReturnProduct) {
+    notify("اختر المنتج المراد إرجاعه.", "error");
+    return;
+  }
+
+  if (!Number.isInteger(quantity) || quantity <= 0 || quantity > maxQuantity) {
+    notify(`الكمية يجب أن تكون بين 1 و ${maxQuantity}.`, "error");
+    return;
+  }
+
+  setReturnSubmitting(true);
+
+  try {
+    await api("/returns/product", {
+      method: "POST",
+      body: JSON.stringify({
+        productId: selectedReturnProduct.product_id,
+        quantity,
+        reason: "مرتجع من نقطة البيع"
+      })
+    });
+
+    notify("تم تسجيل المرتجع بنجاح.");
+
+    setSelectedReturnProduct(null);
+    setReturnQuantity("1");
+
+    const products = await api("/returns/eligible-products");
+    setReturnableProducts(Array.isArray(products) ? products : []);
+  } catch (err) {
+    notify(err?.message || "تعذر تنفيذ المرتجع.", "error");
+  } finally {
+    setReturnSubmitting(false);
+  }
+};
 
   const openPOSAddProduct = () => {
     setNewProduct({ name: "", barcode: "", category: "", unit: "", purchasePrice: "", salePrice: "", stock: "0", minimumStock: "0" });
@@ -436,7 +514,6 @@ const [newProduct, setNewProduct] = useState({
       console.warn("تعذر تشغيل صوت نقطة البيع:", err);
     }
   };
-
   useEffect(() => { setSelectedIndex(cart.length ? Math.min(selectedIndex, cart.length - 1) : -1); }, [activeCart, cart.length]);
   const focusBarcode = useBarcodeFocus(barcodeInputRef);
 
@@ -822,21 +899,23 @@ if (e.key === "F8") {
         setTodayInvoiceSearch(""); setTodayInvoicesOpen(true); loadTodayInvoices();
         return;
       }
-
       if (e.key === "F2") {
         e.preventDefault();
-        if (!cart.length) { notify("السلة فارغة"); return; }
-        if (window.confirm("هل تريد مسح جميع المنتجات من السلة؟")) {
-          setCart([]); setSelectedIndex(-1); setCustomer("زبون"); setCustomerId(null); setDiscountValue(0); paidEditedRef.current=false; setPaidValue(0); notify("تم مسح السلة"); setTimeout(() => focusBarcode(), 0);
+
+        if (!cart.length) {
+          notify("السلة فارغة");
+          return;
         }
+
+        setClearCartConfirmOpen(true);
         return;
       }
-              if (e.key === "ArrowLeft") {
+
+      if (e.key === "ArrowLeft") {
         e.preventDefault();
         switchCart(activeCart >= carts.length - 1 ? 0 : activeCart + 1);
         return;
       }
-
       if (e.key === "ArrowRight") {
         e.preventDefault();
         switchCart(activeCart <= 0 ? carts.length - 1 : activeCart - 1);
@@ -1196,7 +1275,25 @@ try { window.desktopAPI?.focusWindow?.().catch?.(() => {}); } catch {}
       setPendingCancelInvoice(null);
     }
   };
+const confirmClearCart = () => {
+  setCart([]);
+  setSelectedIndex(-1);
+  setCustomer("زبون");
+  setCustomerId(null);
+  setDiscountValue(0);
+  paidEditedRef.current = false;
+  setPaidValue(0);
+  setQuery("");
+  setClearCartConfirmOpen(false);
 
+  notify("تم مسح السلة");
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      barcodeInputRef.current?.focus();
+    });
+  });
+};
   const requestCancelTodayInvoice = sale => {
     if (!sale) return;
     setTodayInvoicesOpen(false);
@@ -1386,12 +1483,34 @@ try { window.desktopAPI?.focusWindow?.().catch?.(() => {}); } catch {}
   <span>إضافة منتج</span>
 </button>
 
+<<<<<<< HEAD
           <button type="button" className="posAction clear" onClick={() => { if (!cart.length) { notify("السلة فارغة"); return; } if (window.confirm("هل تريد مسح جميع المنتجات من السلة؟")) { setCart([]); setSelectedIndex(-1); setCustomer("زبون"); setCustomerId(null); setDiscountValue(0); paidEditedRef.current=false; setPaidValue(0); notify("تم مسح السلة"); setTimeout(() => focusBarcode(), 0); } }}><Trash2 size={18} /><span>مسح السلة</span></button>
           <button type="button" className="posAction customers" onClick={openCustomerSelector}><UserRound size={18} /><span>العملاء</span></button>
           <button type="button" className="posAction debts" onClick={openDebtModal}><Banknote size={18} /><span>الديون</span></button>
           <button type="button" className="posAction invoices" onClick={() => { setTodayInvoiceSearch(""); setTodayInvoicesOpen(true); loadTodayInvoices(); }}><FileText size={18} /><span>فواتير اليوم</span></button>
           <button type="button" className="posAction exit" onClick={handleExitPOS}><LogOut size={18} /><span>الخروج</span></button>
         </section>
+=======
+    setClearCartConfirmOpen(true);
+  }}
+>
+  <Trash2 size={18} />
+  <span>مسح السلة</span>
+</button>
+<button type="button" className="posAction customers" onClick={openCustomerSelector}><UserRound size={18} /><span>العملاء</span></button>
+<button type="button" className="posAction debts" onClick={openDebtModal}><Banknote size={18} /><span>الديون</span></button>
+<button
+  type="button"
+  className="posAction returns"
+  onClick={openReturnModal}
+>
+  <Package size={18} />
+  <span>المرتجع</span>
+</button>
+<button type="button" className="posAction invoices" onClick={() => { setTodayInvoiceSearch(""); setTodayInvoicesOpen(true); loadTodayInvoices(); }}><FileText size={18} /><span>فواتير اليوم</span></button>
+<button type="button" className="posAction exit" onClick={handleExitPOS}><LogOut size={18} /><span>الخروج</span></button>
+</section>
+>>>>>>> 2e87dc8 (Save desktop project updates)
         <section className="posSaleDetails" data-pos-layout="posSaleDetails">
           <div className="posPanelTitle"><span>تفاصيل البيع</span><Banknote size={19} /></div>
           <div className="posPayLine"><span>المجموع الكلي</span><strong>{dzd(total)}</strong></div>
@@ -1522,18 +1641,76 @@ try { window.desktopAPI?.focusWindow?.().catch?.(() => {}); } catch {}
     )}
   </div>
 </section>
-             {pendingCancelInvoice && (
-      <div className="cancelConfirmOverlay" role="dialog" aria-modal="true" aria-labelledby="cancelConfirmTitle">
-        <div className="cancelConfirmModal" dir="rtl">
-          <h3 id="cancelConfirmTitle">تأكيد إلغاء الفاتورة</h3>
-          <p>هل تريد إلغاء الفاتورة <strong>{pendingCancelInvoice.invoice_number || pendingCancelInvoice.invoice}</strong>؟</p>
-          <div className="cancelConfirmActions">
-            <button type="button" className="cancelConfirmNo" onClick={() => setPendingCancelInvoice(null)}>إلغاء</button>
-            <button type="button" className="cancelConfirmYes" onClick={() => cancelTodayInvoice(pendingCancelInvoice)}>تأكيد الإلغاء</button>
-          </div>
-        </div>
+          {pendingCancelInvoice && (
+  <div
+    className="cancelConfirmOverlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="cancelConfirmTitle"
+  >
+    <div className="cancelConfirmModal" dir="rtl">
+      <h3 id="cancelConfirmTitle">تأكيد إلغاء الفاتورة</h3>
+
+      <p>
+        هل تريد إلغاء الفاتورة{" "}
+        <strong>
+          {pendingCancelInvoice.invoice_number || pendingCancelInvoice.invoice}
+        </strong>؟
+      </p>
+
+      <div className="cancelConfirmActions">
+        <button
+          type="button"
+          className="cancelConfirmNo"
+          onClick={() => setPendingCancelInvoice(null)}
+        >
+          إلغاء
+        </button>
+
+        <button
+          type="button"
+          className="cancelConfirmYes"
+          onClick={() => cancelTodayInvoice(pendingCancelInvoice)}
+        >
+          تأكيد الإلغاء
+        </button>
       </div>
-    )}
+    </div>
+  </div>
+)}
+
+{clearCartConfirmOpen && (
+  <div
+    className="cancelConfirmOverlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="clearCartConfirmTitle"
+  >
+    <div className="cancelConfirmModal" dir="rtl">
+      <h3 id="clearCartConfirmTitle">تأكيد مسح السلة</h3>
+
+      <p>هل تريد مسح جميع المنتجات من السلة؟</p>
+
+      <div className="cancelConfirmActions">
+        <button
+          type="button"
+          className="cancelConfirmNo"
+          onClick={() => setClearCartConfirmOpen(false)}
+        >
+          إلغاء
+        </button>
+
+        <button
+          type="button"
+          className="cancelConfirmYes"
+          onClick={confirmClearCart}
+        >
+          نعم، امسح السلة
+        </button>
+      </div>
+    </div>
+  </div>
+)}
     {todayInvoicesOpen && createPortal(<div className="todayInvoicesOverlay" role="dialog" aria-modal="true" onMouseDown={e => { if (e.target === e.currentTarget) setTodayInvoicesOpen(false); }}>
       <div className="todayInvoicesModal">
         <div className="todayInvoicesHeader">
@@ -1680,8 +1857,220 @@ boxSizing: 'border-box',
       </div>
     </div>, document.body)}
 
+{returnModalOpen && createPortal(
+  <div
+    role="dialog"
+    aria-modal="true"
+    dir="rtl"
+    onMouseDown={e => {
+      if (e.target === e.currentTarget) {
+        setReturnModalOpen(false);
+        setSelectedReturnProduct(null);
+      }
+    }}
+    style={{
+      position: "fixed",
+      inset: 0,
+      zIndex: 100001,
+      background: "rgba(15,23,42,.55)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 16
+    }}
+  >
+    <div style={{
+      width: "min(400px, 94%)",
+      maxHeight: "85vh",
+      overflowY: "auto",
+      background: "#fff",
+      borderRadius: 16,
+      padding: 20,
+      boxSizing: "border-box"
+    }}>
+      <div style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 16
+      }}>
+        <h2 style={{margin: 0}}>مرتجع المنتجات</h2>
 
+        <button
+          type="button"
+          onClick={() => {
+            setReturnModalOpen(false);
+            setSelectedReturnProduct(null);
+          }}
+        >
+          <X size={20} />
+        </button>
+      </div>
 
+      {returnProductsLoading ? (
+        <p>جاري تحميل المنتجات...</p>
+      ) : returnableProducts.length === 0 ? (
+        <p style={{textAlign: "center", padding: 20}}>
+          لا توجد منتجات قابلة للإرجاع خلال آخر 72 ساعة.
+        </p>
+      ) : (
+ <div style={{
+  display: "grid",
+  gap: 8,
+  maxHeight: "320px",
+  overflowY: "scroll",
+  overflowX: "hidden",
+  direction: "rtl",
+  padding: "4px 8px 4px 2px",
+  border: "1px solid #e5e7eb",
+  borderRadius: 8,
+  scrollbarWidth: "thin",
+  scrollbarColor: "#64748b #e2e8f0",
+  overscrollBehavior: "contain"
+}}>
+          {returnableProducts.map(product => (
+            <button
+              key={product.product_id}
+              type="button"
+              onClick={() => {
+                setSelectedReturnProduct(product);
+                setReturnQuantity("1");
+              }}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: 12,
+                border: selectedReturnProduct?.product_id === product.product_id
+                  ? "2px solid #2563eb"
+                  : "1px solid #ddd",
+                borderRadius: 10,
+                background: selectedReturnProduct?.product_id === product.product_id
+                  ? "#eff6ff"
+                  : "#fff",
+                cursor: "pointer",
+                textAlign: "right",
+                color: "#111"
+              }}
+            >
+              <span>
+                <strong>{product.product_name}</strong>
+                <br />
+                <small>{product.barcode || "بدون باركود"}</small>
+              </span>
+
+<strong>
+  المتاح: {Number(product.remaining_quantity).toLocaleString("en-US", {
+    maximumFractionDigits: 3
+  })}
+</strong>            </button>
+          ))}
+        </div>
+      )}
+
+     {selectedReturnProduct && createPortal(
+  <div
+    role="dialog"
+    aria-modal="true"
+    dir="rtl"
+    style={{
+      position: "fixed",
+      inset: 0,
+      zIndex: 100002,
+      background: "rgba(15,23,42,.65)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 16
+    }}
+  >
+    <div style={{
+      width: "min(360px, 94%)",
+      background: "#fff",
+      borderRadius: 16,
+      padding: 16,
+      boxSizing: "border-box",
+      color: "#111"
+    }}>
+      <h2 style={{margin: "0 0 10px", fontSize: 20}}>
+  تأكيد مرتجع المنتج
+</h2>
+
+<strong style={{display: "block", marginBottom: 4}}>
+  {selectedReturnProduct.product_name}
+</strong>
+<p style={{margin: "4px 0 12px"}}>
+  الكمية المتاحة للإرجاع: {
+    Number(selectedReturnProduct.remaining_quantity).toLocaleString("en-US", {
+      maximumFractionDigits: 3
+    })
+  }
+</p>
+      <label style={{display: "block", marginBottom: 8}}>
+        كمية المرتجع:
+      </label>
+
+      <input
+        type="number"
+        min="1"
+        max={selectedReturnProduct.remaining_quantity}
+        step="1"
+        value={returnQuantity}
+        onChange={e => setReturnQuantity(e.target.value)}
+        style={{
+          width: "100%",
+          padding: 12,
+          fontSize: 18,
+          border: "2px solid #2563eb",
+          borderRadius: 8,
+          boxSizing: "border-box"
+        }}
+      />
+
+      <button
+        type="button"
+        onClick={submitProductReturn}
+        disabled={returnSubmitting}
+        style={{
+          width: "100%",
+          marginTop: 14,
+          padding: 13,
+          border: 0,
+          borderRadius: 8,
+          background: "#15803d",
+          color: "#fff",
+          fontWeight: "bold"
+        }}
+      >
+        {returnSubmitting ? "جاري تنفيذ المرتجع..." : "تأكيد المرتجع"}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setSelectedReturnProduct(null)}
+        disabled={returnSubmitting}
+        style={{
+          width: "100%",
+          marginTop: 8,
+          padding: 12,
+          border: "1px solid #ccc",
+          borderRadius: 8,
+          background: "#fff",
+          color: "#111"
+        }}
+      >
+        رجوع إلى قائمة المنتجات
+      </button>
+    </div>
+  </div>,
+  document.body
+)}
+    </div>
+  </div>,
+  document.body
+)}
+    {barcodeModalOpen &&
+  createPortal(
     <BarcodeModal
       open={barcodeModalOpen}
       inputRef={barcodeModalInputRef}
@@ -1696,8 +2085,9 @@ boxSizing: 'border-box',
       onSaveEdit={saveBarcodeEdit}
       onCancelEdit={() => setBarcodeEditMode(false)}
       onEditFormChange={setBarcodeEditForm}
-    />
-
+    />,
+    document.body
+  )}
     {invoiceDetailsSale && createPortal(<div className="invoiceDetailsOverlay" role="dialog" aria-modal="true" aria-labelledby="invoiceDetailsTitle" onMouseDown={e=>{if(e.target===e.currentTarget)setInvoiceDetailsSale(null);}}>
       <div className="invoiceDetailsModal" onMouseDown={e=>e.stopPropagation()}>
         <div className="invoiceDetailsHeader">

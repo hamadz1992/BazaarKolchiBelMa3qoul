@@ -222,9 +222,14 @@ async function startApiServer() {
       });
     });
 
-
     // Always run database migrations before reusing an already-running local API.
-    if (await checkLocalApi()) return;
+    // Reuse an already-running local API, but still ensure the remote tunnel starts.
+    if (await checkLocalApi()) {
+      if (!appQuitting && !tunnelProcess) {
+        tunnelProcess = startTunnel();
+      }
+      return;
+    }
 
     const apiLogPath = path.join(app.getPath('userData'), 'api-startup.log');
 
@@ -294,9 +299,26 @@ async function startApiServer() {
         }, 1200);
       }
     });
-    setTimeout(() => {
-      if (!appQuitting && !tunnelProcess) tunnelProcess = startTunnel();
-    }, 800);
+    setTimeout(async () => {
+  if (appQuitting || tunnelProcess) return;
+
+  const maxAttempts = 20;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (appQuitting || tunnelProcess) return;
+
+    if (await checkLocalApi()) {
+      if (!appQuitting && !tunnelProcess) {
+        tunnelProcess = startTunnel();
+      }
+      return;
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+
+  console.error('[desktop] API did not become healthy; remote tunnel was not started.');
+}, 800);
   } finally {
     apiStarting = false;
   }
@@ -403,7 +425,7 @@ function createWindow() {
     });
   });
   win.on('closed', () => { if (win === mainWindow) mainWindow = null; });
-  win.webContents.setWindowOpenHandler(({ url }) => {
+    win.webContents.setWindowOpenHandler(({ url }) => {
     const isPosWindow = isDev
       ? (() => { try { const parsed = new URL(url); return (parsed.origin === 'http://127.0.0.1:5173' || parsed.origin === 'http://localhost:5173') && parsed.searchParams.get('pos') === '1'; } catch { return false; } })()
       : url.startsWith('file://') && /index\.html\?pos=1(?:#.*)?$/.test(url);
@@ -614,9 +636,13 @@ ipcMain.handle('desktop:print-html', async (event, payload = {}) => {
         };
       })()`);
 
-      if (!receiptMetrics.found || !Number.isFinite(Number(receiptMetrics.heightPx)) || Number(receiptMetrics.heightPx) <= 0) {
-        throw new Error('طھط¹ط°ط± ظ‚ظٹط§ط³ ط§ط±طھظپط§ط¹ ط§ظ„ظپط§طھظˆط±ط© ظ‚ط¨ظ„ ط§ظ„ط·ط¨ط§ط¹ط©.');
-      }
+      if (
+  !receiptMetrics.found ||
+  !Number.isFinite(Number(receiptMetrics.heightPx)) ||
+  Number(receiptMetrics.heightPx) <= 0
+) {
+  throw new Error('تعذّر قياس ارتفاع الفاتورة قبل الطباعة.');
+}
 
       const measuredPx = Number(receiptMetrics.heightPx);
       const contentHeightMicrons = Math.ceil(measuredPx * (25400 / 96));

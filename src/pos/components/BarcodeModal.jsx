@@ -30,8 +30,15 @@ export default function BarcodeModal({
         </div>
         <div className="barcodeModalSearch">
           <Barcode size={22} />
-          <input ref={inputRef} value={value} onChange={onChange} onKeyDown={onKeyDown}
-            placeholder="امسح الباركود هنا..." autoComplete="off" inputMode="numeric" />
+          <input
+            ref={inputRef}
+            value={value}
+            onChange={onChange}
+            onKeyDown={onKeyDown}
+            placeholder="امسح الباركود هنا..."
+            autoComplete="off"
+            inputMode="numeric"
+          />
         </div>
         {!product && <div className="barcodeModalHint"><Package size={38} /><strong>بانتظار قراءة الباركود</strong><span>بعد القراءة ستظهر بيانات السلعة هنا</span></div>}
         {product && !editMode && <div className="barcodeProductCard">

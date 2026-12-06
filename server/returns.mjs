@@ -16,3 +16,123 @@ if(sale.rows[0].customer_id) await rebalanceCustomerPaymentsTx(c,sale.rows[0].cu
 
 await logAuditTx(c,{userId,action:'SALE_RETURN',entityType:'return',entityId:ret.rows[0].id,payload:{sale_id:saleId,total,reason:reason||null}});
 return ret.rows[0];}; return withOptionalTransaction(client,work);}
+
+
+export async function listReturnableProducts() {
+  return withTransaction(async c => {
+    const result = await c.query(`
+      SELECT
+        si.product_id,
+        MAX(si.product_name) AS product_name,
+        MAX(si.barcode) AS barcode,
+        SUM(si.quantity) AS sold_quantity,
+        SUM(COALESCE(r.returned_quantity, 0)) AS returned_quantity,
+        SUM(si.quantity - COALESCE(r.returned_quantity, 0)) AS remaining_quantity,
+        COUNT(DISTINCT s.id) AS invoice_count
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      LEFT JOIN (
+        SELECT
+          sale_item_id,
+          SUM(quantity) AS returned_quantity
+        FROM return_items
+        GROUP BY sale_item_id
+      ) r ON r.sale_item_id = si.id
+      WHERE
+        si.item_type = 'product'
+        AND si.product_id IS NOT NULL
+        AND s.status <> 'cancelled'
+        AND s.created_at >= NOW() - INTERVAL '72 hours'
+      GROUP BY si.product_id
+      HAVING SUM(si.quantity - COALESCE(r.returned_quantity, 0)) > 0
+      ORDER BY remaining_quantity DESC
+    `);
+
+    return result.rows;
+  });
+}
+
+export async function createProductReturn(productId, quantity, reason, userId) {
+  return withTransaction(async c => {
+    const requested = Number(quantity);
+
+    if (!productId || !Number.isFinite(requested) || requested <= 0) {
+      const e = new Error('بيانات المرتجع غير صالحة.');
+      e.statusCode = 400;
+      throw e;
+    }
+
+    const items = await c.query(`
+      SELECT si.*, s.created_at
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      WHERE
+        si.product_id = $1
+        AND si.item_type = 'product'
+        AND s.status <> 'cancelled'
+        AND s.created_at >= NOW() - INTERVAL '72 hours'
+      ORDER BY s.created_at ASC, si.id ASC
+      FOR UPDATE OF s, si
+    `, [productId]);
+
+    let remaining = requested;
+    const allocations = new Map();
+
+    for (const item of items.rows) {
+      if (remaining <= 0) break;
+
+      const returned = await c.query(`
+        SELECT COALESCE(SUM(quantity), 0) AS quantity
+        FROM return_items
+        WHERE sale_item_id = $1
+      `, [item.id]);
+
+      const alreadyReturned = Number(returned.rows[0].quantity || 0);
+      const available = Number(item.quantity) - alreadyReturned;
+
+      if (available <= 0) continue;
+
+      const take = Math.min(remaining, available);
+
+      if (!allocations.has(item.sale_id)) {
+        allocations.set(item.sale_id, []);
+      }
+
+      allocations.get(item.sale_id).push({
+        saleItemId: item.id,
+        quantity: take
+      });
+
+      remaining -= take;
+    }
+
+    if (remaining > 0) {
+      const e = new Error('الكمية المطلوبة أكبر من الكمية المتاحة للإرجاع خلال آخر 72 ساعة.');
+      e.statusCode = 409;
+      throw e;
+    }
+
+    const returns = [];
+    let total = 0;
+
+    for (const [saleId, saleItems] of allocations) {
+      const result = await createReturn(
+        saleId,
+        saleItems,
+        reason,
+        userId,
+        c
+      );
+
+      returns.push(result);
+      total += Number(result.total || 0);
+    }
+
+    return {
+      productId,
+      quantity: requested,
+      total: Number(total.toFixed(2)),
+      returns
+    };
+  });
+}

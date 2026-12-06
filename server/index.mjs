@@ -1,4 +1,4 @@
-import http from 'node:http';import https from 'node:https';import fs from 'node:fs';import dgram from 'node:dgram';import {URL} from 'node:url';import 'dotenv/config';import {query,withTransaction,pool} from './db.mjs';import {sendJson,sendError,readJson,routeMatch,ensureRequestId,runWithRequestContext} from './http.mjs';import {listProducts,getProduct,createProduct,updateProduct,deleteProduct,applySuggestedPrice} from './products.mjs';import {listCustomers,createCustomer,updateCustomer,setCustomerActive,listDebtors,customerDetails,addCustomerPayment,updateCustomerPayment,deleteCustomerPayment} from './customers.mjs';import {createSale,cancelSale,listSales,updateSale} from './sales.mjs';import {createReturn} from './returns.mjs';import {listMovements,adjustStock,listStocktake} from './inventory.mjs';import {listExpenses,createExpense,deleteExpense} from './expenses.mjs';
+import http from 'node:http';import https from 'node:https';import fs from 'node:fs';import dgram from 'node:dgram';import {URL} from 'node:url';import 'dotenv/config';import {query,withTransaction,pool} from './db.mjs';import {sendJson,sendError,readJson,routeMatch,ensureRequestId,runWithRequestContext} from './http.mjs';import {listProducts,getProduct,createProduct,updateProduct,deleteProduct,applySuggestedPrice} from './products.mjs';import {listCustomers,createCustomer,updateCustomer,setCustomerActive,listDebtors,customerDetails,addCustomerPayment,updateCustomerPayment,deleteCustomerPayment} from './customers.mjs';import {createSale,cancelSale,listSales,updateSale} from './sales.mjs';import {createReturn, listReturnableProducts, createProductReturn} from './returns.mjs';import {listMovements,adjustStock,listStocktake} from './inventory.mjs';import {listExpenses,createExpense,deleteExpense} from './expenses.mjs';
 import {listSuppliers,createSupplier,addSupplierDebt,addSupplierPayment,supplierLedger,supplierDebtSummary} from './suppliers.mjs';import {dashboard,topProducts,dailySales,expenseSummary,debtorSummary,stagnantProducts} from './reports.mjs';import {ensureAdmin,login,requireAuth,requirePermission,logout,getUserPermissions} from './auth.mjs';import {listUsers,upsertUser,setUserRoles,setRolePermissions} from './users.mjs';import {importXlsx, previewXlsx} from './excel.mjs';import {getSettings,saveStoreSettings,saveZakatSettings} from './settings.mjs';import {getZakatOverview} from './zakat.mjs';import {getBackupInfo,createBackup,restoreBackup,getBackupSchedule,saveBackupSchedule,startBackupScheduler,stopBackupScheduler} from './backup.mjs';import {listCategories,createCategory,updateCategory,deleteCategory,listUnits,createUnit,updateUnit,deleteUnit} from './catalog.mjs';import {listFavorites,toggleFavorite} from './favorites.mjs';import {applySyncOperation,SYNC_PERMISSIONS,SUPPORTED_SYNC_TYPES} from './sync.mjs';
 import {getMobileChanges} from './mobile-sync.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
@@ -103,11 +103,33 @@ m=routeMatch(path,'/api/customers/:id');if(req.method==='GET'&&m){await requireP
 m=routeMatch(path,'/api/customers/:id/status');if(req.method==='PATCH'&&m){const u=await requirePermission(req,'customers.update');const b=await json(req);if(typeof b.active!=='boolean')throw Object.assign(new Error('حالة العميل غير صالحة.'),{statusCode:400});return sendJson(res,200,{ok:true,data:await setCustomerActive(m.id,b.active,u.id)});}
 m=routeMatch(path,'/api/customers/:id/payments');if(req.method==='POST'&&m){const u=await requirePermission(req,'customers.payment');const b=await json(req);return sendJson(res,201,{ok:true,data:await addCustomerPayment(m.id,b.amount,b.note,u.id)});} m=routeMatch(path,'/api/customers/:id/payments/:paymentId');if(req.method==='PATCH'&&m){const u=await requirePermission(req,'customers.payment');const b=await json(req);return sendJson(res,200,{ok:true,data:await updateCustomerPayment(m.id,m.paymentId,b.amount,b.note,u.id)});} m=routeMatch(path,'/api/customers/:id/payments/:paymentId');if(req.method==='DELETE'&&m){const u=await requirePermission(req,'customers.payment');return sendJson(res,200,{ok:true,data:await deleteCustomerPayment(m.id,m.paymentId,u.id)});}
 m=routeMatch(path,'/api/customers/:id');if(req.method==='PUT'&&m){const u=await requirePermission(req,'customers.update');return sendJson(res,200,{ok:true,data:await updateCustomer(m.id,await json(req),u.id)});}
+if(req.method==='GET'&&path==='/api/returns/eligible-products'){
+  await requirePermission(req,'sales.return');
+  return sendJson(res,200,{
+    ok:true,
+    data:await listReturnableProducts()
+  });
+}
 if(req.method==='GET'&&path==='/api/sales'){await requirePermission(req,'sales.view');return sendJson(res,200,{ok:true,data:await listSales({limit:url.searchParams.get('limit')||100,from:url.searchParams.get('from'),to:url.searchParams.get('to'),search:url.searchParams.get('search')||''})});}
 if(req.method==='POST'&&path==='/api/sales'){const u=await requirePermission(req,'sales.create');const body=await json(req);body.userId=u.id;const sale=await createSale(body);void sendSalePush({saleId:sale.id,invoiceNumber:sale.invoice_number||sale.invoiceNumber,total:sale.total}).then(result=>console.log('[FCM] Sale push result:',result)).catch(error=>console.error('[FCM] Sale push dispatch failed:',error?.message||error));return sendJson(res,201,{ok:true,data:sale});}
 m=routeMatch(path,'/api/sales/:id');if(req.method==='PATCH'&&m){const u=await requirePermission(req,'sales.update');const body=await json(req);body.userId=u.id;return sendJson(res,200,{ok:true,data:await updateSale(m.id,body)});}
 m=routeMatch(path,'/api/sales/:id/cancel');if(req.method==='POST'&&m){const u=await requirePermission(req,'sales.cancel');return sendJson(res,200,{ok:true,data:await cancelSale(m.id,{...(await json(req)),userId:u.id})});}
-m=routeMatch(path,'/api/sales/:id/return');if(req.method==='POST'&&m){const u=await requirePermission(req,'sales.return');const b=await json(req);return sendJson(res,201,{ok:true,data:await createReturn(m.id,b.items,b.reason,u.id)});}
+m=routeMatch(path,'/api/sales/:id/return');
+if(req.method==='POST'&&path==='/api/returns/product'){
+  const u=await requirePermission(req,'sales.return');
+  const b=await json(req);
+
+  return sendJson(res,201,{
+    ok:true,
+    data:await createProductReturn(
+      b.productId,
+      b.quantity,
+      b.reason,
+      u.id
+    )
+  });
+}
+if(req.method==='POST'&&m){const u=await requirePermission(req,'sales.return');const b=await json(req);return sendJson(res,201,{ok:true,data:await createReturn(m.id,b.items,b.reason,u.id)});}
 if(req.method==='GET'&&path==='/api/inventory/stocktake'){
   await requirePermission(req,'inventory.view');
   const asOf=url.searchParams.get('asOf');

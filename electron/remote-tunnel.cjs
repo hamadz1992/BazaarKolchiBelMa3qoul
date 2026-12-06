@@ -1,9 +1,59 @@
 const cp = require('node:child_process');
+const https = require('node:https');
 const { loadGitHubCredential } = require('./github-credential.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
 function log(message) { console.log(`[remote] ${message}`); }
+function checkPublicApi(publicUrl) {
+  return new Promise((resolve) => {
+    let settled = false;
+
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+
+    try {
+      const url = new URL('/api/health', publicUrl);
+
+      const req = https.get(url, {
+        timeout: 8000,
+        headers: {
+          'Cache-Control': 'no-cache'
+        }
+      }, (res) => {
+        res.resume();
+        finish(res.statusCode === 200);
+      });
+
+      req.on('error', () => finish(false));
+      req.on('timeout', () => {
+        req.destroy();
+        finish(false);
+      });
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+async function waitForPublicApi(publicUrl, {
+  attempts = 12,
+  intervalMs = 5000
+} = {}) {
+  for (let i = 0; i < attempts; i++) {
+    if (await checkPublicApi(publicUrl)) {
+      return true;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+
+  return false;
+}
+
 
 const DATA_DIR = path.join(process.env.ProgramData || 'C:\\ProgramData', 'BazaarKolchiBelMa3qoul');
 const CONFIG_FILE = path.join(DATA_DIR, 'cloudflared-config.yml');
@@ -197,29 +247,57 @@ function startQuickTunnel({ onUrl } = {}) {
   }, 25000);
 
   const handle = chunk => {
-    const output = String(chunk);
-    for (const line of output.split(/\r?\n/)) {
-      const match = line.match(QUICK_URL_RE);
-      const candidateUrl = match?.[0] || '';
-      if (candidateUrl && !isValidQuickTunnelUrl(candidateUrl)) {
-        log(`تم تجاهل عنوان Cloudflare غير صالح كرابط Quick Tunnel: ${candidateUrl}`);
+  const output = String(chunk);
+
+  for (const line of output.split(/\r?\n/)) {
+    const match = line.match(QUICK_URL_RE);
+    const candidateUrl = match?.[0] || '';
+
+    if (candidateUrl && !isValidQuickTunnelUrl(candidateUrl)) {
+      log(`تم تجاهل عنوان Cloudflare غير صالح كرابط Quick Tunnel: ${candidateUrl}`);
+    }
+
+    if (match && !found && isValidQuickTunnelUrl(candidateUrl)) {
+      found = true;
+
+      if (startupTimer) {
+        clearTimeout(startupTimer);
+        startupTimer = null;
       }
-      if (match && !found && isValidQuickTunnelUrl(candidateUrl)) {
-        found = true;
-        if (startupTimer) {
-          clearTimeout(startupTimer);
-          startupTimer = null;
+
+      const publicUrl = new URL(candidateUrl).origin;
+
+      log(`تم العثور على رابط Quick Tunnel: ${publicUrl}`);
+      log('جارٍ التحقق من إمكانية الوصول إلى API عبر الرابط العام...');
+
+      void (async () => {
+        const healthy = await waitForPublicApi(publicUrl);
+
+        if (child.exitCode !== null || child.signalCode !== null) {
+          return;
         }
-        const publicUrl = new URL(candidateUrl).origin;
+
+        if (!healthy) {
+          log('الرابط العام لم يصل إلى API خلال 30 ثانية؛ سيتم إنشاء نفق جديد.');
+          stopChildTree();
+          return;
+        }
+
         saveRemoteInfo(publicUrl);
         void updateGitHubRendezvous(publicUrl);
+
         log(`Remote API: ${publicUrl}/api`);
-        log(`عنوان الاتصال البعيد: ${publicUrl}`);
-        if (typeof onUrl === 'function') onUrl(publicUrl);
-      }
-      if (line.trim()) log(line.trim());
+        log(`عنوان الاتصال البعيد جاهز: ${publicUrl}`);
+
+        if (typeof onUrl === 'function') {
+          onUrl(publicUrl);
+        }
+      })();
     }
-  };
+
+    if (line.trim()) log(line.trim());
+  }
+};
 
   child.stdout?.on('data', handle);
   child.stderr?.on('data', handle);
@@ -260,67 +338,192 @@ function startManagedTunnel() {
 function startTunnel({ token, publicUrl } = {}) {
   const tunnelToken = String(token || process.env.CLOUDFLARE_TUNNEL_TOKEN || '').trim();
   const url = String(publicUrl || process.env.PUBLIC_BASE_URL || '').trim().replace(/\/$/, '');
+
   if (tunnelToken) {
     const bin = findCloudflared();
-    if (!bin) { log('cloudflared غير موجود.'); return null; }
+    if (!bin) {
+      log('cloudflared غير موجود.');
+      return null;
+    }
     if (url) log(`Remote API: ${url}/api`);
     return cp.spawn(bin, ['tunnel', '--no-autoupdate', 'run', '--token', tunnelToken], {
-      cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false, env: { ...process.env }
+      cwd: process.cwd(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      shell: false,
+      env: { ...process.env }
     });
   }
 
-  // Quick Tunnels are session-scoped and can disappear unexpectedly after
-  // sleep, network changes, Cloudflare restarts, or a cloudflared crash.
-  // Never give up after a small fixed number of attempts: the desktop app
-  // must keep trying while it is running so the phone can receive the next
-  // valid rendezvous URL.
-  const retryDelayMs = 3000;
+  const retryBaseDelayMs = 15000;
+const retryMaxDelayMs = 300000;
+  const healthIntervalMs = 30000;
+  const maxHealthFailures = 3;
+
   let stopped = false;
   let activeChild = null;
   let attempts = 0;
   let retryTimer = null;
+  let healthTimer = null;
+  let healthCheckRunning = false;
+  let consecutiveFailures = 0;
+  let currentPublicUrl = null;
 
-  const retry = () => {
+  const clearHealthMonitor = () => {
+    if (healthTimer) {
+      clearInterval(healthTimer);
+      healthTimer = null;
+    }
+    healthCheckRunning = false;
+    consecutiveFailures = 0;
+    currentPublicUrl = null;
+  };
+
+  const stopChild = (child) => {
+  if (!child || child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+
+  try {
+    if (process.platform === 'win32' && child.pid) {
+      cp.spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true
+      });
+    } else {
+      child.kill('SIGTERM');
+    }
+  } catch (err) {
+    log(`تعذر إيقاف Tunnel: ${err.message}`);
+  }
+};
+
+   const retry = () => {
     if (stopped) return;
-    retryTimer = setTimeout(launch, retryDelayMs);
+
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+    }
+
+    const delay = Math.min(
+      retryBaseDelayMs * (2 ** Math.max(0, attempts - 1)),
+      retryMaxDelayMs
+    );
+
+    log(`إعادة المحاولة بعد ${Math.round(delay / 1000)} ثانية.`);
+
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      launch();
+    }, delay);
+  };
+
+  const startHealthMonitor = (child, publicUrl) => {
+    if (stopped || child !== activeChild) return;
+
+    clearHealthMonitor();
+    currentPublicUrl = publicUrl;
+
+    log('بدأت مراقبة صحة الاتصال عبر رابط Cloudflare.');
+
+    healthTimer = setInterval(async () => {
+      if (
+        stopped ||
+        child !== activeChild ||
+        healthCheckRunning ||
+        !currentPublicUrl
+      ) {
+        return;
+      }
+
+      healthCheckRunning = true;
+
+      try {
+        const healthy = await checkPublicApi(currentPublicUrl);
+
+        if (stopped || child !== activeChild) return;
+
+        if (healthy) {
+          if (consecutiveFailures > 0) {
+            log('عاد الاتصال عبر Cloudflare إلى العمل.');
+          }
+          consecutiveFailures = 0;
+        } else {
+          consecutiveFailures += 1;
+          log(`فشل فحص الاتصال العام (${consecutiveFailures}/${maxHealthFailures}).`);
+
+          if (consecutiveFailures >= maxHealthFailures) {
+            log('تعطل الاتصال العام؛ سيتم إعادة إنشاء Quick Tunnel تلقائيًا.');
+            stopChild(child);
+          }
+        }
+      } catch (err) {
+        log(`خطأ أثناء فحص الاتصال العام: ${err.message}`);
+      } finally {
+        healthCheckRunning = false;
+      }
+    }, healthIntervalMs);
   };
 
   const launch = () => {
     if (stopped) return;
+
     attempts += 1;
     log(`محاولة تشغيل Cloudflare Quick Tunnel ${attempts}...`);
 
-    activeChild = startQuickTunnel();
-    if (!activeChild) {
+    const child = startQuickTunnel({
+      onUrl: (publicUrl) => {
+        if (stopped || child !== activeChild) return;
+        startHealthMonitor(child, publicUrl);
+      }
+    });
+
+    if (!child) {
       retry();
       return;
     }
 
-    activeChild.once('exit', (code, signal) => {
-      activeChild = null;
-      if (stopped) return;
-      log(`Cloudflare Quick Tunnel انتهى (code ${code ?? 'null'}${signal ? `, ${signal}` : ''})؛ سيتم إنشاء Tunnel جديد تلقائيًا.`);
-      retry();
-    });
-  };
+    activeChild = child;
 
+    const handleChildFailure = (reason) => {
+  if (child !== activeChild) return;
+
+  activeChild = null;
+  clearHealthMonitor();
+
+  if (stopped) return;
+
+  log(`Cloudflare Quick Tunnel توقف (${reason})؛ سيتم إنشاء Tunnel جديد تلقائيًا.`);
+  retry();
+};
+
+child.once('error', (err) => {
+  handleChildFailure(`error: ${err.message}`);
+});
+
+child.once('exit', (code, signal) => {
+  handleChildFailure(`code ${code ?? 'null'}${signal ? `, ${signal}` : ''}`);
+});
+  };
   const controller = {
-    get pid() { return activeChild?.pid || null; },
-    get killed() { return stopped; },
+    get pid() {
+      return activeChild?.pid || null;
+    },
+
+    get killed() {
+      return stopped;
+    },
+
     kill() {
       stopped = true;
-      if (retryTimer) clearTimeout(retryTimer);
-      if (activeChild && !activeChild.killed) {
-        try {
-          if (process.platform === 'win32' && activeChild.pid) {
-            cp.spawnSync('taskkill', ['/pid', String(activeChild.pid), '/T', '/F'], {
-              stdio: 'ignore', windowsHide: true
-            });
-          } else {
-            activeChild.kill('SIGTERM');
-          }
-        } catch {}
+
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
       }
+
+      clearHealthMonitor();
+      stopChild(activeChild);
     }
   };
 
