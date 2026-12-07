@@ -56,18 +56,46 @@ if(req.method==='POST'&&path==='/api/sync'){
   return sendJson(res,200,await applySyncOperation({deviceId,operationId,entityType,payload:b.payload||{},userId:permitted.id}));
 }
 
+
 if(req.method==='POST'&&path==='/api/mobile/push-token'){
-  const u=await requireAuth(req); const b=await json(req); const token=String(b.token||'').trim();
-  if(token.length<40||token.length>4096)throw Object.assign(new Error('رمز إشعارات غير صالح.'),{statusCode:400});
-  // Each independent Bazaar server/database is paired with exactly one active phone.
-  // A transaction-scoped advisory lock prevents concurrent registrations racing.
-  await withTransaction(async client=>{
-    await client.query('SELECT pg_advisory_xact_lock($1)',[72490331]);
-    await client.query('UPDATE mobile_push_tokens SET active=false,updated_at=now() WHERE active=true AND token<>$1',[token]);
-    await client.query(`INSERT INTO mobile_push_tokens(user_id,token,platform,active,updated_at) VALUES($1,$2,'android',true,now()) ON CONFLICT(token) DO UPDATE SET user_id=EXCLUDED.user_id,active=true,updated_at=now()`,[u.id,token]);
+  const u=await requireAuth(req);
+  const b=await json(req);
+  const token=String(b.token||'').trim();
+
+  if(token.length<40||token.length>4096){
+    throw Object.assign(
+      new Error('رمز إشعارات غير صالح.'),
+      {statusCode:400}
+    );
+  }
+
+  await query(
+    `INSERT INTO mobile_push_tokens(
+      user_id,
+      token,
+      platform,
+      active,
+      updated_at
+    )
+    VALUES($1,$2,'android',true,now())
+    ON CONFLICT(token)
+    DO UPDATE SET
+      user_id=EXCLUDED.user_id,
+      platform=EXCLUDED.platform,
+      active=true,
+      updated_at=now()`,
+    [u.id,token]
+  );
+
+  return sendJson(res,200,{
+    ok:true,
+    data:{
+      registered:true,
+      deviceSlot:'multi'
+    }
   });
-  return sendJson(res,200,{ok:true,data:{registered:true,deviceSlot:'single'}});
 }
+
 if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   const u=await requireAuth(req);
   const since=url.searchParams.get('since');

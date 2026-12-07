@@ -6,6 +6,7 @@ function money(value) {
   return Number(Number(value || 0).toFixed(2));
 }
 
+
 async function enqueueSaleOutboxTx(client, syncContext, {
   saleId,
   eventType,
@@ -23,9 +24,7 @@ async function enqueueSaleOutboxTx(client, syncContext, {
 
   const result = await client.query(
     `SELECT * FROM enqueue_sync_outbox(
-      function money(value) {
-  return Number(Number(value || 0).toFixed(2));
-}, $2, 'sale', $3, $4, $5::jsonb, $6, NULL
+      $1, $2, 'sale', $3, $4, $5::jsonb, $6, NULL
     )`,
     [
       deviceId,
@@ -39,6 +38,7 @@ async function enqueueSaleOutboxTx(client, syncContext, {
 
   return result.rows[0] || null;
 }
+
 
 async function calculateCustomerSettlementTx(client, { customerId, isDefaultCustomer, total, paid }) {
   const invoiceRemaining = money(Math.max(0, total - paid));
