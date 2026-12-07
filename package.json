@@ -84,6 +84,10 @@
                 "to": "repair-bazaar-db-ownership.ps1"
             },
             {
+                "from": "scripts/install-tailscale-after-consent.ps1",
+                "to": "install-tailscale-after-consent.ps1"
+            },
+            {
                 "from": "build-secrets/firebase-fcm-sender.json",
                 "to": "firebase-fcm-sender.json"
             }
