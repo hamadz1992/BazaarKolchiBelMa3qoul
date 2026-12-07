@@ -76,29 +76,169 @@ export async function rebalanceCustomerPaymentsTx(client,customerId){
 }
 
 export async function listCustomers(search='',status='active'){const active=status==='inactive'?false:true;return (await query(`SELECT id,name,phone,address,note,is_default,active,created_at,updated_at FROM customers WHERE active=$1 AND is_default=false AND ($2='' OR name ILIKE $3 OR COALESCE(phone,'') ILIKE $3) ORDER BY name`,[active,search.trim(),`%${search.trim()}%`])).rows;}
-export async function createCustomer(d, client=null){const db=client||{query}; return (await db.query(`INSERT INTO customers(name,phone,address,note,is_default,active) VALUES($1,$2,$3,$4,false,true) RETURNING *`,[String(d.name||'').trim(),d.phone||null,d.address||null,d.note||null])).rows[0];}
-export async function updateCustomer(id,d){return (await query(`UPDATE customers SET name=COALESCE($1,name),phone=$2,address=$3,note=$4,updated_at=now() WHERE id=$5 RETURNING *`,[d.name||null,d.phone||null,d.address||null,d.note||null,id])).rows[0];}
-export async function setCustomerActive(id,active,userId,client=null){
-  const work=async c=>{
-    const customer=(await c.query(`SELECT id,name,is_default,active FROM customers WHERE id=$1 FOR UPDATE`,[id])).rows[0];
-    if(!customer) throw Object.assign(new Error('العميل غير موجود.'),{statusCode:404});
-    if(customer.is_default) throw Object.assign(new Error('لا يمكن تعطيل العميل الافتراضي.'),{statusCode:400});
-    const nextActive=Boolean(active);
-    if(customer.active===nextActive)return customer;
-    const updated=(await c.query(`UPDATE customers SET active=$1,updated_at=now() WHERE id=$2 RETURNING id,name,active`,[nextActive,id])).rows[0];
-    await logAuditTx(c,{
+export async function createCustomer(d, client = null, syncContext = null) {
+  const work = async c => {
+    const result = await c.query(
+      `INSERT INTO customers(name,phone,address,note,is_default,active)
+       VALUES($1,$2,$3,$4,false,true)
+       RETURNING *`,
+      [
+        String(d.name || '').trim(),
+        d.phone || null,
+        d.address || null,
+        d.note || null
+      ]
+    );
+
+    const customer = result.rows[0];
+
+    if (syncContext && syncContext.suppressOutbox !== true) {
+      const deviceId = String(syncContext.deviceId || '').trim();
+      const operationId = String(syncContext.operationId || '').trim();
+
+      if (!deviceId || !operationId) {
+        throw new Error('Invalid local sync context for customer.');
+      }
+
+      await c.query(
+        `SELECT * FROM enqueue_sync_outbox(
+          $1,$2,'customer',$3,'customer.created',$4::jsonb,$5,NULL
+        )`,
+        [
+          deviceId,
+          operationId,
+          String(customer.id),
+          JSON.stringify({ customer }),
+          syncContext.userId || null
+        ]
+      );
+    }
+
+    return customer;
+  };
+
+  return withOptionalTransaction(client, work);
+}
+export async function updateCustomer(id, d, userId, syncContext = null) {
+  return withTransaction(async c => {
+    const old = (await c.query(
+      `SELECT * FROM customers WHERE id = $1 FOR UPDATE`,
+      [id]
+    )).rows[0];
+
+    if (!old) {
+      throw Object.assign(new Error('العميل غير موجود.'), {
+        statusCode: 404
+      });
+    }
+
+    const result = await c.query(
+      `UPDATE customers
+       SET name = COALESCE($1, name),
+           phone = $2,
+           address = $3,
+           note = $4,
+           updated_at = now()
+       WHERE id = $5
+       RETURNING *`,
+      [d.name || null, d.phone || null, d.address || null, d.note || null, id]
+    );
+
+    const customer = result.rows[0];
+
+    if (syncContext && syncContext.suppressOutbox !== true) {
+      const deviceId = String(syncContext.deviceId || '').trim();
+      const operationId = String(syncContext.operationId || '').trim();
+
+      if (!deviceId || !operationId) {
+        throw new Error('Invalid local sync context for customer update.');
+      }
+
+      await c.query(
+        `SELECT * FROM enqueue_sync_outbox(
+          $1, $2, 'customer', $3, 'customer.updated',
+          $4::jsonb, $5, NULL
+        )`,
+        [
+          deviceId,
+          operationId,
+          String(id),
+          JSON.stringify({ customer }),
+          syncContext.userId || userId || null
+        ]
+      );
+    }
+
+    return customer;
+  });
+}
+export async function setCustomerActive(id, active, userId, client = null, syncContext = null) {
+  const work = async c => {
+    const customer = (await c.query(
+      `SELECT * FROM customers WHERE id = $1 FOR UPDATE`,
+      [id]
+    )).rows[0];
+
+    if (!customer) {
+      throw Object.assign(new Error('العميل غير موجود.'), { statusCode: 404 });
+    }
+
+    if (customer.is_default) {
+      throw Object.assign(new Error('لا يمكن تعطيل العميل الافتراضي.'), { statusCode: 400 });
+    }
+
+    const nextActive = Boolean(active);
+
+    if (customer.active === nextActive) return customer;
+
+    const updated = (await c.query(
+      `UPDATE customers
+       SET active = $1, updated_at = now()
+       WHERE id = $2
+       RETURNING *`,
+      [nextActive, id]
+    )).rows[0];
+
+    await logAuditTx(c, {
       userId,
-      action:nextActive?'CUSTOMER_REACTIVATE':'CUSTOMER_DEACTIVATE',
-      entityType:'customer',
-      entityId:id,
-      payload:{name:customer.name,previous_active:customer.active,active:nextActive}
+      action: nextActive ? 'CUSTOMER_REACTIVATE' : 'CUSTOMER_DEACTIVATE',
+      entityType: 'customer',
+      entityId: id,
+      payload: {
+        name: customer.name,
+        previous_active: customer.active,
+        active: nextActive
+      }
     });
+
+    if (syncContext && syncContext.suppressOutbox !== true) {
+      const deviceId = String(syncContext.deviceId || '').trim();
+      const operationId = String(syncContext.operationId || '').trim();
+
+      if (!deviceId || !operationId) {
+        throw new Error('Invalid local sync context for customer status.');
+      }
+
+      await c.query(
+        `SELECT * FROM enqueue_sync_outbox(
+          $1, $2, 'customer', $3, $4, $5::jsonb, $6, NULL
+        )`,
+        [
+          deviceId,
+          operationId,
+          String(id),
+          nextActive ? 'customer.activated' : 'customer.deactivated',
+          JSON.stringify({ customer: updated }),
+          userId || null
+        ]
+      );
+    }
+
     return updated;
   };
-  return withOptionalTransaction(client,work);
+
+  return withOptionalTransaction(client, work);
 }
-
-
 export async function listDebtors(){
   const customers=(await query(`SELECT id,name FROM customers WHERE active=true AND is_default=false ORDER BY name`)).rows;
   const result=[];
@@ -182,90 +322,254 @@ export async function customerDetails(id){
   const balance=await getCustomerBalanceTx({query},id);
   return {...c,sales,payments,ledger:snapshot.ledger,balance};
 }
-export async function addCustomerPayment(id,amount,note,userId,client=null){
-  const work=async c=>{
-    const customer=(await c.query(`SELECT id,name,is_default FROM customers WHERE id=$1 FOR UPDATE`,[id])).rows[0];
-    if(!customer) throw Object.assign(new Error('العميل غير موجود.'),{statusCode:404});
-    if(customer.is_default) throw Object.assign(new Error('العميل الافتراضي لا يملك حساب دين.'),{statusCode:400});
-    const value=Number(amount);
-    if(!Number.isFinite(value)||value<=0) throw Object.assign(new Error('مبلغ الدفعة غير صالح.'),{statusCode:400});
-    const currentBalance=await getCustomerBalanceTx(c,id);
-    if(value>currentBalance+0.009) throw Object.assign(new Error('مبلغ الدفعة أكبر من الدين المستحق.'),{statusCode:400});
-    const r=await c.query(`INSERT INTO customer_payments(customer_id,amount,note,user_id) VALUES($1,$2,$3,$4) RETURNING *`,[id,value,note||null,userId||null]);
-    // Re-allocate the payment immediately so invoice-level remaining debt and
-    // any subsequent printed receipt reflect the new payment.
+
+export async function addCustomerPayment(id, amount, note, userId, client = null, syncContext = null) {
+  const work = async c => {
+    const customer = (await c.query(
+      `SELECT id, name, is_default FROM customers WHERE id = $1 FOR UPDATE`,
+      [id]
+    )).rows[0];
+
+    if (!customer) {
+      throw Object.assign(new Error('العميل غير موجود.'), { statusCode: 404 });
+    }
+
+    if (customer.is_default) {
+      throw Object.assign(new Error('العميل الافتراضي لا يملك حساب دين.'), { statusCode: 400 });
+    }
+
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0) {
+      throw Object.assign(new Error('مبلغ الدفعة غير صالح.'), { statusCode: 400 });
+    }
+
+    const currentBalance = await getCustomerBalanceTx(c, id);
+    if (value > currentBalance + 0.009) {
+      throw Object.assign(new Error('مبلغ الدفعة أكبر من الدين المستحق.'), { statusCode: 400 });
+    }
+
+    const r = await c.query(
+      `INSERT INTO customer_payments(customer_id, amount, note, user_id)
+       VALUES($1, $2, $3, $4) RETURNING *`,
+      [id, value, note || null, userId || null]
+    );
+
     await rebalanceCustomerPaymentsTx(c, id);
-    await logAuditTx(c,{userId,action:'CUSTOMER_PAYMENT',entityType:'customer_payment',entityId:r.rows[0].id,payload:{customer_id:id,amount:value,note:note||null}});
-    return r.rows[0];
+
+    const payment = r.rows[0];
+
+    await logAuditTx(c, {
+      userId,
+      action: 'CUSTOMER_PAYMENT',
+      entityType: 'customer_payment',
+      entityId: payment.id,
+      payload: { customer_id: id, amount: value, note: note || null }
+    });
+
+    if (syncContext && syncContext.suppressOutbox !== true) {
+      const deviceId = String(syncContext.deviceId || '').trim();
+      const operationId = String(syncContext.operationId || '').trim();
+
+      if (!deviceId || !operationId) {
+        throw new Error('Invalid local sync context for customer payment.');
+      }
+
+      await c.query(
+        `SELECT * FROM enqueue_sync_outbox(
+          $1, $2, 'customer_payment', $3, 'customer_payment.created',
+          $4::jsonb, $5, NULL
+        )`,
+        [
+          deviceId,
+          operationId,
+          String(payment.id),
+          JSON.stringify({ payment, customerId: id }),
+          syncContext.userId || userId || null
+        ]
+      );
+    }
+
+    return payment;
   };
-  return withOptionalTransaction(client,work);
+
+  return withOptionalTransaction(client, work);
 }
 
-export async function updateCustomerPayment(customerId,paymentId,amount,note,userId,client=null){
-  const work=async c=>{
-    const customer=(await c.query(`SELECT id,is_default FROM customers WHERE id=$1 FOR UPDATE`,[customerId])).rows[0];
-    if(!customer) throw Object.assign(new Error('العميل غير موجود.'),{statusCode:404});
-    if(customer.is_default) throw Object.assign(new Error('العميل الافتراضي لا يملك حساب دين.'),{statusCode:400});
 
-    const existing=(await c.query(`SELECT id,amount,note FROM customer_payments WHERE id=$1 AND customer_id=$2 FOR UPDATE`,[paymentId,customerId])).rows[0];
-    if(!existing) throw Object.assign(new Error('الدفعة غير موجودة لهذا العميل.'),{statusCode:404});
+export async function updateCustomerPayment(customerId, paymentId, amount, note, userId, client = null, syncContext = null) {
+  const work = async c => {
+    const customer = (await c.query(
+      `SELECT id, is_default FROM customers WHERE id = $1 FOR UPDATE`,
+      [customerId]
+    )).rows[0];
 
-    const value=Number(amount);
-    if(!Number.isFinite(value)||value<=0) throw Object.assign(new Error('مبلغ الدفعة غير صالح.'),{statusCode:400});
-    const currentBalance=await getCustomerBalanceTx(c,customerId);
-    const maxAllowed=money(currentBalance+Number(existing.amount||0));
-    if(value>maxAllowed+0.009) throw Object.assign(new Error('مبلغ الدفعة أكبر من الدين المسموح به.'),{statusCode:400});
+    if (!customer) {
+      throw Object.assign(new Error('العميل غير موجود.'), { statusCode: 404 });
+    }
 
-    const cleanNote=String(note??'').trim()||null;
-    const updated=(await c.query(`
-      UPDATE customer_payments
-      SET amount=$1,note=$2
-      WHERE id=$3 AND customer_id=$4
-      RETURNING *
-    `,[money(value),cleanNote,paymentId,customerId])).rows[0];
+    if (customer.is_default) {
+      throw Object.assign(new Error('العميل الافتراضي لا يملك حساب دين.'), { statusCode: 400 });
+    }
 
-    await rebalanceCustomerPaymentsTx(c,customerId);
-    await logAuditTx(c,{
+    const existing = (await c.query(
+      `SELECT id, amount, note FROM customer_payments
+       WHERE id = $1 AND customer_id = $2 FOR UPDATE`,
+      [paymentId, customerId]
+    )).rows[0];
+
+    if (!existing) {
+      throw Object.assign(new Error('الدفعة غير موجودة لهذا العميل.'), { statusCode: 404 });
+    }
+
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0) {
+      throw Object.assign(new Error('مبلغ الدفعة غير صالح.'), { statusCode: 400 });
+    }
+
+    const currentBalance = await getCustomerBalanceTx(c, customerId);
+    const maxAllowed = money(currentBalance + Number(existing.amount || 0));
+
+    if (value > maxAllowed + 0.009) {
+      throw Object.assign(new Error('مبلغ الدفعة أكبر من الدين المسموح به.'), { statusCode: 400 });
+    }
+
+    const cleanNote = String(note ?? '').trim() || null;
+
+    const updated = (await c.query(
+      `UPDATE customer_payments
+       SET amount = $1, note = $2
+       WHERE id = $3 AND customer_id = $4
+       RETURNING *`,
+      [money(value), cleanNote, paymentId, customerId]
+    )).rows[0];
+
+    await rebalanceCustomerPaymentsTx(c, customerId);
+
+    await logAuditTx(c, {
       userId,
-      action:'CUSTOMER_PAYMENT_UPDATE',
-      entityType:'customer_payment',
-      entityId:paymentId,
-      payload:{
-        customer_id:customerId,
-        before:{amount:money(existing.amount),note:existing.note||null},
-        after:{amount:money(value),note:cleanNote}
+      action: 'CUSTOMER_PAYMENT_UPDATE',
+      entityType: 'customer_payment',
+      entityId: paymentId,
+      payload: {
+        customer_id: customerId,
+        before: { amount: money(existing.amount), note: existing.note || null },
+        after: { amount: money(value), note: cleanNote }
       }
     });
+
+    if (syncContext && syncContext.suppressOutbox !== true) {
+      const deviceId = String(syncContext.deviceId || '').trim();
+      const operationId = String(syncContext.operationId || '').trim();
+
+      if (!deviceId || !operationId) {
+        throw new Error('Invalid local sync context for customer payment update.');
+      }
+
+      await c.query(
+        `SELECT * FROM enqueue_sync_outbox(
+          $1, $2, 'customer_payment', $3, 'customer_payment.updated',
+          $4::jsonb, $5, NULL
+        )`,
+        [
+          deviceId,
+          operationId,
+          String(paymentId),
+          JSON.stringify({ payment: updated, customerId }),
+          syncContext.userId || userId || null
+        ]
+      );
+    }
+
     return updated;
   };
-  return withOptionalTransaction(client,work);
+
+  return withOptionalTransaction(client, work);
 }
 
 
-export async function deleteCustomerPayment(customerId,paymentId,userId,client=null){
-  const work=async c=>{
-    const customer=(await c.query(`SELECT id,is_default FROM customers WHERE id=$1 FOR UPDATE`,[customerId])).rows[0];
-    if(!customer) throw Object.assign(new Error('العميل غير موجود.'),{statusCode:404});
-    if(customer.is_default) throw Object.assign(new Error('العميل الافتراضي لا يملك حساب دين.'),{statusCode:400});
 
-    const existing=(await c.query(`SELECT id,amount,note,created_at FROM customer_payments WHERE id=$1 AND customer_id=$2 FOR UPDATE`,[paymentId,customerId])).rows[0];
-    if(!existing) throw Object.assign(new Error('الدفعة غير موجودة لهذا العميل.'),{statusCode:404});
+export async function deleteCustomerPayment(customerId, paymentId, userId, client = null, syncContext = null) {
+  const work = async c => {
+    const customer = (await c.query(
+      `SELECT id, is_default FROM customers WHERE id = $1 FOR UPDATE`,
+      [customerId]
+    )).rows[0];
 
-    await c.query(`DELETE FROM customer_payment_allocations WHERE customer_payment_id=$1`,[paymentId]);
-    await c.query(`DELETE FROM customer_payments WHERE id=$1 AND customer_id=$2`,[paymentId,customerId]);
+    if (!customer) {
+      throw Object.assign(new Error('العميل غير موجود.'), { statusCode: 404 });
+    }
 
-    await rebalanceCustomerPaymentsTx(c,customerId);
-    await logAuditTx(c,{
+    if (customer.is_default) {
+      throw Object.assign(new Error('العميل الافتراضي لا يملك حساب دين.'), { statusCode: 400 });
+    }
+
+    const existing = (await c.query(
+      `SELECT id, amount, note, created_at
+       FROM customer_payments
+       WHERE id = $1 AND customer_id = $2 FOR UPDATE`,
+      [paymentId, customerId]
+    )).rows[0];
+
+    if (!existing) {
+      throw Object.assign(new Error('الدفعة غير موجودة لهذا العميل.'), { statusCode: 404 });
+    }
+
+    await c.query(
+      `DELETE FROM customer_payment_allocations WHERE customer_payment_id = $1`,
+      [paymentId]
+    );
+
+    await c.query(
+      `DELETE FROM customer_payments WHERE id = $1 AND customer_id = $2`,
+      [paymentId, customerId]
+    );
+
+    await rebalanceCustomerPaymentsTx(c, customerId);
+
+    await logAuditTx(c, {
       userId,
-      action:'CUSTOMER_PAYMENT_DELETE',
-      entityType:'customer_payment',
-      entityId:paymentId,
-      payload:{
-        customer_id:customerId,
-        deleted:{amount:money(existing.amount),note:existing.note||null,created_at:existing.created_at}
+      action: 'CUSTOMER_PAYMENT_DELETE',
+      entityType: 'customer_payment',
+      entityId: paymentId,
+      payload: {
+        customer_id: customerId,
+        deleted: {
+          amount: money(existing.amount),
+          note: existing.note || null,
+          created_at: existing.created_at
+        }
       }
     });
-    return {id:paymentId,deleted:true};
+
+    if (syncContext && syncContext.suppressOutbox !== true) {
+      const deviceId = String(syncContext.deviceId || '').trim();
+      const operationId = String(syncContext.operationId || '').trim();
+
+      if (!deviceId || !operationId) {
+        throw new Error('Invalid local sync context for customer payment deletion.');
+      }
+
+      await c.query(
+        `SELECT * FROM enqueue_sync_outbox(
+          $1, $2, 'customer_payment', $3, 'customer_payment.deleted',
+          $4::jsonb, $5, NULL
+        )`,
+        [
+          deviceId,
+          operationId,
+          String(paymentId),
+          JSON.stringify({
+            customerId,
+            deleted: true,
+            payment: existing
+          }),
+          syncContext.userId || userId || null
+        ]
+      );
+    }
+
+    return { id: paymentId, deleted: true };
   };
-  return withOptionalTransaction(client,work);
+
+  return withOptionalTransaction(client, work);
 }

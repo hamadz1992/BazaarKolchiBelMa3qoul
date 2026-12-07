@@ -1,4 +1,4 @@
-import { withTransaction } from './db.mjs';
+﻿import { withTransaction } from './db.mjs';
 import { createProduct } from './products.mjs';
 import { createCustomer, addCustomerPayment } from './customers.mjs';
 import { createSale } from './sales.mjs';
@@ -6,6 +6,7 @@ import { createReturn } from './returns.mjs';
 import { adjustStock } from './inventory.mjs';
 import { createExpense } from './expenses.mjs';
 import { toggleFavorite } from './favorites.mjs';
+import { createIncomingSyncContext } from './sync-identity.mjs';
 
 export const SYNC_PERMISSIONS = {
   product: 'products.create',
@@ -55,20 +56,24 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
       [deviceId, operationId, entityType, JSON.stringify(payload || {}), userId]
     );
 
+    const syncContext = {
+  ...createIncomingSyncContext(deviceId, operationId),
+  userId
+};
     let data = payload || {};
-    if (entityType === 'product') data = await createProduct(payload || {}, userId, client);
-    else if (entityType === 'customer') data = await createCustomer(payload || {}, client);
+    if (entityType === 'product') data = await createProduct(payload || {}, userId, client, syncContext);
+    else if (entityType === 'customer') data = await createCustomer(payload || {}, client, syncContext);
     else if (entityType === 'sale') {
       const { invoiceNumber: _ignoredInvoiceNumber, ...salePayload } = payload || {};
-      data = await createSale({ ...salePayload, userId }, client);
+      data = await createSale({ ...salePayload, userId, syncContext }, client);
     } else if (entityType === 'customer_payment') {
-      data = await addCustomerPayment(payload.customerId, payload.amount, payload.note, userId, client);
+      data = await addCustomerPayment(payload.customerId, payload.amount, payload.note, userId, client, syncContext);
     } else if (entityType === 'return') {
-      data = await createReturn(payload.saleId, payload.items, payload.reason, userId, client);
+      data = await createReturn(payload.saleId, payload.items, payload.reason, userId, client, syncContext);
     } else if (entityType === 'inventory_adjustment') {
-      data = await adjustStock(payload.productId, payload.quantity, payload.type, payload.note, userId, client);
+      data = await adjustStock(payload.productId, payload.quantity, payload.type, payload.note, userId, client, syncContext);
     } else if (entityType === 'expense') {
-      data = await createExpense(payload || {}, userId, client);
+      data = await createExpense(payload || {}, userId, client, syncContext);
     } else if (entityType === 'favorite') {
       data = await toggleFavorite(userId, payload.productId, client);
     }

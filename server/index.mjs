@@ -1,7 +1,8 @@
-import http from 'node:http';import https from 'node:https';import fs from 'node:fs';import dgram from 'node:dgram';import {URL} from 'node:url';import 'dotenv/config';import {query,withTransaction,pool} from './db.mjs';import {sendJson,sendError,readJson,routeMatch,ensureRequestId,runWithRequestContext} from './http.mjs';import {listProducts,getProduct,createProduct,updateProduct,deleteProduct,applySuggestedPrice} from './products.mjs';import {listCustomers,createCustomer,updateCustomer,setCustomerActive,listDebtors,customerDetails,addCustomerPayment,updateCustomerPayment,deleteCustomerPayment} from './customers.mjs';import {createSale,cancelSale,listSales,updateSale} from './sales.mjs';import {createReturn, listReturnableProducts, createProductReturn} from './returns.mjs';import {listMovements,adjustStock,listStocktake} from './inventory.mjs';import {listExpenses,createExpense,deleteExpense} from './expenses.mjs';
+﻿import http from 'node:http';import https from 'node:https';import fs from 'node:fs';import dgram from 'node:dgram';import {URL} from 'node:url';import 'dotenv/config';import {query,withTransaction,pool} from './db.mjs';import {sendJson,sendError,readJson,routeMatch,ensureRequestId,runWithRequestContext} from './http.mjs';import {listProducts,getProduct,createProduct,updateProduct,deleteProduct,applySuggestedPrice} from './products.mjs';import {listCustomers,createCustomer,updateCustomer,setCustomerActive,listDebtors,customerDetails,addCustomerPayment,updateCustomerPayment,deleteCustomerPayment} from './customers.mjs';import {createSale,cancelSale,listSales,updateSale} from './sales.mjs';import {createReturn, listReturnableProducts, createProductReturn} from './returns.mjs';import {listMovements,adjustStock,listStocktake} from './inventory.mjs';import {listExpenses,createExpense,deleteExpense} from './expenses.mjs';
 import {listSuppliers,createSupplier,addSupplierDebt,addSupplierPayment,supplierLedger,supplierDebtSummary} from './suppliers.mjs';import {dashboard,topProducts,dailySales,expenseSummary,debtorSummary,stagnantProducts} from './reports.mjs';import {ensureAdmin,login,requireAuth,requirePermission,logout,getUserPermissions} from './auth.mjs';import {listUsers,upsertUser,setUserRoles,setRolePermissions} from './users.mjs';import {importXlsx, previewXlsx} from './excel.mjs';import {getSettings,saveStoreSettings,saveZakatSettings} from './settings.mjs';import {getZakatOverview} from './zakat.mjs';import {getBackupInfo,createBackup,restoreBackup,getBackupSchedule,saveBackupSchedule,startBackupScheduler,stopBackupScheduler} from './backup.mjs';import {listCategories,createCategory,updateCategory,deleteCategory,listUnits,createUnit,updateUnit,deleteUnit} from './catalog.mjs';import {listFavorites,toggleFavorite} from './favorites.mjs';import {applySyncOperation,SYNC_PERMISSIONS,SUPPORTED_SYNC_TYPES} from './sync.mjs';
 import {getMobileChanges} from './mobile-sync.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
+import { createLocalSyncContext } from './sync-identity.mjs';
 const port=Number(process.env.PORT||8787);
 const host=String(process.env.HOST||'0.0.0.0').trim()||'0.0.0.0';
 const tlsKeyFile=String(process.env.TLS_KEY_FILE||'').trim();
@@ -24,12 +25,24 @@ function applyCors(req,res){
   if (isAllowedCorsOrigin(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Idempotency-Key');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
   }
 }
 
 const json=async req=>await readJson(req);
+
+async function localSyncContext(req, body = {}) {
+  const operationId =
+    String(
+      body.operationId ||
+      req.headers['idempotency-key'] ||
+      ''
+    ).trim();
+
+  return createLocalSyncContext(operationId || null);
+}
+
 async function handler(req,res){ensureRequestId(req);return runWithRequestContext({requestId:req.requestId},async()=>{applyCors(req,res);if(req.method==='OPTIONS')return sendJson(res,204,{});const url=new URL(req.url,`http://${req.headers.host||'localhost'}`),path=url.pathname;try{
 if(req.method==='POST'&&path==='/api/sync'){
   const u=await requireAuth(req);
@@ -83,9 +96,9 @@ if(req.method==='POST'&&path==='/api/auth/logout'){await logout(req);return send
 if(req.method==='GET'&&path==='/api/auth/me'){return sendJson(res,200,{ok:true,data:await requireAuth(req)});}
 if(req.method==='GET'&&path==='/api/products'){await requirePermission(req,'products.view');return sendJson(res,200,{ok:true,data:await listProducts({search:url.searchParams.get('search')||''})});}
 let m=routeMatch(path,'/api/products/:id');if(req.method==='GET'&&m){await requirePermission(req,'products.view');const d=await getProduct(m.id);return d?sendJson(res,200,{ok:true,data:d}):sendError(res,404,'المنتج غير موجود.');}
-if(req.method==='POST'&&path==='/api/products'){const u=await requirePermission(req,'products.create');return sendJson(res,201,{ok:true,data:await createProduct(await json(req),u.id)});}
-if(req.method==='PUT'&&m){const u=await requirePermission(req,'products.update');return sendJson(res,200,{ok:true,data:await updateProduct(m.id,await json(req),u.id)});}
-if(req.method==='DELETE'&&m){const u=await requirePermission(req,'products.delete');return sendJson(res,200,{ok:true,data:await deleteProduct(m.id,u.id)});}
+if(req.method==='POST'&&path==='/api/products'){const u=await requirePermission(req,'products.create');const b=await json(req);return sendJson(res,201,{ok:true,data:await createProduct(b,u.id,null,await localSyncContext(req,b))});}
+if(req.method==='PUT'&&m){const u=await requirePermission(req,'products.update');const b=await json(req);return sendJson(res,200,{ok:true,data:await updateProduct(m.id,b,u.id,await localSyncContext(req,b))});}
+if(req.method==='DELETE'&&m){const u=await requirePermission(req,'products.delete');return sendJson(res,200,{ok:true,data:await deleteProduct(m.id,u.id,await localSyncContext(req,{}))});}
 if(req.method==='GET'&&path==='/api/catalog/categories'){await requireAuth(req);return sendJson(res,200,{ok:true,data:await listCategories()});}
 if(req.method==='POST'&&path==='/api/catalog/categories'){await requirePermission(req,'products.create');const b=await json(req);return sendJson(res,201,{ok:true,data:await createCategory(b.name)});}
 m=routeMatch(path,'/api/catalog/categories/:id');if(req.method==='PUT'&&m){await requirePermission(req,'products.update');const b=await json(req);return sendJson(res,200,{ok:true,data:await updateCategory(m.id,b.name)});}
@@ -97,12 +110,12 @@ if(req.method==='DELETE'&&m){await requirePermission(req,'products.delete');retu
 if(req.method==='GET'&&path==='/api/favorites'){const u=await requireAuth(req);return sendJson(res,200,{ok:true,data:await listFavorites(u.id)});}
 if(req.method==='POST'&&path==='/api/favorites/toggle'){const u=await requirePermission(req,'products.view');const b=await json(req);return sendJson(res,200,{ok:true,data:await toggleFavorite(u.id,b.productId)});}
 if(req.method==='GET'&&path==='/api/customers'){await requirePermission(req,'customers.view');return sendJson(res,200,{ok:true,data:await listCustomers(url.searchParams.get('search')||'',url.searchParams.get('status')||'active')});}
-if(req.method==='POST'&&path==='/api/customers'){const u=await requirePermission(req,'customers.create');return sendJson(res,201,{ok:true,data:await createCustomer(await json(req))});}
+if(req.method==='POST'&&path==='/api/customers'){const u=await requirePermission(req,'customers.create');const b=await json(req);const syncContext=await localSyncContext(req,b);syncContext.userId=u.id;return sendJson(res,201,{ok:true,data:await createCustomer(b,null,syncContext)});}
 if(req.method==='GET'&&path==='/api/customers/debts'){await requirePermission(req,'customers.view');return sendJson(res,200,{ok:true,data:await listDebtors(url.searchParams.get('includeInactive')==='true')});}
 m=routeMatch(path,'/api/customers/:id');if(req.method==='GET'&&m){await requirePermission(req,'customers.view');return sendJson(res,200,{ok:true,data:await customerDetails(m.id)});}
-m=routeMatch(path,'/api/customers/:id/status');if(req.method==='PATCH'&&m){const u=await requirePermission(req,'customers.update');const b=await json(req);if(typeof b.active!=='boolean')throw Object.assign(new Error('حالة العميل غير صالحة.'),{statusCode:400});return sendJson(res,200,{ok:true,data:await setCustomerActive(m.id,b.active,u.id)});}
-m=routeMatch(path,'/api/customers/:id/payments');if(req.method==='POST'&&m){const u=await requirePermission(req,'customers.payment');const b=await json(req);return sendJson(res,201,{ok:true,data:await addCustomerPayment(m.id,b.amount,b.note,u.id)});} m=routeMatch(path,'/api/customers/:id/payments/:paymentId');if(req.method==='PATCH'&&m){const u=await requirePermission(req,'customers.payment');const b=await json(req);return sendJson(res,200,{ok:true,data:await updateCustomerPayment(m.id,m.paymentId,b.amount,b.note,u.id)});} m=routeMatch(path,'/api/customers/:id/payments/:paymentId');if(req.method==='DELETE'&&m){const u=await requirePermission(req,'customers.payment');return sendJson(res,200,{ok:true,data:await deleteCustomerPayment(m.id,m.paymentId,u.id)});}
-m=routeMatch(path,'/api/customers/:id');if(req.method==='PUT'&&m){const u=await requirePermission(req,'customers.update');return sendJson(res,200,{ok:true,data:await updateCustomer(m.id,await json(req),u.id)});}
+m=routeMatch(path,'/api/customers/:id/status');if(req.method==='PATCH'&&m){const u=await requirePermission(req,'customers.update');const b=await json(req);if(typeof b.active!=='boolean')throw Object.assign(new Error('حالة العميل غير صالحة.'),{statusCode:400});return sendJson(res,200,{ok:true,data:await setCustomerActive(m.id,b.active,u.id,null,{...(await localSyncContext(req,b)),userId:u.id})});}
+m=routeMatch(path,'/api/customers/:id/payments');if(req.method==='POST'&&m){const u=await requirePermission(req,'customers.payment');const b=await json(req);return sendJson(res,201,{ok:true,data:await addCustomerPayment(m.id,b.amount,b.note,u.id,null,{...(await localSyncContext(req,b)),userId:u.id})});} m=routeMatch(path,'/api/customers/:id/payments/:paymentId');if(req.method==='PATCH'&&m){const u=await requirePermission(req,'customers.payment');const b=await json(req);return sendJson(res,200,{ok:true,data:await updateCustomerPayment(m.id,m.paymentId,b.amount,b.note,u.id,null,{...(await localSyncContext(req,b)),userId:u.id})});} m=routeMatch(path,'/api/customers/:id/payments/:paymentId');if(req.method==='DELETE'&&m){const u=await requirePermission(req,'customers.payment');return sendJson(res,200,{ok:true,data:await deleteCustomerPayment(m.id,m.paymentId,u.id,null,{...(await localSyncContext(req,{})),userId:u.id})});}
+m=routeMatch(path,'/api/customers/:id');if(req.method==='PUT'&&m){const u=await requirePermission(req,'customers.update');const b=await json(req);const syncContext=await localSyncContext(req,b);syncContext.userId=u.id;return sendJson(res,200,{ok:true,data:await updateCustomer(m.id,b,u.id,syncContext)});}
 if(req.method==='GET'&&path==='/api/returns/eligible-products'){
   await requirePermission(req,'sales.return');
   return sendJson(res,200,{
@@ -110,10 +123,62 @@ if(req.method==='GET'&&path==='/api/returns/eligible-products'){
     data:await listReturnableProducts()
   });
 }
-if(req.method==='GET'&&path==='/api/sales'){await requirePermission(req,'sales.view');return sendJson(res,200,{ok:true,data:await listSales({limit:url.searchParams.get('limit')||100,from:url.searchParams.get('from'),to:url.searchParams.get('to'),search:url.searchParams.get('search')||''})});}
-if(req.method==='POST'&&path==='/api/sales'){const u=await requirePermission(req,'sales.create');const body=await json(req);body.userId=u.id;const sale=await createSale(body);void sendSalePush({saleId:sale.id,invoiceNumber:sale.invoice_number||sale.invoiceNumber,total:sale.total}).then(result=>console.log('[FCM] Sale push result:',result)).catch(error=>console.error('[FCM] Sale push dispatch failed:',error?.message||error));return sendJson(res,201,{ok:true,data:sale});}
-m=routeMatch(path,'/api/sales/:id');if(req.method==='PATCH'&&m){const u=await requirePermission(req,'sales.update');const body=await json(req);body.userId=u.id;return sendJson(res,200,{ok:true,data:await updateSale(m.id,body)});}
-m=routeMatch(path,'/api/sales/:id/cancel');if(req.method==='POST'&&m){const u=await requirePermission(req,'sales.cancel');return sendJson(res,200,{ok:true,data:await cancelSale(m.id,{...(await json(req)),userId:u.id})});}
+if(req.method==='GET'&&path==='/api/sales'){
+  await requirePermission(req,'sales.view');
+  return sendJson(res,200,{
+    ok:true,
+    data:await listSales({
+      limit:url.searchParams.get('limit')||100,
+      from:url.searchParams.get('from'),
+      to:url.searchParams.get('to'),
+      search:url.searchParams.get('search')||''
+    })
+  });
+}
+
+if(req.method==='POST'&&path==='/api/sales'){
+  const u=await requirePermission(req,'sales.create');
+  const body=await json(req);
+  body.userId=u.id;
+  body.syncContext=await localSyncContext(req,body);
+
+  const sale=await createSale(body);
+
+  void sendSalePush({
+    saleId:sale.id,
+    invoiceNumber:sale.invoice_number||sale.invoiceNumber,
+    total:sale.total
+  }).then(result=>console.log('[FCM] Sale push result:',result))
+    .catch(error=>console.error('[FCM] Sale push dispatch failed:',error?.message||error));
+
+  return sendJson(res,201,{ok:true,data:sale});
+}
+
+m=routeMatch(path,'/api/sales/:id');
+if(req.method==='PATCH'&&m){
+  const u=await requirePermission(req,'sales.update');
+  const body=await json(req);
+  body.userId=u.id;
+  body.syncContext=await localSyncContext(req,body);
+
+  return sendJson(res,200,{
+    ok:true,
+    data:await updateSale(m.id,body)
+  });
+}
+
+m=routeMatch(path,'/api/sales/:id/cancel');
+if(req.method==='POST'&&m){
+  const u=await requirePermission(req,'sales.cancel');
+  const body=await json(req);
+  body.syncContext=await localSyncContext(req,body);
+
+  return sendJson(res,200,{
+    ok:true,
+    data:await cancelSale(m.id,{...body,userId:u.id})
+  });
+}
+
 m=routeMatch(path,'/api/sales/:id/return');
 if(req.method==='POST'&&path==='/api/returns/product'){
   const u=await requirePermission(req,'sales.return');
@@ -125,19 +190,56 @@ if(req.method==='POST'&&path==='/api/returns/product'){
       b.productId,
       b.quantity,
       b.reason,
-      u.id
+      u.id,
+      await localSyncContext(req,b)
     )
   });
 }
-if(req.method==='POST'&&m){const u=await requirePermission(req,'sales.return');const b=await json(req);return sendJson(res,201,{ok:true,data:await createReturn(m.id,b.items,b.reason,u.id)});}
+
+if(req.method==='POST'&&m){
+  const u=await requirePermission(req,'sales.return');
+  const b=await json(req);
+
+  return sendJson(res,201,{
+    ok:true,
+    data:await createReturn(m.id,b.items,b.reason,u.id,null,await localSyncContext(req,b))
+  });
+}
+
 if(req.method==='GET'&&path==='/api/inventory/stocktake'){
   await requirePermission(req,'inventory.view');
   const asOf=url.searchParams.get('asOf');
-  return sendJson(res,200,{ok:true,data:await listStocktake(asOf)});
+  return sendJson(res,200,{
+    ok:true,
+    data:await listStocktake(asOf)
+  });
 }
-if(req.method==='GET'&&path==='/api/inventory/movements'){await requirePermission(req,'inventory.view');return sendJson(res,200,{ok:true,data:await listMovements(url.searchParams.get('limit'))});}
-if(req.method==='GET'&&path==='/api/inventory/history'){await requirePermission(req,'inventory.view');return sendJson(res,200,{ok:true,data:await listMovements(url.searchParams.get('limit'))});}
-if(req.method==='POST'&&path==='/api/inventory/adjust'){const u=await requirePermission(req,'inventory.adjust');const b=await json(req);return sendJson(res,201,{ok:true,data:await adjustStock(b.productId,b.quantity,b.type,b.note,u.id)});}
+
+if(req.method==='GET'&&path==='/api/inventory/movements'){
+  await requirePermission(req,'inventory.view');
+  return sendJson(res,200,{
+    ok:true,
+    data:await listMovements(url.searchParams.get('limit'))
+  });
+}
+
+if(req.method==='GET'&&path==='/api/inventory/history'){
+  await requirePermission(req,'inventory.view');
+  return sendJson(res,200,{
+    ok:true,
+    data:await listMovements(url.searchParams.get('limit'))
+  });
+}
+
+if(req.method==='POST'&&path==='/api/inventory/adjust'){
+  const u=await requirePermission(req,'inventory.adjust');
+  const b=await json(req);
+
+  return sendJson(res,201,{
+    ok:true,
+    data:await adjustStock(b.productId,b.quantity,b.type,b.note,u.id,null,await localSyncContext(req,b))
+  });
+}
 if(req.method==='POST'&&path==='/api/import/xlsx/preview'){await requirePermission(req,'products.import');const b=await json(req,16*1024*1024);if(!b.base64)throw Object.assign(new Error('ظ…ظ„ظپ Excel ظ…ظپظ‚ظˆط¯.'),{statusCode:400});const result=await previewXlsx(Buffer.from(b.base64,'base64'));return sendJson(res,200,{ok:true,data:result});}
 if(req.method==='POST'&&path==='/api/import/xlsx'){const u=await requirePermission(req,'products.import');const b=await json(req,16*1024*1024);if(!b.base64)throw Object.assign(new Error('ظ…ظ„ظپ Excel ظ…ظپظ‚ظˆط¯.'),{statusCode:400});const result=await importXlsx(Buffer.from(b.base64,'base64'),u.id);return sendJson(res,200,{ok:true,data:result});}
 
@@ -170,8 +272,7 @@ if(req.method==='POST'&&m){
 }
 
 if(req.method==='GET'&&path==='/api/expenses'){await requirePermission(req,'expenses.view');return sendJson(res,200,{ok:true,data:await listExpenses(url.searchParams.get('from'),url.searchParams.get('to'))});}
-if(req.method==='POST'&&path==='/api/expenses'){const u=await requirePermission(req,'expenses.create');return sendJson(res,201,{ok:true,data:await createExpense(await json(req),u.id)});}
-m=routeMatch(path,'/api/expenses/:id');if(req.method==='DELETE'&&m){const u=await requirePermission(req,'expenses.delete');return sendJson(res,200,{ok:true,data:await deleteExpense(m.id,u.id)});}
+if(req.method==='POST'&&path==='/api/expenses'){const u=await requirePermission(req,'expenses.create');const b=await json(req);return sendJson(res,201,{ok:true,data:await createExpense(b,u.id,null,{...(await localSyncContext(req,b)),userId:u.id})});}m=routeMatch(path,'/api/expenses/:id');if(req.method==='DELETE'&&m){const u=await requirePermission(req,'expenses.delete');return sendJson(res,200,{ok:true,data:await deleteExpense(m.id,u.id,{...(await localSyncContext(req,{})),userId:u.id})});}
 if(req.method==='GET'&&path==='/api/reports/dashboard'){await requirePermission(req,'reports.view');return sendJson(res,200,{ok:true,data:await dashboard(url.searchParams.get('from'),url.searchParams.get('to'))});}
 if(req.method==='GET'&&path==='/api/reports/top-products'){await requirePermission(req,'reports.view');return sendJson(res,200,{ok:true,data:await topProducts(Number(url.searchParams.get('limit')||10),url.searchParams.get('from'),url.searchParams.get('to'))});}
 if(req.method==='GET'&&path==='/api/reports/daily-sales'){await requirePermission(req,'reports.view');return sendJson(res,200,{ok:true,data:await dailySales(url.searchParams.get('from'),url.searchParams.get('to'))});}

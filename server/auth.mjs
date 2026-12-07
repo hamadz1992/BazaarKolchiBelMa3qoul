@@ -83,7 +83,7 @@ async function cleanupExpiredSessions(){await query(`DELETE FROM auth_sessions W
 
 function validateStrongPassword(password, field = 'كلمة المرور') {
   const value = String(password || '');
-  if (!/^\d{2,6}$/.test(value)) {
+if (!/^\d{6}$/.test(value)) {
     const e = new Error(`${field} يجب أن تتكون من 6 أرقام فقط.`);
     e.statusCode = 400;
     throw e;

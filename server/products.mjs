@@ -1,5 +1,36 @@
 import {query,withTransaction,withOptionalTransaction} from './db.mjs';
 import {logAuditTx} from './audit.mjs';
+async function enqueueProductOutboxTx(client, syncContext, {
+  productId,
+  eventType,
+  product,
+  barcodes = []
+}) {
+  if (!syncContext || syncContext.suppressOutbox === true) return null;
+
+  const deviceId = String(syncContext.deviceId || '').trim();
+  const operationId = String(syncContext.operationId || '').trim();
+
+  if (!deviceId || !operationId) {
+    throw new Error('Invalid local sync context for product outbox.');
+  }
+
+  const result = await client.query(
+    `SELECT * FROM enqueue_sync_outbox(
+      $1, $2, 'product', $3, $4, $5::jsonb, $6, NULL
+    )`,
+    [
+      deviceId,
+      operationId,
+      String(productId),
+      eventType,
+      JSON.stringify({ product, barcodes }),
+      syncContext.userId || null
+    ]
+  );
+
+  return result.rows[0] || null;
+}
 async function generateUniqueBarcode(c){
   for(let i=0;i<20;i++){
     // Keep manually-created products consistent with Excel-generated internal EAN-13 values.
@@ -50,7 +81,8 @@ export async function getProduct(id){
     p.name,p.category_id,c.name category,p.unit_id,u.name unit,p.purchase_price,p.sale_price,p.current_stock,p.minimum_stock,p.active
     FROM products p LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN units u ON u.id=p.unit_id WHERE p.id=$1`,[id])).rows[0]||null;
 }
-export async function createProduct(d,userId,client=null){
+
+export async function createProduct(d,userId,client=null,syncContext=null){
   const work=async c=>{
     const cat=d.categoryId||(d.category? (await c.query(`SELECT id FROM categories WHERE name=$1 LIMIT 1`,[d.category])).rows[0]?.id:null);
     const unit=d.unitId||(d.unit? (await c.query(`SELECT id FROM units WHERE name=$1 LIMIT 1`,[d.unit])).rows[0]?.id:null);
@@ -58,11 +90,23 @@ export async function createProduct(d,userId,client=null){
     const r=await c.query(`INSERT INTO products(barcode,name,category_id,unit_id,purchase_price,sale_price,current_stock,minimum_stock,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,true)) RETURNING *`,[barcode,d.name,cat||null,unit||null,Number(d.purchasePrice||0),Number(d.salePrice||0),Number(d.stock||0),Number(d.minimumStock||0),d.active]);
     await normalizeExtraBarcodes(c,r.rows[0].id,barcode,d.barcodes||[]);
     if(Number(d.stock||0)!==0)await c.query(`INSERT INTO stock_movements(product_id,type,quantity,note,user_id) VALUES($1,'OPENING',$2,'رصيد افتتاحي',$3)`,[r.rows[0].id,Number(d.stock||0),userId]);
-    return {...r.rows[0],barcodes:[barcode,...(d.barcodes||[])]};
+
+    const result={...r.rows[0],barcodes:[barcode,...(d.barcodes||[])]};
+
+    await enqueueProductOutboxTx(c,syncContext,{
+      productId:r.rows[0].id,
+      eventType:'product.created',
+      product:r.rows[0],
+      barcodes:result.barcodes
+    });
+
+    return result;
   };
   return withOptionalTransaction(client,work);
 }
-export async function updateProduct(id,d,userId){
+
+
+export async function updateProduct(id,d,userId,syncContext=null){
   return withTransaction(async c=>{
     const old=await c.query(`SELECT * FROM products WHERE id=$1 FOR UPDATE`,[id]);
     if(!old.rows[0]){const e=new Error('المنتج غير موجود.');e.statusCode=404;throw e;}
@@ -72,23 +116,35 @@ export async function updateProduct(id,d,userId){
     const primary=d.barcode??old.rows[0].barcode;
     const r=await c.query(`UPDATE products SET barcode=$1,name=$2,category_id=$3,unit_id=$4,purchase_price=$5,sale_price=$6,current_stock=$7,minimum_stock=$8,active=COALESCE($9,active),updated_at=now() WHERE id=$10 RETURNING *`,[primary,d.name??old.rows[0].name,categoryId??old.rows[0].category_id,unitId??old.rows[0].unit_id,Number(d.purchasePrice??old.rows[0].purchase_price),Number(d.salePrice??old.rows[0].sale_price),stock,Number(d.minimumStock??old.rows[0].minimum_stock),d.active,id]);
     if(Array.isArray(d.barcodes)) await normalizeExtraBarcodes(c,id,primary,d.barcodes);
-    const diff=stock-Number(old.rows[0].current_stock);if(diff)await c.query(`INSERT INTO stock_movements(product_id,type,quantity,note,user_id) VALUES($1,$2,$3,'تعديل مباشر للرصيد',$4)`,[id,diff>0?'ADJUSTMENT_IN':'ADJUSTMENT_OUT',diff,userId]);
+    const diff=stock-Number(old.rows[0].current_stock);
+    if(diff)await c.query(`INSERT INTO stock_movements(product_id,type,quantity,note,user_id) VALUES($1,$2,$3,'تعديل مباشر للرصيد',$4)`,[id,diff>0?'ADJUSTMENT_IN':'ADJUSTMENT_OUT',diff,userId]);
     const extras=(await c.query(`SELECT barcode FROM product_barcodes WHERE product_id=$1 ORDER BY barcode`,[id])).rows.map(x=>x.barcode);
-    return {...r.rows[0],barcodes:[primary,...extras]};
+    const result={...r.rows[0],barcodes:[primary,...extras]};
+
+    await enqueueProductOutboxTx(c,syncContext,{
+      productId:id,
+      eventType:'product.updated',
+      product:r.rows[0],
+      barcodes:result.barcodes
+    });
+
+    return result;
   });
 }
 
-export async function deleteProduct(id, userId) {
+export async function deleteProduct(id, userId, syncContext = null) {
   return withTransaction(async c => {
     const r = await c.query(
-      `SELECT id, current_stock
+      `SELECT *
        FROM products
        WHERE id = $1
        FOR UPDATE`,
       [id]
     );
 
-    if (!r.rows[0]) {
+    const product = r.rows[0];
+
+    if (!product) {
       const e = new Error('المنتج غير موجود.');
       e.statusCode = 404;
       throw e;
@@ -96,69 +152,138 @@ export async function deleteProduct(id, userId) {
 
     const history = await c.query(
       `SELECT
-         EXISTS (
-           SELECT 1 FROM sale_items
-           WHERE product_id = $1
-         ) AS has_sales,
-         EXISTS (
-           SELECT 1 FROM return_items
-           WHERE product_id = $1
-         ) AS has_returns,
-         EXISTS (
-           SELECT 1 FROM stock_movements
-           WHERE product_id = $1
-         ) AS has_movements`,
+         EXISTS (SELECT 1 FROM sale_items WHERE product_id = $1) AS has_sales,
+         EXISTS (SELECT 1 FROM return_items WHERE product_id = $1) AS has_returns,
+         EXISTS (SELECT 1 FROM stock_movements WHERE product_id = $1) AS has_movements`,
       [id]
     );
 
     const h = history.rows[0];
+    const hasHistory = h.has_sales || h.has_returns || h.has_movements;
 
-    const hasHistory =
-      h.has_sales ||
-      h.has_returns ||
-      h.has_movements;
+    const extras = (await c.query(
+      `SELECT barcode FROM product_barcodes WHERE product_id = $1`,
+      [id]
+    )).rows.map(x => x.barcode);
 
     if (!hasHistory) {
+      await enqueueProductOutboxTx(c, syncContext, {
+        productId: id,
+        eventType: 'product.deleted',
+        product: {
+          ...product,
+          id,
+          deleted: true,
+          deleteMode: 'hard'
+        },
+        barcodes: [product.barcode, ...extras].filter(Boolean)
+      });
+
       await c.query(
         `DELETE FROM products WHERE id = $1`,
         [id]
       );
 
-      return {
-        ok: true,
-        deleted: 'hard'
-      };
+      return { ok: true, deleted: 'hard' };
     }
 
-    await c.query(
+    const updated = await c.query(
       `UPDATE products
        SET active = false,
            barcode = NULL,
            updated_at = now()
-       WHERE id = $1`,
+       WHERE id = $1
+       RETURNING *`,
       [id]
     );
 
-    return {
-      ok: true,
-      deleted: 'soft'
-    };
+    await enqueueProductOutboxTx(c, syncContext, {
+      productId: id,
+      eventType: 'product.deleted',
+      product: {
+        ...updated.rows[0],
+        id,
+        deleted: true,
+        deleteMode: 'soft'
+      },
+      barcodes: [product.barcode, ...extras].filter(Boolean)
+    });
+
+    return { ok: true, deleted: 'soft' };
   });
 }
 
+export async function applySuggestedPrice(
+  id,
+  suggestedSalePrice,
+  userId,
+  reason = 'تخفيض مقترح لسلعة راكدة',
+  syncContext = null
+) {
+  return withTransaction(async c => {
+    const old = (await c.query(
+      `SELECT id,name,purchase_price,sale_price,current_stock
+       FROM products
+       WHERE id=$1 AND active=true
+       FOR UPDATE`,
+      [id]
+    )).rows[0];
 
-export async function applySuggestedPrice(id,suggestedSalePrice,userId,reason='تخفيض مقترح لسلعة راكدة'){
-  return withTransaction(async c=>{
-    const old=(await c.query(`SELECT id,name,purchase_price,sale_price,current_stock FROM products WHERE id=$1 AND active=true FOR UPDATE`,[id])).rows[0];
-    if(!old){const e=new Error('المنتج غير موجود أو غير نشط.');e.statusCode=404;throw e;}
-    const next=Number(Number(suggestedSalePrice).toFixed(2));
-    const purchase=Number(old.purchase_price||0);
-    const setting=(await c.query(`SELECT stagnant_min_profit_percent FROM store_settings WHERE id=1`)).rows[0];
-    const minProfitPercent=Number(setting?.stagnant_min_profit_percent??5);
-    const minimum=purchase>0?Number((purchase*(1+minProfitPercent/100)).toFixed(2)):0;
-    if(!Number.isFinite(next)||next<0||next<minimum){const e=new Error(`سعر التخفيض يجب ألا يقل عن ${minimum.toFixed(2)} دج.`);e.statusCode=400;throw e;}
-    const r=await c.query(`UPDATE products SET sale_price=$1,updated_at=now() WHERE id=$2 RETURNING *`,[next,id]);
-    await logAuditTx(c,{userId,action:'STAGNANT_PRODUCT_DISCOUNT_APPLIED',entityType:'product',entityId:id,payload:{old_sale_price:Number(old.sale_price||0),new_sale_price:next,purchase_price:purchase,reason}});
+    if (!old) {
+      const e = new Error('المنتج غير موجود أو غير نشط.');
+      e.statusCode = 404;
+      throw e;
+    }
+
+    const next = Number(Number(suggestedSalePrice).toFixed(2));
+    const purchase = Number(old.purchase_price || 0);
+
+    const setting = (await c.query(
+      `SELECT stagnant_min_profit_percent
+       FROM store_settings WHERE id=1`
+    )).rows[0];
+
+    const minProfitPercent = Number(setting?.stagnant_min_profit_percent ?? 5);
+    const minimum = purchase > 0
+      ? Number((purchase * (1 + minProfitPercent / 100)).toFixed(2))
+      : 0;
+
+    if (!Number.isFinite(next) || next < 0 || next < minimum) {
+      const e = new Error(
+        `سعر التخفيض يجب ألا يقل عن ${minimum.toFixed(2)} دج.`
+      );
+      e.statusCode = 400;
+      throw e;
+    }
+
+    const r = await c.query(
+      `UPDATE products
+       SET sale_price=$1, updated_at=now()
+       WHERE id=$2
+       RETURNING *`,
+      [next, id]
+    );
+
+    await logAuditTx(c, {
+      userId,
+      action: 'STAGNANT_PRODUCT_DISCOUNT_APPLIED',
+      entityType: 'product',
+      entityId: id,
+      payload: {
+        old_sale_price: Number(old.sale_price || 0),
+        new_sale_price: next,
+        purchase_price: purchase,
+        reason
+      }
+    });
+
+    await enqueueProductOutboxTx(c, syncContext, {
+      productId: id,
+      eventType: 'product.price_updated',
+      product: r.rows[0],
+      barcodes: []
+    });
+
     return r.rows[0];
   });
 }

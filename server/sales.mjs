@@ -1,9 +1,43 @@
-import { withTransaction, withOptionalTransaction, query } from './db.mjs';
+﻿import { withTransaction, withOptionalTransaction, query } from './db.mjs';
 import { rebalanceCustomerPaymentsTx, getCustomerBalanceTx } from './customers.mjs';
 import { logAuditTx } from './audit.mjs';
 
 function money(value) {
   return Number(Number(value || 0).toFixed(2));
+}
+
+async function enqueueSaleOutboxTx(client, syncContext, {
+  saleId,
+  eventType,
+  sale,
+  items
+}) {
+  if (!syncContext || syncContext.suppressOutbox === true) return null;
+
+  const deviceId = String(syncContext.deviceId || '').trim();
+  const operationId = String(syncContext.operationId || '').trim();
+
+  if (!deviceId || !operationId) {
+    throw new Error('Invalid local sync context for sale outbox.');
+  }
+
+  const result = await client.query(
+    `SELECT * FROM enqueue_sync_outbox(
+      function money(value) {
+  return Number(Number(value || 0).toFixed(2));
+}, $2, 'sale', $3, $4, $5::jsonb, $6, NULL
+    )`,
+    [
+      deviceId,
+      operationId,
+      String(saleId),
+      eventType,
+      JSON.stringify({ sale, items }),
+      sale?.user_id || null
+    ]
+  );
+
+  return result.rows[0] || null;
 }
 
 async function calculateCustomerSettlementTx(client, { customerId, isDefaultCustomer, total, paid }) {
@@ -143,7 +177,7 @@ export async function createSale(payload, client = null) {
 
 
     await logAuditTx(client,{userId:payload.userId||null,action:'SALE_CREATED',entityType:'sale',entityId:saleRow.id,payload:{invoice_number:invoiceNumber,customer_id:customerId,total,paid,overpayment:settlement.overpayment,debt_applied_from_overpayment:settlement.debtAppliedFromOverpayment,customer_total_debt:settlement.customerDebtRemaining}});
-    return {
+    const result = {
       ...saleRow,
       customer_name: isDefaultCustomer ? 'زبون' : (selectedCustomer?.name || null),
       customer_previous_debt: settlement.previousCustomerDebt,
@@ -152,11 +186,20 @@ export async function createSale(payload, client = null) {
       customer_total_debt: settlement.customerDebtRemaining,
       items: normalized
     };
+
+    await enqueueSaleOutboxTx(client, payload.syncContext, {
+      saleId: saleRow.id,
+      eventType: 'sale.created',
+      sale: saleRow,
+      items: normalized
+    });
+
+    return result;
   };
   return withOptionalTransaction(client, work);
 }
 
-export async function cancelSale(id, { userId = null, reason = 'إلغاء الفاتورة' } = {}) {
+export async function cancelSale(id, { userId = null, reason = 'إلغاء الفاتورة', syncContext = null } = {}) {
   return withTransaction(async (client) => {
     const sale = await client.query(`SELECT * FROM sales WHERE id = $1 FOR UPDATE`, [id]);
     if (!sale.rows[0]) throw Object.assign(new Error('الفاتورة غير موجودة.'), { statusCode: 404 });
@@ -176,6 +219,14 @@ export async function cancelSale(id, { userId = null, reason = 'إلغاء ال�
     const updated = await client.query(`UPDATE sales SET status='cancelled',cancelled_at=now(),cancelled_by=$2,cancel_reason=$3,updated_at=now() WHERE id=$1 RETURNING *`, [id, userId, reason]);
     if (row.customer_id) await rebalanceCustomerPaymentsTx(client, row.customer_id);
     await logAuditTx(client,{userId,action:'SALE_CANCELLED',entityType:'sale',entityId:id,payload:{invoice_number:row.invoice_number,reason}});
+
+    await enqueueSaleOutboxTx(client, syncContext, {
+      saleId: id,
+      eventType: 'sale.cancelled',
+      sale: updated.rows[0],
+      items: items.rows
+    });
+
     return updated.rows[0];
   });
 }
@@ -320,6 +371,23 @@ export async function updateSale(id,payload) {
     if(oldCustomerId&&oldCustomerId!==customerId) await rebalanceCustomerPaymentsTx(client,oldCustomerId);
     if(customerId) await rebalanceCustomerPaymentsTx(client,customerId);
     await logAuditTx(client,{userId:payload.userId||existing.user_id,action:'SALE_UPDATED',entityType:'sale',entityId:id,payload:{invoice_number:existing.invoice_number,old_customer_id:oldCustomerId,new_customer_id:customerId,total,paid,overpayment:settlement.overpayment,debt_applied_from_overpayment:settlement.debtAppliedFromOverpayment,customer_total_debt:settlement.customerDebtRemaining}});
-    return {...updated,customer_name:isDefaultCustomer?'زبون':(selectedCustomer?.name||null),customer_previous_debt:settlement.previousCustomerDebt,customer_invoice_debt:settlement.invoiceRemaining,customer_debt_paid_from_overpayment:settlement.debtAppliedFromOverpayment,customer_total_debt:settlement.customerDebtRemaining,items:normalized};
+    const result = {
+      ...updated,
+      customer_name: isDefaultCustomer ? 'زبون' : (selectedCustomer?.name || null),
+      customer_previous_debt: settlement.previousCustomerDebt,
+      customer_invoice_debt: settlement.invoiceRemaining,
+      customer_debt_paid_from_overpayment: settlement.debtAppliedFromOverpayment,
+      customer_total_debt: settlement.customerDebtRemaining,
+      items: normalized
+    };
+
+    await enqueueSaleOutboxTx(client, payload.syncContext, {
+      saleId: id,
+      eventType: 'sale.updated',
+      sale: updated,
+      items: normalized
+    });
+
+    return result;
   });
 }

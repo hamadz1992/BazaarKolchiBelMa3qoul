@@ -1,28 +1,41 @@
+
 param(
     [switch]$CheckOnly
 )
 
-# Detects Tailscale consistently for the Bazaar installer.
-# CheckOnly: exit 0 when installed, exit 2 when missing.
-# Default: download and install the official stable MSI after consent was
-# obtained by the Bazaar NSIS installer.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+
 $installerPath = $null
+$logDirectory = Join-Path $env:ProgramData 'Bazaar\logs'
+$logPath = Join-Path $logDirectory 'tailscale-install.log'
+
+function Write-Log {
+    param([string]$Message)
+
+    $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $Message"
+    Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
+    Write-Output $line
+}
 
 function Find-TailscaleExe {
     $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
     $candidates = @(
         (Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'),
-        $(if ($programFilesX86) { Join-Path $programFilesX86 'Tailscale\tailscale.exe' })
-    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }
+        $(if ($programFilesX86) {
+            Join-Path $programFilesX86 'Tailscale\tailscale.exe'
+        })
+    ) | Where-Object {
+        $_ -and (Test-Path -LiteralPath $_ -PathType Leaf)
+    }
 
     foreach ($candidate in $candidates) {
         return $candidate
     }
 
     $command = Get-Command tailscale.exe -ErrorAction SilentlyContinue
-    if ($command -and $command.Source -and (Test-Path -LiteralPath $command.Source -PathType Leaf)) {
+    if ($command -and $command.Source -and
+        (Test-Path -LiteralPath $command.Source -PathType Leaf)) {
         return $command.Source
     }
 
@@ -30,19 +43,23 @@ function Find-TailscaleExe {
 }
 
 try {
+    New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+    Write-Log 'Tailscale installation process started.'
+
     $existing = Find-TailscaleExe
     if ($existing) {
-        Write-Output "Tailscale is already installed: $existing"
+        Write-Log "Tailscale is already installed: $existing"
         exit 0
     }
 
     if ($CheckOnly) {
-        Write-Output 'Tailscale is not installed.'
+        Write-Log 'Tailscale is not installed.'
         exit 2
     }
 
     $indexUrl = 'https://pkgs.tailscale.com/stable/'
-    Write-Output 'Reading the official Tailscale stable package index...'
+    Write-Log 'Reading the official Tailscale stable package index...'
+
     $response = Invoke-WebRequest -Uri $indexUrl -UseBasicParsing -TimeoutSec 45
 
     $arch = $env:PROCESSOR_ARCHITEW6432
@@ -57,7 +74,9 @@ try {
         default   { throw "Unsupported Windows architecture: $arch" }
     }
 
-    $pattern = 'href="(?<file>tailscale-setup-[0-9.]+-' + [regex]::Escape($suffix) + '\.msi)"'
+    $pattern = 'href="(?<file>tailscale-setup-[0-9.]+-' +
+        [regex]::Escape($suffix) + '\.msi)"'
+
     $matches = [regex]::Matches($response.Content, $pattern)
     if ($matches.Count -eq 0) {
         throw "Could not find the official stable Tailscale MSI for architecture $suffix."
@@ -66,20 +85,27 @@ try {
     $fileName = $matches[0].Groups['file'].Value
     $downloadUri = [Uri]::new([Uri]$indexUrl, $fileName).AbsoluteUri
     $installerPath = Join-Path $env:TEMP $fileName
+    $msiLogPath = Join-Path $logDirectory 'tailscale-msi.log'
 
-    Write-Output "Downloading $fileName from the official Tailscale package server..."
+    Write-Log "Downloading $fileName from the official Tailscale server..."
     Invoke-WebRequest -Uri $downloadUri -OutFile $installerPath -UseBasicParsing -TimeoutSec 180
 
+    Write-Log 'Verifying the downloaded installer signature...'
     $signature = Get-AuthenticodeSignature -FilePath $installerPath
+
     if ($signature.Status -ne 'Valid' -or
         -not $signature.SignerCertificate -or
         $signature.SignerCertificate.Subject -notmatch 'Tailscale') {
         throw 'The downloaded installer signature could not be verified as a valid Tailscale signature.'
     }
 
-    Write-Output 'Starting the Tailscale installer...'
-    $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" `
-        -ArgumentList @('/i', "`"$installerPath`"", '/passive', '/norestart') `
+    Write-Log 'Signature verified. Starting silent installation...'
+
+    $arguments = "/i `"$installerPath`" /qn /norestart /l*v `"$msiLogPath`""
+
+    $process = Start-Process `
+        -FilePath "$env:SystemRoot\System32\msiexec.exe" `
+        -ArgumentList $arguments `
         -Wait -PassThru
 
     if ($process.ExitCode -notin @(0, 3010)) {
@@ -91,15 +117,22 @@ try {
         throw 'The installer completed, but tailscale.exe could not be found.'
     }
 
-    Write-Output "Tailscale installed: $installed"
-    Write-Output 'The store owner must open Tailscale and sign in interactively.'
+    Write-Log "Tailscale installed successfully: $installed"
+    Write-Log 'The store owner must open Tailscale and sign in interactively.'
+
     if ($process.ExitCode -eq 3010) {
-        Write-Output 'Windows reported that a restart may be required.'
+        Write-Log 'Windows reported that a restart may be required.'
     }
+
     exit 0
 }
 catch {
-    Write-Error $_
+    try {
+        Write-Log "ERROR: $($_.Exception.Message)"
+    }
+    catch {
+        Write-Error $_
+    }
     exit 1
 }
 finally {

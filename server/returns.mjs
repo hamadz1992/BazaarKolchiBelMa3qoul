@@ -1,7 +1,39 @@
-import { withTransaction, withOptionalTransaction } from './db.mjs';
+﻿import { withTransaction, withOptionalTransaction } from './db.mjs';
 import {rebalanceCustomerPaymentsTx} from './customers.mjs';
 import {logAuditTx} from './audit.mjs';
-export async function createReturn(saleId,items,reason,userId,client=null){const work=async c=>{const sale=await c.query(`SELECT * FROM sales WHERE id=$1 FOR UPDATE`,[saleId]);if(!sale.rows[0]){const e=new Error('الفاتورة غير موجودة.');e.statusCode=404;throw e;}if(sale.rows[0].status==='cancelled'){const e=new Error('لا يمكن إرجاع فاتورة ملغاة.');e.statusCode=409;throw e;}const saleRow=sale.rows[0];
+
+async function enqueueReturnOutboxTx(client, syncContext, {
+  returnId,
+  saleId,
+  eventType,
+  returnData
+}) {
+  if (!syncContext || syncContext.suppressOutbox === true) return null;
+
+  const deviceId = String(syncContext.deviceId || '').trim();
+  const operationId = String(syncContext.operationId || '').trim();
+
+  if (!deviceId || !operationId) {
+    throw new Error('Invalid local sync context for return outbox.');
+  }
+
+  const result = await client.query(
+    `SELECT * FROM enqueue_sync_outbox(
+      $1, $2, 'return', $3, $4, $5::jsonb, $6, NULL
+    )`,
+    [
+      deviceId,
+      operationId,
+      String(returnId),
+      eventType,
+      JSON.stringify({ saleId, return: returnData }),
+      syncContext.userId || null
+    ]
+  );
+
+  return result.rows[0] || null;
+}
+export async function createReturn(saleId,items,reason,userId,client=null,syncContext=null){const work=async c=>{const sale=await c.query(`SELECT * FROM sales WHERE id=$1 FOR UPDATE`,[saleId]);if(!sale.rows[0]){const e=new Error('الفاتورة غير موجودة.');e.statusCode=404;throw e;}if(sale.rows[0].status==='cancelled'){const e=new Error('لا يمكن إرجاع فاتورة ملغاة.');e.statusCode=409;throw e;}const saleRow=sale.rows[0];
 const saleSubtotal=Number(saleRow.subtotal||0);
 const saleTotal=Number(saleRow.total||0);
 const discountFactor=saleSubtotal>0?Math.max(0,Math.min(1,saleTotal/saleSubtotal)):0;
@@ -15,7 +47,7 @@ const all=await c.query(`SELECT si.quantity,COALESCE((SELECT SUM(ri.quantity) FR
 if(sale.rows[0].customer_id) await rebalanceCustomerPaymentsTx(c,sale.rows[0].customer_id);
 
 await logAuditTx(c,{userId,action:'SALE_RETURN',entityType:'return',entityId:ret.rows[0].id,payload:{sale_id:saleId,total,reason:reason||null}});
-return ret.rows[0];}; return withOptionalTransaction(client,work);}
+await enqueueReturnOutboxTx(c,syncContext,{returnId:ret.rows[0].id,saleId,eventType:'return.created',returnData:ret.rows[0]}); return ret.rows[0];}; return withOptionalTransaction(client,work);}
 
 
 export async function listReturnableProducts() {
@@ -52,7 +84,7 @@ export async function listReturnableProducts() {
   });
 }
 
-export async function createProductReturn(productId, quantity, reason, userId) {
+export async function createProductReturn(productId, quantity, reason, userId, syncContext = null) {
   return withTransaction(async c => {
     const requested = Number(quantity);
 
@@ -121,18 +153,28 @@ export async function createProductReturn(productId, quantity, reason, userId) {
         saleItems,
         reason,
         userId,
-        c
+        c,
+        syncContext ? { ...syncContext, suppressOutbox: true } : null
       );
 
       returns.push(result);
       total += Number(result.total || 0);
     }
 
-    return {
+    const result = {
       productId,
       quantity: requested,
       total: Number(total.toFixed(2)),
       returns
     };
+
+    await enqueueReturnOutboxTx(c, syncContext, {
+      returnId: productId,
+      saleId: null,
+      eventType: 'product.returned',
+      returnData: result
+    });
+
+    return result;
   });
 }

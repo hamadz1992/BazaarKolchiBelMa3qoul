@@ -1,5 +1,73 @@
+
+!include "LogicLib.nsh"
+!include "MUI2.nsh"
+!include "nsDialogs.nsh"
+!include "WinMessages.nsh"
+
+
+LangString TailscalePageTitle 1025 "مكونات اختيارية"
+LangString TailscalePageSubtitle 1025 "اختر المكونات الإضافية التي تريد تثبيتها."
+LangString TailscaleCheckboxLabel 1025 "تثبيت Tailscale (اختياري)"
+LangString TailscaleDescription 1025 "يسمح بربط هواتف Android بكمبيوتر المحل عبر اتصال آمن. يمكنك تثبيته لاحقاً."
+
+LangString TailscalePageTitle 1033 "Optional components"
+LangString TailscalePageSubtitle 1033 "Choose additional components to install."
+LangString TailscaleCheckboxLabel 1033 "Install Tailscale (optional)"
+LangString TailscaleDescription 1033 "Connect Android devices securely to the shop computer. You can install it later."
+
+!ifndef BUILD_UNINSTALLER
+Var TailscaleCheckbox
+Var TailscaleInstallSelected
+
+!macro customPageAfterChangeDir
+  Page custom TailscalePageCreate TailscalePageLeave
+!macroend
+
+Function TailscalePageCreate
+  !insertmacro MUI_HEADER_TEXT "$(TailscalePageTitle)" "$(TailscalePageSubtitle)"
+
+  nsDialogs::Create 1018
+  Pop $0
+
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+
+  ${NSD_CreateCheckbox} 0 0 100% 14u "$(TailscaleCheckboxLabel)"
+  Pop $TailscaleCheckbox
+
+  ${NSD_CreateLabel} 0 22u 100% 40u "$(TailscaleDescription)"
+  Pop $1
+
+  nsDialogs::Show
+FunctionEnd
+
+Function TailscalePageLeave
+  ${NSD_GetState} $TailscaleCheckbox $TailscaleInstallSelected
+FunctionEnd
+
+!endif
+
 !macro customInstall
-  ${ifNot} ${isUpdated}
+
+  ; Start optional Tailscale installation in the background.
+  ${If} $TailscaleInstallSelected == 1
+    DetailPrint "Starting optional Tailscale installation in the background..."
+
+    ClearErrors
+    Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\install-tailscale-after-consent.ps1"'
+
+    IfErrors tailscale_launch_failed
+    Goto tailscale_launch_done
+
+    tailscale_launch_failed:
+      DetailPrint "WARNING: Could not start the Tailscale installer."
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Tailscale could not be started. Bazaar installation will continue normally. You can install Tailscale later."
+
+    tailscale_launch_done:
+  ${EndIf}
+
+  ${IfNot} ${isUpdated}
 
     SetDetailsView show
 
@@ -11,12 +79,12 @@
     nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\bazaar-postgres-setup.ps1"'
     Pop $0
 
-    ${if} $0 != 0
+    ${If} $0 != 0
       DetailPrint "ERROR: PostgreSQL database setup failed."
       DetailPrint "Exit code: $0"
       MessageBox MB_ICONSTOP "Bazaar database setup failed.$\r$\nReview installation details for more information."
       Abort
-    ${endIf}
+    ${EndIf}
 
     DetailPrint "Database setup completed successfully."
 
@@ -38,63 +106,21 @@
     DetailPrint "Bazaar installation preparation completed."
     DetailPrint "=========================================="
 
-  ${endIf}
+  ${EndIf}
 
-  ; Run on first installs and upgrades. This repairs only store_settings,
-  ; whose owner must match bazaar_app for migration 030 ALTER TABLE.
+  ; Preserve database ownership repair.
   DetailPrint "Checking Bazaar store_settings ownership..."
+
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\repair-bazaar-db-ownership.ps1"'
   Pop $0
-  ${if} $0 != 0
+
+  ${If} $0 != 0
     DetailPrint "ERROR: Bazaar database ownership repair failed."
     DetailPrint "Exit code: $0"
     MessageBox MB_ICONSTOP "Bazaar could not prepare the database for this update.$\r$\nYour database was not deleted or reset. Review the installation log and contact support."
     Abort
-  ${endIf}
+  ${EndIf}
+
   DetailPrint "Bazaar store_settings ownership is ready."
-   ; Check Tailscale using the same detection logic as the installer helper.
-  DetailPrint "Checking whether Tailscale is installed..."
 
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\install-tailscale-after-consent.ps1" -CheckOnly'
-  Pop $0
-
-  ${if} $0 == 0
-    DetailPrint "Tailscale is already installed. Skipping installation prompt."
-  ${else}
-    ${if} $0 == 2
-      DetailPrint "Tailscale is not installed."
-
-      MessageBox MB_YESNO|MB_ICONQUESTION \
-        "Tailscale is needed for secure remote connection between the shop computer and Android devices.$\r$\n$\r$\nWould you like Bazaar to install Tailscale now?$\r$\n$\r$\nYou will sign in to Tailscale yourself. Bazaar will not request or store your Tailscale password." \
-        IDYES tailscale_install IDNO tailscale_skip
-
-      tailscale_install:
-        DetailPrint "Installing Tailscale after owner consent..."
-
-        nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\install-tailscale-after-consent.ps1"'
-        Pop $0
-
-        ${if} $0 != 0
-          DetailPrint "WARNING: Optional Tailscale installation failed."
-          DetailPrint "Exit code: $0"
-          MessageBox MB_ICONEXCLAMATION|MB_OK "Tailscale could not be installed automatically.$\r$\nBazaar installation will continue normally.$\r$\nYou can install Tailscale later from its official website."
-        ${else}
-          DetailPrint "Tailscale installation completed."
-          MessageBox MB_ICONINFORMATION|MB_OK "Tailscale was installed.$\r$\nPlease open the Tailscale application and sign in to connect this computer to your network."
-        ${endIf}
-
-        Goto tailscale_done
-
-      tailscale_skip:
-        DetailPrint "Owner declined optional Tailscale installation."
-        Goto tailscale_done
-
-    ${else}
-      DetailPrint "WARNING: Could not determine whether Tailscale is installed."
-      DetailPrint "Exit code: $0"
-      MessageBox MB_ICONEXCLAMATION|MB_OK "Bazaar could not check the Tailscale installation.$\r$\nBazaar installation will continue. You can install Tailscale later."
-    ${endIf}
-  ${endIf}
-
-  tailscale_done:
 !macroend

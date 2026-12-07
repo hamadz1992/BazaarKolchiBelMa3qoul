@@ -1,6 +1,15 @@
-import { query, withTransaction, withOptionalTransaction } from './db.mjs';
+﻿import { query, withTransaction, withOptionalTransaction } from './db.mjs';
 export async function listMovements(limit=500){const r=await query(`SELECT sm.*,p.name AS product_name,p.barcode FROM stock_movements sm JOIN products p ON p.id=sm.product_id ORDER BY sm.created_at DESC LIMIT $1`,[Math.min(Math.max(Number(limit)||500,1),2000)]);return r.rows;}
-export async function adjustStock(productId,quantity,type,note,userId,client=null){const work=async c=>{const q=Number(quantity);if(!Number.isFinite(q)||q===0){const e=new Error('الكمية غير صحيحة.');e.statusCode=400;throw e;}const p=await c.query(`SELECT * FROM products WHERE id=$1 FOR UPDATE`,[productId]);if(!p.rows[0]){const e=new Error('المنتج غير موجود.');e.statusCode=404;throw e;}const next=Number(p.rows[0].current_stock)+q;if(next<0){const e=new Error('لا يمكن أن يصبح المخزون سالبًا.');e.statusCode=409;throw e;}await c.query(`UPDATE products SET current_stock=$1,updated_at=now() WHERE id=$2`,[next,productId]);const r=await c.query(`INSERT INTO stock_movements(product_id,type,quantity,note,user_id) VALUES($1,$2,$3,$4,$5) RETURNING *`,[productId,type|| (q>0?'ADJUSTMENT_IN':'ADJUSTMENT_OUT'),q,note||null,userId]);return r.rows[0];}; return withOptionalTransaction(client,work);}
+export async function adjustStock(productId,quantity,type,note,userId,client=null,syncContext=null){const work=async c=>{const q=Number(quantity);if(!Number.isFinite(q)||q===0){const e=new Error('الكمية غير صحيحة.');e.statusCode=400;throw e;}const p=await c.query(`SELECT * FROM products WHERE id=$1 FOR UPDATE`,[productId]);if(!p.rows[0]){const e=new Error('المنتج غير موجود.');e.statusCode=404;throw e;}const next=Number(p.rows[0].current_stock)+q;if(next<0){const e=new Error('لا يمكن أن يصبح المخزون سالبًا.');e.statusCode=409;throw e;}await c.query(`UPDATE products SET current_stock=$1,updated_at=now() WHERE id=$2`,[next,productId]);const r=await c.query(`INSERT INTO stock_movements(product_id,type,quantity,note,user_id) VALUES($1,$2,$3,$4,$5) RETURNING *`,[productId,type|| (q>0?'ADJUSTMENT_IN':'ADJUSTMENT_OUT'),q,note||null,userId]);if (syncContext && syncContext.suppressOutbox !== true) {
+const deviceId = String(syncContext.deviceId || '').trim();
+const operationId = String(syncContext.operationId || '').trim();
+if (!deviceId || !operationId) throw new Error('Invalid local sync context for stock adjustment.');
+await c.query(
+  `SELECT * FROM enqueue_sync_outbox($1,$2,'stock_movement',$3,'stock.adjusted',$4::jsonb,$5,NULL)`,
+  [deviceId,operationId,String(r.rows[0].id),JSON.stringify({movement:r.rows[0],productId,quantity:q,newStock:next}),userId || null]
+);
+}
+return r.rows[0];}; return withOptionalTransaction(client,work);}
 
 // Stocktake: use the live product balance for today so legacy/imported stock
 // without movement rows is included. For past dates, rebuild from movements.

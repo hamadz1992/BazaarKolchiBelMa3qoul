@@ -22,3 +22,24 @@ test('settings UI verifies the saved value with a fresh GET',()=>{
   assert.match(src,/const saved=await api\('\/settings'\)/);
   assert.match(src,/const saved=\{[\s\S]*result\?\.days/);
 });
+import { validateStrongPassword } from '../server/auth.mjs';
+
+test('password validation accepts exactly six digits', () => {
+  assert.equal(validateStrongPassword('123456'), '123456');
+});
+
+test('password validation rejects fewer than six digits', () => {
+  assert.throws(() => validateStrongPassword('12345'), /6 أرقام فقط/);
+});
+
+test('password validation rejects more than six digits', () => {
+  assert.throws(() => validateStrongPassword('1234567'), /6 أرقام فقط/);
+});
+
+test('password validation rejects non-numeric characters', () => {
+  assert.throws(() => validateStrongPassword('12ab56'), /6 أرقام فقط/);
+});
+
+test('password validation rejects empty values', () => {
+  assert.throws(() => validateStrongPassword(''), /6 أرقام فقط/);
+});
