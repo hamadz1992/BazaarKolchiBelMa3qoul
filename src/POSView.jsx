@@ -94,7 +94,6 @@ const [returnSubmitting, setReturnSubmitting] = useState(false);
   const [barcodeEditMode, setBarcodeEditMode] = useState(false);
   const [barcodeEditForm, setBarcodeEditForm] = useState(emptyBarcodeEdit);
   const barcodeInputRef = useRef(null);
-  const focusBarcode = () => requestAnimationFrame(() => barcodeInputRef.current?.focus());
   const [liveClock, setLiveClock] = useState(new Date());
   const lastSoundAtRef = useRef(0);
   const barcodeModalInputRef = useRef(null);
@@ -1483,34 +1482,58 @@ const confirmClearCart = () => {
   <span>إضافة منتج</span>
 </button>
 
-<<<<<<< HEAD
-          <button type="button" className="posAction clear" onClick={() => { if (!cart.length) { notify("السلة فارغة"); return; } if (window.confirm("هل تريد مسح جميع المنتجات من السلة؟")) { setCart([]); setSelectedIndex(-1); setCustomer("زبون"); setCustomerId(null); setDiscountValue(0); paidEditedRef.current=false; setPaidValue(0); notify("تم مسح السلة"); setTimeout(() => focusBarcode(), 0); } }}><Trash2 size={18} /><span>مسح السلة</span></button>
-          <button type="button" className="posAction customers" onClick={openCustomerSelector}><UserRound size={18} /><span>العملاء</span></button>
-          <button type="button" className="posAction debts" onClick={openDebtModal}><Banknote size={18} /><span>الديون</span></button>
-          <button type="button" className="posAction invoices" onClick={() => { setTodayInvoiceSearch(""); setTodayInvoicesOpen(true); loadTodayInvoices(); }}><FileText size={18} /><span>فواتير اليوم</span></button>
-          <button type="button" className="posAction exit" onClick={handleExitPOS}><LogOut size={18} /><span>الخروج</span></button>
+          <button
+            type="button"
+            className="posAction clear"
+            onClick={() => {
+              if (!cart.length) {
+                notify("السلة فارغة");
+                return;
+              }
+              setClearCartConfirmOpen(true);
+            }}
+          >
+            <Trash2 size={18} />
+            <span>مسح السلة</span>
+          </button>
+
+          <button type="button" className="posAction customers" onClick={openCustomerSelector}>
+            <UserRound size={18} />
+            <span>العملاء</span>
+          </button>
+
+          <button type="button" className="posAction debts" onClick={openDebtModal}>
+            <Banknote size={18} />
+            <span>الديون</span>
+          </button>
+
+          <button
+            type="button"
+            className="posAction returns"
+            onClick={openReturnModal}
+          >
+            <Package size={18} />
+            <span>المرتجعات</span>
+          </button>
+
+          <button
+            type="button"
+            className="posAction invoices"
+            onClick={() => {
+              setTodayInvoiceSearch("");
+              setTodayInvoicesOpen(true);
+              loadTodayInvoices();
+            }}
+          >
+            <FileText size={18} />
+            <span>فواتير اليوم</span>
+          </button>
+
+          <button type="button" className="posAction exit" onClick={handleExitPOS}>
+            <LogOut size={18} />
+            <span>الخروج</span>
+          </button>
         </section>
-=======
-    setClearCartConfirmOpen(true);
-  }}
->
-  <Trash2 size={18} />
-  <span>مسح السلة</span>
-</button>
-<button type="button" className="posAction customers" onClick={openCustomerSelector}><UserRound size={18} /><span>العملاء</span></button>
-<button type="button" className="posAction debts" onClick={openDebtModal}><Banknote size={18} /><span>الديون</span></button>
-<button
-  type="button"
-  className="posAction returns"
-  onClick={openReturnModal}
->
-  <Package size={18} />
-  <span>المرتجع</span>
-</button>
-<button type="button" className="posAction invoices" onClick={() => { setTodayInvoiceSearch(""); setTodayInvoicesOpen(true); loadTodayInvoices(); }}><FileText size={18} /><span>فواتير اليوم</span></button>
-<button type="button" className="posAction exit" onClick={handleExitPOS}><LogOut size={18} /><span>الخروج</span></button>
-</section>
->>>>>>> 2e87dc8 (Save desktop project updates)
         <section className="posSaleDetails" data-pos-layout="posSaleDetails">
           <div className="posPanelTitle"><span>تفاصيل البيع</span><Banknote size={19} /></div>
           <div className="posPayLine"><span>المجموع الكلي</span><strong>{dzd(total)}</strong></div>
