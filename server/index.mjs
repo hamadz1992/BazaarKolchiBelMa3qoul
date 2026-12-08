@@ -3,6 +3,7 @@ import {listSuppliers,createSupplier,addSupplierDebt,addSupplierPayment,supplier
 import {getMobileChanges} from './mobile-sync.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
 import { createLocalSyncContext } from './sync-identity.mjs';
+import { startSupabaseSyncWorker, stopSupabaseSyncWorker } from './supabase-sync-worker.mjs';
 const port=Number(process.env.PORT||8787);
 const host=String(process.env.HOST||'0.0.0.0').trim()||'0.0.0.0';
 const tlsKeyFile=String(process.env.TLS_KEY_FILE||'').trim();
@@ -477,6 +478,7 @@ server.listen(port,host,()=>{
   if(publicBaseUrl) console.log(`[remote] Public API: ${publicBaseUrl}`);
   if(!tlsEnabled) console.warn('[remote] TLS غير مفعّل. لا تعرّض هذا المنفذ مباشرة للإنترنت؛ استخدم HTTPS أو نفقًا/VPN آمنًا.');
   startBackupScheduler();
+  startSupabaseSyncWorker();
 });
 let shuttingDown=false;
 async function gracefulShutdown(signal){
@@ -484,6 +486,7 @@ async function gracefulShutdown(signal){
   shuttingDown=true;
   console.log(`[api] shutting down (${signal})...`);
   stopBackupScheduler();
+  stopSupabaseSyncWorker();
   try{discoverySocket.close();}catch{}
   server.close(async()=>{
     try{await pool.end();}
