@@ -1,6 +1,7 @@
 ﻿import http from 'node:http';import https from 'node:https';import fs from 'node:fs';import dgram from 'node:dgram';import {URL} from 'node:url';import 'dotenv/config';import {query,withTransaction,pool} from './db.mjs';import {sendJson,sendError,readJson,routeMatch,ensureRequestId,runWithRequestContext} from './http.mjs';import {listProducts,getProduct,createProduct,updateProduct,deleteProduct,applySuggestedPrice} from './products.mjs';import {listCustomers,createCustomer,updateCustomer,setCustomerActive,listDebtors,customerDetails,addCustomerPayment,updateCustomerPayment,deleteCustomerPayment} from './customers.mjs';import {createSale,cancelSale,listSales,updateSale} from './sales.mjs';import {createReturn, listReturnableProducts, createProductReturn} from './returns.mjs';import {listMovements,adjustStock,listStocktake} from './inventory.mjs';import {listExpenses,createExpense,deleteExpense} from './expenses.mjs';
 import {listSuppliers,createSupplier,addSupplierDebt,addSupplierPayment,supplierLedger,supplierDebtSummary} from './suppliers.mjs';import {dashboard,topProducts,dailySales,expenseSummary,debtorSummary,stagnantProducts} from './reports.mjs';import {ensureAdmin,login,requireAuth,requirePermission,logout,getUserPermissions} from './auth.mjs';import {listUsers,upsertUser,setUserRoles,setRolePermissions} from './users.mjs';import {importXlsx, previewXlsx} from './excel.mjs';import {getSettings,saveStoreSettings,saveZakatSettings} from './settings.mjs';import {getZakatOverview} from './zakat.mjs';import {getBackupInfo,createBackup,restoreBackup,getBackupSchedule,saveBackupSchedule,startBackupScheduler,stopBackupScheduler} from './backup.mjs';import {listCategories,createCategory,updateCategory,deleteCategory,listUnits,createUnit,updateUnit,deleteUnit} from './catalog.mjs';import {listFavorites,toggleFavorite} from './favorites.mjs';import {applySyncOperation,SYNC_PERMISSIONS,SUPPORTED_SYNC_TYPES} from './sync.mjs';
 import {getMobileChanges} from './mobile-sync.mjs';
+import { createMobileBootstrapSnapshot } from './mobile-bootstrap-snapshot.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
 import { createLocalSyncContext } from './sync-identity.mjs';
 import { startSupabaseSyncWorker, stopSupabaseSyncWorker } from './supabase-sync-worker.mjs';
@@ -154,15 +155,9 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
     const favorites=await listFavorites(u.id);
     return sendJson(res,200,{ok:true,data:{...changes,favorites,user:u,permissions:[...permissions]}});
   }
-  const [products,customers,sales,debtors,expenses,favorites]=await Promise.all([
-    can('products.view') ? listProducts({search:''}) : [],
-    can('customers.view') ? listCustomers('') : [],
-    can('sales.view') ? listSales({limit}) : [],
-    can('reports.view') ? listDebtors() : [],
-    can('expenses.view') ? listExpenses(null,null) : [],
-    listFavorites(u.id)
-  ]);
-  return sendJson(res,200,{ok:true,data:{serverTime:new Date().toISOString(),since:null,products,customers,sales,debtors,expenses,favorites,user:u,permissions:[...permissions],fullSyncRequired:false}});
+  const snapshot=await createMobileBootstrapSnapshot({can});
+  const favorites=await listFavorites(u.id);
+  return sendJson(res,200,{ok:true,data:{...snapshot,favorites,user:u,permissions:[...permissions]}});
 }
 if(req.method==='GET'&&path==='/api/discovery'){return sendJson(res,200,{ok:true,service:'bazaar-pos',name:'بازار كل شيء بالمعقول',port,version:'1'});}
 if(req.method==='GET'&&path==='/api/health'){await query('SELECT 1');return sendJson(res,200,{ok:true,service:'bazaar-api',database:'postgresql'});}
