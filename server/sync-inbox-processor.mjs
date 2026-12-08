@@ -185,6 +185,52 @@ async function applySaleCancelled(client,event) {
     [sale.id,sale.cancel_reason||null,sale.cancel_reason||'إلغاء الفاتورة']);
 }
 
+
+async function applyReturnCreated(client,event) {
+  const payload=event.payload||{};
+  const ret=payload.return;
+  const saleId=payload.saleId||ret?.sale_id;
+  const items=payload.items;
+  if(!ret?.id||!saleId||!Array.isArray(items)||!items.length)
+    throw conflict('Return event is missing its stable return and item snapshots.');
+  const sale=(await client.query('SELECT * FROM sales WHERE id=$1 FOR UPDATE',[saleId])).rows[0];
+  if(!sale) throw conflict('Return references a sale that has not arrived.');
+  const existing=(await client.query('SELECT id FROM returns WHERE id=$1 FOR UPDATE',[ret.id])).rows[0];
+  if(existing) return;
+  for(const item of items) {
+    if(!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)
+      throw conflict('Return item payload is invalid.');
+    const sold=(await client.query('SELECT id,product_id,quantity,unit_price,item_type FROM sale_items WHERE id=$1 AND sale_id=$2 FOR UPDATE',[item.saleItemId,saleId])).rows[0];
+    if(!sold||sold.item_type!=='product'||String(sold.product_id)!==String(item.productId))
+      throw conflict('Return item does not match the original sale item.');
+    const prior=(await client.query('SELECT COALESCE(SUM(quantity),0) AS quantity FROM return_items WHERE sale_item_id=$1',[item.saleItemId])).rows[0];
+    if(Number(prior.quantity)+Number(item.quantity)>Number(sold.quantity))
+      throw conflict('Return quantity exceeds the remaining sold quantity.');
+  }
+  await client.query(
+    'INSERT INTO returns(id,sale_id,customer_id,user_id,reason,total) VALUES($1,$2,$3,NULL,$4,$5)',
+    [ret.id,saleId,sale.customer_id||null,ret.reason||null,Number(ret.total||0)]
+  );
+  for(const item of items) {
+    await client.query(
+      'INSERT INTO return_items(return_id,sale_item_id,product_id,quantity,unit_price,line_total,refund_total) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [ret.id,item.saleItemId,item.productId,Number(item.quantity),Number(item.unitPrice),Number(item.lineTotal),Number(item.refundTotal)]
+    );
+    await client.query('UPDATE products SET current_stock=current_stock+$1,updated_at=now() WHERE id=$2',[Number(item.quantity),item.productId]);
+    await client.query(
+      "INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note) VALUES($1,'RETURN',$2,'return',$3,'مزامنة مرتجع')",
+      [item.productId,Number(item.quantity),ret.id]
+    );
+  }
+  const totals=(await client.query(`
+    SELECT si.quantity,COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0) AS returned
+    FROM sale_items si WHERE si.sale_id=$1 AND si.item_type='product'
+  `,[saleId])).rows;
+  const complete=totals.length>0&&totals.every(x=>Number(x.returned)>=Number(x.quantity));
+  await client.query('UPDATE sales SET status=$2,updated_at=now() WHERE id=$1',[saleId,complete?'returned':'partially_returned']);
+  if(sale.customer_id) await rebalanceCustomerPaymentsTx(client,sale.customer_id);
+}
+
 async function dispatch(client,event) {
   switch(event.event_type) {
     case 'product.created':
@@ -201,6 +247,7 @@ async function dispatch(client,event) {
     case 'customer_payment.deleted': return applyCustomerPayment(client,event);
     case 'expense.created':
     case 'expense.cancelled': return applyExpense(client,event);
+    case 'return.created': return applyReturnCreated(client,event);
     case 'sale.created': return applySaleCreated(client,event);
     case 'sale.cancelled': return applySaleCancelled(client,event);
     default: throw conflict(`Unsupported inbound event type: ${event.event_type}`);
