@@ -373,7 +373,9 @@ test('revisioned sale update atomically replaces items, payments and debt settle
 
 test('local bootstrap advisory session lock blocks replicated PostgreSQL writes until release', async () => {
   const productId=crypto.randomUUID();
-  const lockKey='bazaar-mobile-bootstrap:'+storeId;
+  const identity=(await query('SELECT store_id FROM store_sync_identity WHERE singleton=TRUE LIMIT 1')).rows[0];
+  assert.ok(identity?.store_id,'test database must have a stable store sync identity');
+  const lockKey='bazaar-mobile-bootstrap:'+identity.store_id;
   const lockClient=await pool.connect();
   let lockHeld=false;
   let writeSettled=false;
