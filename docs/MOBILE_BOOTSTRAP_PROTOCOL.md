@@ -25,8 +25,9 @@ The mobile client may seed `mobile-relay-cursor` only when `relaySnapshot.comple
 ## Required migrations and rollout state
 
 - `database/migrations/036_mobile_bootstrap_write_barrier.sql` installs BEFORE-row triggers on the 14 replicated local business tables. It has been committed to this feature branch but has **not** been executed on the shop PostgreSQL database.
+- `database/migrations/037_sync_outbox_relay_sequence.sql` adds a durable `sync_outbox.relay_sequence` mapping and unique per-store mapping index. It has been committed but has **not** been executed on the shop PostgreSQL database.
 - `supabase/migrations/202612080003_mobile_bootstrap_barrier.sql` adds the store-scoped Relay barrier table and `begin_mobile_bootstrap`, `complete_mobile_bootstrap`, `abort_mobile_bootstrap` RPCs, and updates `append_sync_event` to require the bootstrap token while the barrier is active. It has been committed but has **not** been applied to Supabase.
-- Apply both migrations to disposable test databases first. The local migration is for the shop's PostgreSQL schema; the Supabase migration is for the relay schema. Do not run either against production without the operator's explicit approval and a verified backup.
+- Apply all three migrations to disposable test databases first. Migrations 036 and 037 are for the local PostgreSQL schema; migration 003 is for the Supabase relay schema. Do not run them against production without the operator's explicit approval and a verified backup.
 - If either migration is absent, the coordinated flow fails closed and returns `relaySnapshot.complete: false`. No migration, Edge Function deployment, secret configuration or production change has been performed by this work.
 
 ## Sale update revision contract
