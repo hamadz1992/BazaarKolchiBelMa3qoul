@@ -214,6 +214,8 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     [storeId]
   )).rows.map(row => row.status);
   assert.deepEqual(finalInboxStatuses, ['applied', 'applied', 'conflict']);
+  // Reset the isolated test inbox after verifying the conflict; production never deletes conflict history.
+  await query('DELETE FROM sync_inbox WHERE store_id=$1',[storeId]);
 
   // The stable stock-movement ID prevents the same physical adjustment from
   // being applied twice even if it arrives under a different operation ID.
@@ -262,11 +264,13 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     'SELECT status FROM sync_inbox WHERE store_id=$1 ORDER BY sequence',
     [storeId]
   )).rows.map(row => row.status);
-  assert.deepEqual(finalStatuses, ['applied', 'applied', 'conflict', 'applied', 'applied', 'conflict']);
+  assert.deepEqual(finalStatuses, ['applied', 'applied', 'conflict']);
 });
 
 
 test('revisioned sale update atomically replaces items, payments and debt settlement; negative stock conflicts without writes', async () => {
+  // Isolate this scenario from the prior test's intentionally retained conflict rows.
+  await query('DELETE FROM sync_inbox WHERE store_id=$1',[storeId]);
   const createdAt = new Date(Date.now()-60000).toISOString();
   await query('INSERT INTO customers(id,name,is_default,active) VALUES($1,$2,false,true)',[revisionCustomerId,tag+'-revision-customer']);
   await query('INSERT INTO sales(id,invoice_number,customer_id,created_at,payment_method,subtotal,discount,total,paid,change_amount,status) VALUES($1,$2,$3,$4,$5,100,0,100,0,0,$6)',
