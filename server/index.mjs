@@ -45,6 +45,17 @@ async function localSyncContext(req, body = {}) {
 }
 
 async function handler(req,res){ensureRequestId(req);return runWithRequestContext({requestId:req.requestId},async()=>{applyCors(req,res);if(req.method==='OPTIONS')return sendJson(res,204,{});const url=new URL(req.url,`http://${req.headers.host||'localhost'}`),path=url.pathname;try{
+if(req.method==='GET'&&path==='/api/sync/inbox'){
+  await requireAuth(req);
+  const result=await query(`
+    SELECT status,COUNT(*)::integer AS count,
+           MIN(received_at) AS oldest_received_at
+    FROM sync_inbox
+    GROUP BY status
+    ORDER BY status
+  `);
+  return sendJson(res,200,{ok:true,data:{inbox:result.rows}});
+}
 if(req.method==='POST'&&path==='/api/sync'){
   const u=await requireAuth(req);
   const b=await json(req);
