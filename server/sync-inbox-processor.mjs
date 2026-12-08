@@ -437,26 +437,55 @@ async function applySaleUpdated(client,event) {
     }
   }
 
+  const cents = value => Math.round(Number(value||0)*100);
+  if (after.sale.status!=='completed' ||
+      !Number.isFinite(Number(after.sale.subtotal)) || cents(after.sale.subtotal)<0 ||
+      !Number.isFinite(Number(after.sale.discount)) || cents(after.sale.discount)<0 ||
+      cents(after.sale.discount)>cents(after.sale.subtotal) ||
+      cents(after.sale.total)!==cents(after.sale.subtotal)-cents(after.sale.discount) ||
+      !Number.isFinite(Number(after.sale.paid)) || cents(after.sale.paid)<0) {
+    throw conflict('Sale revision after-header totals or status are invalid.');
+  }
+  const afterItemIds=new Set();
   for (const item of after.items) {
-    if (!item?.id || String(item.sale_id)!==saleId ||
-        !Number.isFinite(Number(item.quantity)) || Number(item.quantity)<=0) {
+    const itemType=item.item_type||item.itemType||(item.product_id||item.productId?'product':'direct_amount');
+    if (!item?.id || afterItemIds.has(String(item.id)) || String(item.sale_id)!==saleId ||
+        !Number.isFinite(Number(item.quantity)) || Number(item.quantity)<=0 ||
+        !Number.isFinite(Number(item.line_total)) || cents(item.line_total)<0 ||
+        !['product','direct_amount'].includes(itemType) ||
+        (itemType==='product'&&!(item.product_id||item.productId))) {
       throw conflict('Sale revision after-items are invalid or missing stable IDs.');
     }
+    afterItemIds.add(String(item.id));
   }
+  if(after.items.reduce((sum,item)=>sum+cents(item.line_total),0)!==cents(after.sale.subtotal)){
+    throw conflict('Sale revision line totals do not reconcile to the invoice subtotal.');
+  }
+  const afterPaymentIds=new Set();
   for (const payment of after.payments) {
-    if (!payment?.id || String(payment.sale_id)!==saleId ||
-        !Number.isFinite(Number(payment.amount)) || Number(payment.amount)<0) {
+    if (!payment?.id || afterPaymentIds.has(String(payment.id)) || String(payment.sale_id)!==saleId ||
+        !Number.isFinite(Number(payment.amount)) || Number(payment.amount)<0 ||
+        !String(payment.method||'').trim()) {
       throw conflict('Sale revision after-payment rows are invalid.');
     }
+    afterPaymentIds.add(String(payment.id));
   }
+  const afterGeneratedPaymentIds=new Set();
   for (const payment of after.generatedCustomerPayments) {
-    if (!payment?.id || !newCustomerId || String(payment.source_sale_id)!==saleId ||
-        String(payment.customer_id)!==newCustomerId || !Number.isFinite(Number(payment.amount)) ||
-        Number(payment.amount)<=0) {
+    if (!payment?.id || afterGeneratedPaymentIds.has(String(payment.id)) || !newCustomerId ||
+        String(payment.source_sale_id)!==saleId || String(payment.customer_id)!==newCustomerId ||
+        !Number.isFinite(Number(payment.amount)) || Number(payment.amount)<=0) {
       throw conflict('Sale revision generated debt-settlement rows are invalid.');
     }
+    afterGeneratedPaymentIds.add(String(payment.id));
   }
-  const cents = value => Math.round(Number(value||0)*100);
+  const afterLedgerPaymentIds=new Set(after.customerLedger.payments.map(row=>String(row.id)));
+  if(afterLedgerPaymentIds.size!==after.customerLedger.payments.length ||
+    after.customerLedger.payments.some(row=>!row?.id||!customerIds.includes(String(row.customer_id))||
+      !Number.isFinite(Number(row.amount))||Number(row.amount)<=0) ||
+    [...afterGeneratedPaymentIds].some(id=>!afterLedgerPaymentIds.has(id))) {
+    throw conflict('Sale revision after-customer ledger payment rows are invalid.');
+  }
   const paidRowsTotal = after.payments.reduce((sum,row)=>sum+cents(row.amount),0);
   if (paidRowsTotal !== cents(after.sale.paid)) {
     throw conflict('Sale revision payment rows do not reconcile to the paid invoice amount.');
@@ -466,13 +495,14 @@ async function applySaleUpdated(client,event) {
     throw conflict('Sale revision debt settlement exceeds the invoice overpayment.');
   }
   const generatedIds = new Set(after.generatedCustomerPayments.map(row=>String(row.id)));
-  const allocatedByPayment = new Map();
+  const allocatedByPayment = new Map(),generatedAllocationKeys=new Set();
   for (const allocation of after.paymentAllocations) {
-    if (!generatedIds.has(String(allocation.customer_payment_id)) ||
-        !Number.isFinite(Number(allocation.amount)) || Number(allocation.amount)<=0) {
+    const key=String(allocation.customer_payment_id),saleKey=String(allocation.sale_id),pair=key+':'+saleKey;
+    if (!generatedIds.has(key) || !saleKey || !Number.isFinite(Number(allocation.amount)) ||
+        Number(allocation.amount)<=0 || generatedAllocationKeys.has(pair)) {
       throw conflict('Sale revision contains an invalid debt allocation.');
     }
-    const key=String(allocation.customer_payment_id);
+    generatedAllocationKeys.add(pair);
     allocatedByPayment.set(key,(allocatedByPayment.get(key)||0)+cents(allocation.amount));
   }
   for (const payment of after.generatedCustomerPayments) {
