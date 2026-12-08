@@ -24,7 +24,7 @@ Target branches:
 - The source rejects edits after any return exists, avoiding restoration of quantities that have already been returned.
 - `server/sync-inbox-processor.mjs` verifies the full before state, enforces revision order, locks sale/customer/product rows, applies net stock deltas only, rejects negative stock, replaces payments and generated settlements, rebalances all affected customer allocations, verifies the full after ledger, and writes the revision record in the same inbox transaction.
 - `server/mobile-bootstrap-snapshot.mjs` and `listSales` include stable payment rows and the current sale revision number so Android can validate a revision after bootstrap or incremental refresh.
-- `tests/sync-inbox.integration.test.mjs` includes a PostgreSQL test for successful revision application, payment/debt reallocation, and a negative-stock revision that must leave all rows unchanged.
+- `tests/sync-inbox.integration.test.mjs` includes PostgreSQL tests for successful revision application, payment/debt reallocation, negative-stock rollback, strict inbox conflict ordering, and a two-connection assertion that the local advisory bootstrap lock blocks a replicated write until release.
 
 The full customer ledger embedded in `sale.updated` is sensitive financial data. Relay pull therefore exposes this event only when the device token has both `sales.view` and `customers.view`; users with only one permission do not receive this revision event.
 
