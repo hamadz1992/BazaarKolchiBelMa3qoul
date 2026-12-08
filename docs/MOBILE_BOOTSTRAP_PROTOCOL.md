@@ -44,19 +44,43 @@ snapshot is taken. Without a database-enforced write/barrier protocol, taking
 the relay's current maximum sequence could skip an event or replay an event
 already represented in the snapshot.
 
-## Remaining requirement for `complete: true`
+## Database write barrier: implemented, not yet a complete relay barrier
 
-Before enabling new-device relay pull, the write path and snapshot path must
-share a per-store transaction barrier. Every business transaction that emits
-an outbox event must acquire the same transaction-scoped lock before modifying
-business rows and retain it through outbox insertion/commit. Snapshot creation
-must acquire that barrier, establish a consistent PostgreSQL snapshot, capture
-the local outbox boundary, and hold the barrier until all pre-boundary outbox
-events are confirmed delivered to Supabase and the corresponding relay
-high-water sequence is read. Post-boundary writes must then be guaranteed to
-append after that relay sequence. This must be implemented and tested across
-all writers, including imports, sales, returns, payments, stock changes,
-customer/product/expense changes, and cancellation.
+Migration `036_mobile_bootstrap_write_barrier.sql` adds a BEFORE-row trigger to
+the snapshot's replicated business tables. The trigger acquires a shared
+per-store transaction-scoped advisory lock before the first covered row write
+and holds it through commit/rollback. This automatically covers direct SQL
+writes from API handlers, Excel imports, and inbound sync application for
+those tables.
 
-No Supabase schema, production database, secrets, or deployment settings were
-changed by this repository update.
+The snapshot reader detects the installed trigger function and acquires the
+matching session-level advisory lock **before** opening its repeatable-read,
+read-only transaction. This establishes a consistent local database cut with
+respect to those covered tables. If unlock cannot be confirmed, the database
+connection is destroyed rather than returned to the pool with a session lock.
+
+The migration has been committed to the feature branch but has **not** been
+executed against the shop's local PostgreSQL database. Apply it only to a
+disposable test database first and validate trigger coverage and lock behavior.
+
+`complete: true` is still prohibited. Remaining work:
+
+1. Add typed, idempotent outbox events for catalog category/unit writes and
+   Excel import changes (including stock deltas and barcode changes). These
+   currently mutate snapshot-visible tables without corresponding events.
+2. Confirm every other snapshot-visible mutation has an event and a safe,
+   transactional Android apply handler. In particular, Android currently
+   blocks `sale.updated`.
+3. Extend the bootstrap barrier to remain held while all outbox rows through
+   the captured local boundary are confirmed in the relay, then read the relay
+   high-water mark before allowing post-boundary writers to proceed.
+4. Persist and verify the exact local-outbox-sequence to relay-sequence
+   mapping. Any pending, failed, missing, or unverified event must fail closed.
+5. Test concurrent writers, imports, inbound sync, worker retry/order, process
+   restart, connection loss, relay outage, and bootstrap resumption on a
+   disposable PostgreSQL instance.
+
+The migration and code changes do not alter Supabase, production databases,
+secrets, or deployment settings. The relay cursor must remain unseeded until
+all of the above conditions are proven.
+
