@@ -373,7 +373,19 @@ export async function createProductReturn(
           : null
       );
 
-      returns.push(result);
+      const returnItems = (await c.query(
+        `SELECT sale_item_id,product_id,quantity,unit_price,line_total,refund_total
+         FROM return_items WHERE return_id=$1 ORDER BY id`,
+        [result.id]
+      )).rows.map(item => ({
+        saleItemId: item.sale_item_id,
+        productId: item.product_id,
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unit_price),
+        lineTotal: Number(item.line_total),
+        refundTotal: Number(item.refund_total)
+      }));
+      returns.push({ ...result, items: returnItems });
       total += Number(result.total || 0);
     }
 
