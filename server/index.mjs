@@ -4,6 +4,7 @@ import {getMobileChanges} from './mobile-sync.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
 import { createLocalSyncContext } from './sync-identity.mjs';
 import { startSupabaseSyncWorker, stopSupabaseSyncWorker } from './supabase-sync-worker.mjs';
+import { createMobileRelayToken } from './mobile-relay-token.mjs';
 const port=Number(process.env.PORT||8787);
 const host=String(process.env.HOST||'0.0.0.0').trim()||'0.0.0.0';
 const tlsKeyFile=String(process.env.TLS_KEY_FILE||'').trim();
@@ -106,6 +107,35 @@ if(req.method==='POST'&&path==='/api/mobile/push-token'){
       deviceSlot:'multi'
     }
   });
+}
+
+if(req.method==='POST'&&path==='/api/mobile/relay-token'){
+  const u=await requireAuth(req);
+  const body=await json(req);
+  const deviceId=String(body.deviceId||'').trim();
+  if(!/^[A-Za-z0-9._:-]{8,120}$/.test(deviceId)){
+    throw Object.assign(new Error('معرّف الجهاز غير صالح.'),{statusCode:400});
+  }
+  const identity=await query(
+    'SELECT store_id FROM store_sync_identity WHERE singleton=TRUE LIMIT 1'
+  );
+  const storeId=identity.rows[0]?.store_id;
+  if(!storeId){
+    throw Object.assign(new Error('هوية المتجر غير مهيأة للمزامنة.'),{statusCode:503});
+  }
+  const permissions=await getUserPermissions(u.id);
+  const issued=createMobileRelayToken({
+    userId:u.id,
+    storeId,
+    deviceId,
+    permissions:[...permissions]
+  });
+  return sendJson(res,200,{ok:true,data:{
+    token:issued.token,
+    expiresAt:issued.expiresAt,
+    storeId,
+    deviceId
+  }});
 }
 
 if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
