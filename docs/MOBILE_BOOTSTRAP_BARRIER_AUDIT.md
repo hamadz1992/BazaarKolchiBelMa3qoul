@@ -12,6 +12,16 @@ Target branch: `feature/supabase-relay-api`
 4. The original `server/supabase-sync-worker.mjs` delivery loop could continue after an earlier event failed, allowing a later local sequence to be appended first. This was corrected on this branch: the worker now selects the earliest unsent rows regardless of retry due-time, stops at the first not-yet-due or non-pending row, and stops the batch on the first delivery failure. This prevents new gaps from being introduced by that loop. It does not repair any out-of-order relay history that may already exist, and multi-process worker exclusion still needs verification.
 5. The current bootstrap response correctly reports `relaySnapshot.complete: false` with `relay-barrier-not-established`. Do not change this to true based only on the local outbox maximum or on a repeatable-read snapshot.
 
+## Catalog and Excel event coverage added
+
+- Added `server/sync-outbox-events.mjs` as a reusable transactional typed-event writer.
+- Category and unit create/update/deactivate APIs now write their row mutation and corresponding `category.*` / `unit.*` event in the same PostgreSQL transaction.
+- Excel import now emits category/unit snapshots, product metadata snapshots (including aliases), and a separate `stock.adjusted` event for each opening-stock or changed-stock movement. Each event receives a distinct operation ID and is committed atomically with the import.
+- New Excel products send zero stock in the metadata event when an opening movement follows, preventing mobile from applying the opening quantity twice.
+- The Supabase Edge Function now authorizes catalog event types and includes them in the `products.view` pull scope.
+- Windows inbound sync now applies category/unit events transactionally. Android IndexedDB now applies the same event families to its cached catalog record and marks the inbox row applied in the same transaction.
+- Android changes are on `feature/supabase-mobile-sync`, not the Windows repository branch.
+
 ## Implemented on this branch
 
 - Added `database/migrations/036_mobile_bootstrap_write_barrier.sql`.
