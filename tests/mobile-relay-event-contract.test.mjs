@@ -46,10 +46,12 @@ test('Windows applies catalog events transactionally and keeps deactivated rows 
 });
 
 test('sale.created and sale.updated carry stable payment, allocation and revision snapshots', async () => {
-  const [sales, processor, snapshot] = await Promise.all([
+  const [sales, processor, snapshot, worker, barrierMigration] = await Promise.all([
     read('../server/sales.mjs'),
     read('../server/sync-inbox-processor.mjs'),
-    read('../server/mobile-bootstrap-snapshot.mjs')
+    read('../server/mobile-bootstrap-snapshot.mjs'),
+    read('../server/supabase-sync-worker.mjs'),
+    read('../supabase/migrations/202612080003_mobile_bootstrap_barrier.sql')
   ]);
   assert.match(sales, /const payments = \(await client\.query\([\s\S]*?FROM payments WHERE sale_id = \$1/);
   assert.match(sales, /paymentAllocations/);
@@ -67,6 +69,16 @@ test('sale.created and sale.updated carry stable payment, allocation and revisio
   assert.match(processor, /Recomputed after-payment allocations/);
   assert.match(snapshot, /json_agg\(p ORDER BY p\.id\)/);
   assert.match(snapshot, /sync_revision_no/);
+  assert.match(worker, /rpc\/begin_mobile_bootstrap/);
+  assert.match(worker, /drainRelayThrough/);
+  assert.match(worker, /flushOutboxThrough/);
+  assert.match(worker, /rpc\/complete_mobile_bootstrap/);
+  assert.match(worker, /status,next_attempt_at/);
+  assert.match(snapshot, /expectedLocalOutboxSequence/);
+  assert.match(snapshot, /onSnapshotReady/);
+  assert.match(barrierMigration, /BOOTSTRAP_BARRIER_ACTIVE/);
+  assert.match(barrierMigration, /complete_mobile_bootstrap/);
+  assert.match(barrierMigration, /INTERVAL '15 minutes'/);
 });
 test('historical bootstrap cannot seed a relay cursor before relay barrier completion', async () => {
   const snapshot = await read('../server/mobile-bootstrap-snapshot.mjs');
