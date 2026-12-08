@@ -16,6 +16,9 @@ const productId = crypto.randomUUID();
 const saleId = crypto.randomUUID();
 const saleItemId = crypto.randomUUID();
 const returnId = crypto.randomUUID();
+const customerId = crypto.randomUUID();
+const priorSaleId = crypto.randomUUID();
+const generatedPaymentId = crypto.randomUUID();
 const saleOperationId = `${tag}-sale`;
 const returnOperationId = `${tag}-return`;
 
@@ -32,12 +35,15 @@ async function cleanup() {
   try {
     await query('BEGIN');
     await query('DELETE FROM sync_inbox WHERE store_id=$1', [storeId]);
+    await query('DELETE FROM customer_payment_allocations WHERE customer_payment_id=$1', [generatedPaymentId]);
+    await query('DELETE FROM customer_payments WHERE id=$1', [generatedPaymentId]);
     await query('DELETE FROM return_items WHERE return_id=$1', [returnId]);
     await query('DELETE FROM returns WHERE id=$1', [returnId]);
     await query('DELETE FROM stock_movements WHERE reference_id IN ($1,$2)', [saleId,returnId]);
     await query('DELETE FROM payments WHERE sale_id=$1', [saleId]);
     await query('DELETE FROM sale_items WHERE sale_id=$1', [saleId]);
-    await query('DELETE FROM sales WHERE id=$1', [saleId]);
+    await query('DELETE FROM sales WHERE id IN ($1,$2)', [saleId,priorSaleId]);
+    await query('DELETE FROM customers WHERE id=$1', [customerId]);
     await query('DELETE FROM products WHERE id=$1', [productId]);
     await query('COMMIT');
   } catch (error) {
@@ -50,6 +56,15 @@ async function cleanup() {
 
 test('inbound sale preserves sale-item ID so a later return applies on another device', async () => {
   await query(`
+    INSERT INTO customers(id,name,is_default,active)
+    VALUES($1,$2,false,true)
+  `, [customerId, `${tag}-customer`]);
+  await query(`
+    INSERT INTO sales(id,invoice_number,customer_id,subtotal,total,paid,status)
+    VALUES($1,$2,$3,100,100,0,'completed')
+  `, [priorSaleId, `${tag}-prior-invoice`, customerId]);
+
+  await query(`
     INSERT INTO products(id,name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
     VALUES($1,$2,$3,10,100,4,0,true)
   `, [productId, `${tag}-product`, `${tag}-barcode`]);
@@ -58,16 +73,24 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     sale: {
       id: saleId,
       invoice_number: `${tag}-invoice`,
-      customer_id: null,
+      customer_id: customerId,
       created_at: new Date().toISOString(),
       payment_method: 'cash',
       subtotal: 200,
       discount: 0,
       total: 200,
-      paid: 200,
+      paid: 250,
       change_amount: 0,
       status: 'completed'
     },
+    generatedCustomerPayments: [{
+      id: generatedPaymentId,
+      customer_id: customerId,
+      source_sale_id: saleId,
+      amount: 50,
+      note: 'sync generated settlement',
+      created_at: new Date().toISOString()
+    }],
     items: [{
       saleItemId,
       productId,
@@ -91,6 +114,21 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
   assert.equal(String(copiedItem.id), saleItemId);
   assert.equal(String(copiedItem.product_id), productId);
   assert.equal(Number(copiedItem.quantity), 2);
+
+  const generatedPayment = (await query(
+    'SELECT id,customer_id,source_sale_id,amount FROM customer_payments WHERE id=$1',
+    [generatedPaymentId]
+  )).rows[0];
+  assert.ok(generatedPayment, 'sale-generated customer payment must be replicated');
+  assert.equal(String(generatedPayment.customer_id), customerId);
+  assert.equal(String(generatedPayment.source_sale_id), saleId);
+  assert.equal(Number(generatedPayment.amount), 50);
+  const allocation = (await query(
+    'SELECT sale_id,amount FROM customer_payment_allocations WHERE customer_payment_id=$1',
+    [generatedPaymentId]
+  )).rows[0];
+  assert.equal(String(allocation.sale_id), priorSaleId);
+  assert.equal(Number(allocation.amount), 50);
 
   let stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
   assert.equal(stock, 2);
