@@ -7,8 +7,7 @@ on:
     paths:
       - "database/**"
       - "server/**"
-      - "scripts/run-financial-tests.mjs"
-      - "scripts/run-sync-tests.mjs"
+      - "scripts/**"
       - "tests/**"
       - "package.json"
       - "package-lock.json"
@@ -19,8 +18,7 @@ on:
     paths:
       - "database/**"
       - "server/**"
-      - "scripts/run-financial-tests.mjs"
-      - "scripts/run-sync-tests.mjs"
+      - "scripts/**"
       - "tests/**"
       - "package.json"
       - "package-lock.json"
