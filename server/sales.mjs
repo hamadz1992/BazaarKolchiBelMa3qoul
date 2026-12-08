@@ -215,6 +215,17 @@ export async function cancelSale(id, { userId = null, reason = 'إلغاء ال�
     const row = sale.rows[0];
     if (row.status === 'cancelled') return row;
 
+    const existingReturns = await client.query(
+      'SELECT EXISTS(SELECT 1 FROM returns WHERE sale_id=$1) AS has_returns',
+      [id]
+    );
+    if (existingReturns.rows[0]?.has_returns) {
+      throw Object.assign(
+        new Error('لا يمكن إلغاء فاتورة لها مرتجعات مسجلة.'),
+        { statusCode: 409 }
+      );
+    }
+
     // A sale-generated customer payment is part of the sale settlement and
     // must be reversed together with the sale itself.
     await removeSaleGeneratedCustomerPaymentTx(client, id);
