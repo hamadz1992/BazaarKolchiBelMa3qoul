@@ -1,0 +1,211 @@
+import { withTransaction } from './db.mjs';
+
+function conflict(message) {
+  return Object.assign(new Error(message), { syncConflict: true });
+}
+
+async function applyProduct(client, event) {
+  const product = event.payload?.product;
+  if (!product?.id || !product.name) throw conflict('Product event is missing its stable product snapshot.');
+  const deleted = event.event_type === 'product.deleted' || product.deleted === true;
+  if (deleted) {
+    const hard = product.deleteMode === 'hard';
+    if (hard) {
+      const refs = await client.query(
+        'SELECT EXISTS(SELECT 1 FROM sale_items WHERE product_id=$1) OR EXISTS(SELECT 1 FROM stock_movements WHERE product_id=$1) AS used',
+        [product.id]
+      );
+      if (refs.rows[0]?.used) {
+        await client.query('UPDATE products SET active=false,barcode=NULL,updated_at=now() WHERE id=$1', [product.id]);
+      } else {
+        await client.query('DELETE FROM products WHERE id=$1', [product.id]);
+      }
+      return;
+    }
+    await client.query('UPDATE products SET active=false,barcode=NULL,updated_at=now() WHERE id=$1', [product.id]);
+    return;
+  }
+  await client.query(`
+    INSERT INTO products(id,barcode,name,category_id,unit_id,purchase_price,sale_price,current_stock,minimum_stock,active,created_at,updated_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11,now()),COALESCE($12,now()))
+    ON CONFLICT(id) DO UPDATE SET
+      barcode=EXCLUDED.barcode,name=EXCLUDED.name,category_id=EXCLUDED.category_id,
+      unit_id=EXCLUDED.unit_id,purchase_price=EXCLUDED.purchase_price,sale_price=EXCLUDED.sale_price,
+      minimum_stock=EXCLUDED.minimum_stock,active=EXCLUDED.active,updated_at=GREATEST(products.updated_at,EXCLUDED.updated_at)
+  `, [product.id,product.barcode||null,product.name,product.category_id||null,product.unit_id||null,
+    Number(product.purchase_price||0),Number(product.sale_price||0),Number(product.current_stock||0),
+    Number(product.minimum_stock||0),product.active!==false,product.created_at||null,product.updated_at||null]);
+  const aliases = Array.isArray(event.payload.barcodes) ? event.payload.barcodes : [];
+  await client.query('DELETE FROM product_barcodes WHERE product_id=$1', [product.id]);
+  for (const code of aliases) {
+    const value=String(code||'').trim();
+    if (!value || value===product.barcode) continue;
+    await client.query('INSERT INTO product_barcodes(product_id,barcode) VALUES($1,$2) ON CONFLICT(barcode) DO NOTHING',[product.id,value]);
+  }
+}
+
+async function applyCustomer(client,event) {
+  const customer=event.payload?.customer;
+  if(!customer?.id) throw conflict('Customer event is missing its stable customer snapshot.');
+  await client.query(`
+    INSERT INTO customers(id,name,phone,address,note,is_default,active,created_at,updated_at)
+    VALUES($1,$2,$3,$4,$5,false,$6,COALESCE($7,now()),COALESCE($8,now()))
+    ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,phone=EXCLUDED.phone,
+      address=EXCLUDED.address,note=EXCLUDED.note,active=EXCLUDED.active,
+      updated_at=GREATEST(customers.updated_at,EXCLUDED.updated_at)
+  `,[customer.id,customer.name,customer.phone||null,customer.address||null,customer.note||null,
+    customer.active!==false,customer.created_at||null,customer.updated_at||null]);
+}
+
+async function applyStockAdjustment(client,event) {
+  const p=event.payload||{};
+  const productId=p.productId||p.movement?.product_id;
+  const quantity=Number(p.quantity??p.movement?.quantity);
+  if(!productId||!Number.isFinite(quantity)||quantity===0) throw conflict('Stock adjustment payload is invalid.');
+  const product=(await client.query('SELECT current_stock FROM products WHERE id=$1 FOR UPDATE',[productId])).rows[0];
+  if(!product) throw conflict('Stock adjustment references a product that has not arrived.');
+  const next=Number(product.current_stock)+quantity;
+  if(next<0) throw conflict('Stock conflict: applying this adjustment would make stock negative.');
+  await client.query('UPDATE products SET current_stock=$1,updated_at=now() WHERE id=$2',[next,productId]);
+  const m=p.movement||{};
+  await client.query(`
+    INSERT INTO stock_movements(id,product_id,type,quantity,reference_type,reference_id,note,created_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8,now()))
+    ON CONFLICT(id) DO NOTHING
+  `,[m.id||null,productId,m.type||'ADJUSTMENT',quantity,m.reference_type||null,m.reference_id||null,m.note||null,m.created_at||null]);
+}
+
+async function applyExpense(client,event) {
+  const expense=event.payload?.expense;
+  if(!expense?.id) throw conflict('Expense event is missing its stable expense snapshot.');
+  if(event.event_type==='expense.cancelled') {
+    await client.query(`
+      UPDATE expenses SET status='cancelled',cancelled_at=COALESCE($2,now()),
+        updated_at=COALESCE($3,now()),cancel_reason=COALESCE($4,'إلغاء مصروف')
+      WHERE id=$1
+    `,[expense.id,expense.cancelled_at||null,expense.updated_at||null,expense.cancel_reason||null]);
+    return;
+  }
+  await client.query(`
+    INSERT INTO expenses(id,amount,category,note,created_at,status,user_id)
+    VALUES($1,$2,$3,$4,COALESCE($5,now()),'active',NULL)
+    ON CONFLICT(id) DO NOTHING
+  `,[expense.id,Number(expense.amount),expense.category||'عام',expense.note||null,expense.created_at||null]);
+}
+
+async function applySaleCreated(client,event) {
+  const sale=event.payload?.sale;
+  const items=event.payload?.items;
+  if(!sale?.id||!sale.invoice_number||!Array.isArray(items)||!items.length)
+    throw conflict('Sale event is missing its stable sale snapshot or items.');
+  const existing=await client.query('SELECT id FROM sales WHERE id=$1 OR invoice_number=$2 FOR UPDATE',[sale.id,sale.invoice_number]);
+  if(existing.rows.length) {
+    if(String(existing.rows[0].id)===String(sale.id)) return;
+    throw conflict('Invoice number already belongs to a different local sale.');
+  }
+  if(sale.customer_id) {
+    const customer=await client.query('SELECT id FROM customers WHERE id=$1',[sale.customer_id]);
+    if(!customer.rows[0]) throw conflict('Sale references a customer that has not arrived.');
+  }
+  for(const item of items) {
+    if(item.itemType==='direct_amount'||item.item_type==='direct_amount'||!item.productId) continue;
+    const product=await client.query('SELECT current_stock FROM products WHERE id=$1 FOR UPDATE',[item.productId]);
+    if(!product.rows[0]) throw conflict('Sale references a product that has not arrived.');
+    if(Number(product.rows[0].current_stock)<Number(item.quantity))
+      throw conflict('Stock conflict: sale rejected because local stock is insufficient.');
+  }
+  await client.query(`
+    INSERT INTO sales(id,invoice_number,customer_id,user_id,created_at,payment_method,subtotal,discount,total,paid,change_amount,status)
+    VALUES($1,$2,$3,NULL,COALESCE($4,now()),$5,$6,$7,$8,$9,$10,$11)
+  `,[sale.id,sale.invoice_number,sale.customer_id||null,sale.created_at||null,sale.payment_method||'cash',
+    sale.subtotal,sale.discount,sale.total,sale.paid,sale.change_amount||0,sale.status||'completed']);
+  for(const item of items) {
+    const direct=item.itemType==='direct_amount'||item.item_type==='direct_amount'||!item.productId;
+    await client.query(`
+      INSERT INTO sale_items(sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    `,[sale.id,direct?null:item.productId,item.name||item.product_name||'عنصر',item.barcode||null,
+      item.unitPrice??item.unit_price??0,item.purchasePrice??item.purchase_price??0,item.quantity,
+      item.lineTotal??item.line_total??0,direct?'direct_amount':'product']);
+    if(!direct) {
+      await client.query('UPDATE products SET current_stock=current_stock-$1,updated_at=now() WHERE id=$2',[item.quantity,item.productId]);
+      await client.query(`
+        INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note)
+        VALUES($1,'SALE',$2,'sale',$3,'مزامنة بيع')
+      `,[item.productId,-Number(item.quantity),sale.id]);
+    }
+  }
+  await client.query('INSERT INTO payments(sale_id,method,amount,user_id) VALUES($1,$2,$3,NULL)',[sale.id,sale.payment_method||'cash',Number(sale.paid||0)]);
+}
+
+async function applySaleCancelled(client,event) {
+  const sale=event.payload?.sale;
+  if(!sale?.id) throw conflict('Sale cancellation is missing its sale snapshot.');
+  const current=(await client.query('SELECT status FROM sales WHERE id=$1 FOR UPDATE',[sale.id])).rows[0];
+  if(!current) throw conflict('Cannot cancel a sale that is not present locally.');
+  if(current.status==='cancelled') return;
+  const items=(await client.query("SELECT product_id,quantity,item_type FROM sale_items WHERE sale_id=$1 FOR UPDATE",[sale.id])).rows;
+  for(const item of items) {
+    if(item.item_type!=='product'||!item.product_id) continue;
+    await client.query('UPDATE products SET current_stock=current_stock+$1,updated_at=now() WHERE id=$2',[item.quantity,item.product_id]);
+    await client.query(`
+      INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note)
+      VALUES($1,'CANCEL',$2,'sale',$3,'مزامنة إلغاء بيع')
+    `,[item.product_id,item.quantity,sale.id]);
+  }
+  await client.query("UPDATE sales SET status='cancelled',cancelled_at=COALESCE($2,now()),cancel_reason=$3,updated_at=now() WHERE id=$1",
+    [sale.id,sale.cancel_reason||null,sale.cancel_reason||'إلغاء الفاتورة']);
+}
+
+async function dispatch(client,event) {
+  switch(event.event_type) {
+    case 'product.created':
+    case 'product.updated':
+    case 'product.price_updated':
+    case 'product.deleted': return applyProduct(client,event);
+    case 'customer.created':
+    case 'customer.updated':
+    case 'customer.activated':
+    case 'customer.deactivated': return applyCustomer(client,event);
+    case 'stock.adjusted': return applyStockAdjustment(client,event);
+    case 'expense.created':
+    case 'expense.cancelled': return applyExpense(client,event);
+    case 'sale.created': return applySaleCreated(client,event);
+    case 'sale.cancelled': return applySaleCancelled(client,event);
+    default: throw conflict(`Unsupported inbound event type: ${event.event_type}`);
+  }
+}
+
+export async function processSyncInbox(batchSize=25) {
+  const limit=Math.min(100,Math.max(1,Number(batchSize)||25));
+  const rows=(await query(`
+    SELECT id FROM sync_inbox
+    WHERE status IN ('received','failed') AND next_attempt_at<=now()
+    ORDER BY sequence
+    LIMIT $1
+  `,[limit])).rows;
+  let applied=0,conflicts=0,failed=0;
+  for(const row of rows) {
+    try {
+      await withTransaction(async client=>{
+        const locked=(await client.query('SELECT * FROM sync_inbox WHERE id=$1 FOR UPDATE',[row.id])).rows[0];
+        if(!locked||!['received','failed'].includes(locked.status)) return;
+        await dispatch(client,locked);
+        await client.query("UPDATE sync_inbox SET status='applied',attempts=attempts+1,applied_at=now(),last_error=NULL WHERE id=$1",[row.id]);
+      });
+      applied++;
+    } catch(error) {
+      const message=String(error?.message||error).slice(0,2000);
+      const isConflict=error?.syncConflict===true || Number(error?.statusCode)===409;
+      await query(`
+        UPDATE sync_inbox SET status=$2,attempts=attempts+1,last_error=$3,
+          next_attempt_at=CASE WHEN $2='failed'
+            THEN now()+LEAST(3600,POWER(2,LEAST(attempts,10))::integer)*interval '1 second'
+            ELSE next_attempt_at END
+        WHERE id=$1 AND status IN ('received','failed')
+      `,[row.id,isConflict?'conflict':'failed',message]);
+      if(isConflict) conflicts++; else failed++;
+    }
+  }
+  return {applied,conflicts,failed};
+}
