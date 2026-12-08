@@ -17,7 +17,7 @@ async function readRows(client, label, sql, params = []) {
   return result.rows;
 }
 
-export async function createMobileBootstrapSnapshot({ can }) {
+export async function createMobileBootstrapSnapshot({ can, onSnapshotReady = null, requireBarrier = false }) {
   const client = await pool.connect();
   const snapshotId = crypto.randomUUID();
   let barrierLockAcquired = false;
@@ -29,9 +29,14 @@ export async function createMobileBootstrapSnapshot({ can }) {
     const barrierStatus = await client.query(
       "SELECT to_regprocedure('mobile_bootstrap_write_barrier()') IS NOT NULL AS enabled"
     );
+    if (requireBarrier && !barrierStatus.rows[0]?.enabled) {
+      const error = new Error('The local PostgreSQL bootstrap write barrier migration is not installed.');
+      error.statusCode = 503;
+      throw error;
+    }
     if (barrierStatus.rows[0]?.enabled) {
       const preflightIdentity = await client.query(
-        'SELECT store_id FROM store_sync_identity WHERE singleton=TRUE LIMIT 1'
+        'SELECT store_id,last_sequence FROM store_sync_identity WHERE singleton=TRUE LIMIT 1'
       );
       const preflightStoreId = preflightIdentity.rows[0]?.store_id;
       if (!preflightStoreId) {
@@ -60,8 +65,13 @@ export async function createMobileBootstrapSnapshot({ can }) {
 
     const createdAt = (await client.query('SELECT transaction_timestamp() AS created_at')).rows[0].created_at;
     const localOutbox = await client.query(
-      'SELECT COALESCE(MAX(sequence),0)::bigint AS high_water FROM sync_outbox'
+      'SELECT COALESCE(MAX(sequence),0)::bigint AS high_water FROM sync_outbox WHERE store_id=$1',
+      [storeId]
     );
+    const localOutboxHighWater=String(localOutbox.rows[0]?.high_water||'0');
+    if (String(identity.rows[0]?.last_sequence||'0')!==localOutboxHighWater) {
+      throw new Error('Local outbox sequence is not contiguous with the store identity high-water mark.');
+    }
 
     const [
       products, customers, sales, saleItems, returns, returnItems,
@@ -168,6 +178,30 @@ export async function createMobileBootstrapSnapshot({ can }) {
     for (const ret of returns) ret.items = itemsByReturn.get(String(ret.id)) || [];
 
     await client.query('COMMIT');
+    let relaySnapshot = {
+      version: 1,
+      complete: false,
+      storeId: String(storeId),
+      snapshotId,
+      createdAt: new Date(createdAt).toISOString(),
+      reason: 'relay-barrier-not-established'
+    };
+    if (onSnapshotReady) {
+      if (!barrierLockAcquired) throw new Error('The local write barrier was not acquired for coordinated bootstrap.');
+      const completed = await onSnapshotReady({
+        storeId:String(storeId),
+        snapshotId,
+        createdAt,
+        localOutboxHighWater
+      });
+      if (!completed || completed.complete !== true ||
+          String(completed.storeId)!==String(storeId) ||
+          String(completed.snapshotId)!==String(snapshotId) ||
+          !Number.isSafeInteger(completed.sequence) || completed.sequence<0) {
+        throw new Error('Relay did not confirm a complete bootstrap boundary.');
+      }
+      relaySnapshot = completed;
+    }
     return {
       snapshotId,
       serverTime: new Date(createdAt).toISOString(),
@@ -175,15 +209,8 @@ export async function createMobileBootstrapSnapshot({ can }) {
       products, customers, sales, saleItems, returns, returnItems,
       customerPayments, customerPaymentAllocations, inventoryMovements,
       expenses, categories, units,
-      localOutboxHighWater: String(localOutbox.rows[0]?.high_water || '0'),
-      relaySnapshot: {
-        version: 1,
-        complete: false,
-        storeId: String(storeId),
-        snapshotId,
-        createdAt: new Date(createdAt).toISOString(),
-        reason: 'relay-barrier-not-established'
-      },
+      localOutboxHighWater,
+      relaySnapshot,
       fullSyncRequired: false
     };
   } catch (error) {
