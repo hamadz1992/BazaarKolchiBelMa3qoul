@@ -1,0 +1,180 @@
+name: PostgreSQL CI
+
+on:
+  push:
+    branches:
+      - feature/supabase-relay-api
+    paths:
+      - "database/**"
+      - "server/**"
+      - "scripts/run-financial-tests.mjs"
+      - "scripts/run-sync-tests.mjs"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/postgres-ci.yml"
+  pull_request:
+    branches:
+      - feature/supabase-relay-api
+    paths:
+      - "database/**"
+      - "server/**"
+      - "scripts/run-financial-tests.mjs"
+      - "scripts/run-sync-tests.mjs"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/postgres-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migration-smoke:
+    name: Fresh PostgreSQL migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: bazaar_migration_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bazaar_migration_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/bazaar_migration_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Apply every local PostgreSQL migration to a fresh CI database
+        run: npm run db:migrate
+      - name: Verify migration ledger and critical schema
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try {
+            const ledger = await client.query('SELECT version FROM schema_migrations ORDER BY version');
+            if (ledger.rowCount !== 37) {
+              throw new Error(`Expected 37 migration records, found ${ledger.rowCount}`);
+            }
+            const required = [
+              'products', 'sales', 'sale_items', 'payments',
+              'customer_payment_allocations', 'store_sync_identity',
+              'sync_outbox', 'sync_inbox', 'sync_relay_cursors'
+            ];
+            const tables = await client.query(
+              "SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'"
+            );
+            const found = new Set(tables.rows.map(row => row.table_name));
+            const missing = required.filter(name => !found.has(name));
+            if (missing.length) throw new Error(`Missing required tables: ${missing.join(', ')}`);
+            const barrier = await client.query(
+              "SELECT 1 FROM pg_trigger WHERE tgname='trg_mobile_bootstrap_write_barrier' AND NOT tgisinternal"
+            );
+            if (barrier.rowCount !== 14) {
+              throw new Error(`Expected 14 mobile bootstrap barrier triggers, found ${barrier.rowCount}`);
+            }
+            console.log(`PASS: ${ledger.rowCount} migrations, ${required.length} required tables, 14 bootstrap barriers.`);
+          } finally {
+            await client.end();
+          }
+          NODE
+
+  financial-integration:
+    name: Financial integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: bazaar_financial_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bazaar_financial_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/bazaar_financial_ci
+      TEST_DATABASE_NAME: bazaar_financial_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run financial integration tests in isolated *_test database
+        run: npm run test:financial
+
+  sync-integration:
+    name: Sync integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: bazaar_sync_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bazaar_sync_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/bazaar_sync_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run sync integration tests in isolated *_test database
+        run: npm run test:sync
+
+  static-and-security:
+    name: Unit, security and application checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Unit tests
+        run: npm test
+      - name: Security and relay contract tests
+        run: npm run test:security
+      - name: Critical hardening checks
+        run: npm run check
+      - name: Frontend production build
+        run: npm run build
