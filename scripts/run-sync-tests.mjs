@@ -36,6 +36,6 @@ const migrate = spawn(process.execPath, ['server/migrate.mjs'], { stdio: 'inheri
 const migrateCode = await new Promise(resolve => migrate.on('exit', code => resolve(code ?? 1)));
 if (migrateCode !== 0) process.exit(migrateCode);
 
-const test = spawn(process.execPath, ['--test', 'tests/sync.integration.test.mjs'], { stdio: 'inherit', env });
+const test = spawn(process.execPath, ['--test', 'tests/sync.integration.test.mjs', 'tests/sync-inbox.integration.test.mjs'], { stdio: 'inherit', env });
 const testCode = await new Promise(resolve => test.on('exit', code => resolve(code ?? 1)));
 process.exit(testCode);
