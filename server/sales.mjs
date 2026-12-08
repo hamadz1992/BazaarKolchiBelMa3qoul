@@ -335,6 +335,10 @@ export async function updateSale(id,payload) {
     const existing=(await client.query(`SELECT * FROM sales WHERE id=$1 FOR UPDATE`,[id])).rows[0];
     if(!existing) throw Object.assign(new Error('الفاتورة غير موجودة.'),{statusCode:404});
     if(existing.status==='cancelled') throw Object.assign(new Error('لا يمكن تعديل فاتورة ملغاة.'),{statusCode:409});
+    const hasReturns=(await client.query(
+      'SELECT EXISTS(SELECT 1 FROM returns WHERE sale_id=$1) AS has_returns',[id]
+    )).rows[0]?.has_returns;
+    if(hasReturns) throw Object.assign(new Error('لا يمكن تعديل فاتورة لها مرتجعات مسجلة.'),{statusCode:409});
 
     const oldCustomerId=existing.customer_id;
     const beforeGeneratedCustomerPayments=(await client.query(
