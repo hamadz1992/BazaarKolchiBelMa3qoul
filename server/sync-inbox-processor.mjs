@@ -461,6 +461,13 @@ async function applySaleUpdated(client,event) {
   if(after.items.reduce((sum,item)=>sum+cents(item.line_total),0)!==cents(after.sale.subtotal)){
     throw conflict('Sale revision line totals do not reconcile to the invoice subtotal.');
   }
+  if(afterItemIds.size){
+    const duplicateItems=(await client.query(
+      'SELECT id FROM sale_items WHERE id=ANY($1::uuid[]) AND sale_id<>$2 LIMIT 1',
+      [[...afterItemIds],saleId]
+    )).rows;
+    if(duplicateItems.length)throw conflict('Sale revision reuses a sale-item ID owned by another invoice.');
+  }
   const afterPaymentIds=new Set();
   for (const payment of after.payments) {
     if (!payment?.id || afterPaymentIds.has(String(payment.id)) || String(payment.sale_id)!==saleId ||
@@ -470,6 +477,13 @@ async function applySaleUpdated(client,event) {
     }
     afterPaymentIds.add(String(payment.id));
   }
+  if(afterPaymentIds.size){
+    const duplicatePayments=(await client.query(
+      'SELECT id FROM payments WHERE id=ANY($1::uuid[]) AND sale_id<>$2 LIMIT 1',
+      [[...afterPaymentIds],saleId]
+    )).rows;
+    if(duplicatePayments.length)throw conflict('Sale revision reuses a payment ID owned by another invoice.');
+  }
   const afterGeneratedPaymentIds=new Set();
   for (const payment of after.generatedCustomerPayments) {
     if (!payment?.id || afterGeneratedPaymentIds.has(String(payment.id)) || !newCustomerId ||
@@ -478,6 +492,12 @@ async function applySaleUpdated(client,event) {
       throw conflict('Sale revision generated debt-settlement rows are invalid.');
     }
     afterGeneratedPaymentIds.add(String(payment.id));
+  }
+  for(const paymentId of afterGeneratedPaymentIds){
+    const prior=currentLedgerPayments.find(row=>String(row.id)===paymentId);
+    if(prior&&!currentGenerated.some(row=>String(row.id)===paymentId)){
+      throw conflict('Sale revision reuses a customer payment ID owned by another ledger payment.');
+    }
   }
   const afterLedgerPaymentIds=new Set(after.customerLedger.payments.map(row=>String(row.id)));
   if(afterLedgerPaymentIds.size!==after.customerLedger.payments.length ||
