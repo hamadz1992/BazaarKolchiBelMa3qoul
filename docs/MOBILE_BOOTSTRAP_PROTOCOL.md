@@ -106,6 +106,22 @@ disposable test database first and validate trigger coverage and lock behavior.
    restart, connection loss, relay outage, and bootstrap resumption on a
    disposable PostgreSQL instance.
 
+## Additional relay-boundary constraint
+
+The current PostgreSQL advisory barrier only serializes writes that pass through
+the local Windows PostgreSQL triggers. It does not stop Android devices from
+appending events directly to the Supabase relay while a bootstrap is being
+prepared. Consequently, even holding the local lock while draining Windows
+outbox rows would not by itself prove a globally closed relay boundary.
+
+A correct completion protocol must coordinate both directions: establish a
+store-scoped relay barrier (or an equivalent server-issued snapshot epoch),
+prevent or epoch-tag concurrent mobile appends during the cut, drain and verify
+all local outbox events through the cut, then capture the relay cursor tied to
+that epoch. Events from other devices must either be included in the snapshot
+or remain strictly after its cursor. Until this is implemented and tested,
+`relaySnapshot.complete` must remain false.
+
 The migration and code changes do not alter Supabase, production databases,
 secrets, or deployment settings. The relay cursor must remain unseeded until
 all of the above conditions are proven.
