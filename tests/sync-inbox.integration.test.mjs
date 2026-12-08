@@ -329,6 +329,11 @@ test('revisioned sale update atomically replaces items, payments and debt settle
   assert.equal(Number(currentAllocation.amount),100);
   const revisionCount=Number((await query('SELECT COUNT(*) AS n FROM sale_revisions WHERE sale_id=$1',[revisionSaleId])).rows[0].n);
   assert.equal(revisionCount,1);
+  const revisionRecord=(await query('SELECT old_payload,new_payload FROM sale_revisions WHERE sale_id=$1 AND revision_no=1',[revisionSaleId])).rows[0];
+  assert.equal(revisionRecord.old_payload.customerLedger.payments.length,1);
+  assert.equal(revisionRecord.old_payload.customerLedger.allocations.length,1);
+  assert.equal(revisionRecord.new_payload.customerLedger.payments.length,1);
+  assert.equal(revisionRecord.new_payload.customerLedger.allocations.length,1);
 
   const currentSale=(await query('SELECT * FROM sales WHERE id=$1',[revisionSaleId])).rows[0];
   const currentItems=(await query('SELECT * FROM sale_items WHERE sale_id=$1 ORDER BY id',[revisionSaleId])).rows;
