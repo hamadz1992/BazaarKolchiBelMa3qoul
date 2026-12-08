@@ -168,9 +168,9 @@ async function applySaleCreated(client,event) {
   await client.query('INSERT INTO payments(sale_id,method,amount,user_id) VALUES($1,$2,$3,NULL)',[sale.id,sale.payment_method||'cash',Number(sale.paid||0)]);
 
   const generatedPayments=event.payload?.generatedCustomerPayments;
-  if(generatedPayments!==undefined&&!Array.isArray(generatedPayments))
-    throw conflict('Sale event contains an invalid generated customer-payment snapshot.');
-  for(const payment of generatedPayments||[]) {
+  if(!Array.isArray(generatedPayments))
+    throw conflict('Sale event is missing the generated customer-payment snapshot; refusing to apply an incomplete customer ledger event.');
+  for(const payment of generatedPayments) {
     if(!payment?.id||String(payment.source_sale_id)!==String(sale.id)||String(payment.customer_id)!==String(sale.customer_id))
       throw conflict('Sale-generated customer payment is missing stable sale/customer linkage.');
     await client.query(`
