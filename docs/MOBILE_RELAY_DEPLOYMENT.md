@@ -40,6 +40,12 @@ Deploy `supabase/functions/mobile-sync-relay/index.ts` as `mobile-sync-relay`. T
 
 Both calls use `Authorization: Bearer <Bazaar relay token>`. The function enforces store/device binding and checks the event permission against the token's Bazaar permission snapshot. It never trusts a caller-provided store or actor identity.
 
+## Current functional boundary
+
+The Windows token endpoint and the Edge Function implement the authenticated relay transport contract. Android has not yet been switched to this transport. Its existing generic IndexedDB queue is not a valid relay event envelope, so it must not be forwarded as-is.
+
+A new phone's first full business snapshot is also not yet available from the relay. Initial bootstrap still requires the Windows API until a versioned snapshot/bootstrap protocol is implemented. The relay pull endpoint is incremental only.
+
 ## Important rollout constraints
 
 1. Deploy the function and set secrets before enabling Android direct relay calls.
