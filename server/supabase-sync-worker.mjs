@@ -207,21 +207,27 @@ async function flushOutboxThrough(config, storeId, highWater, bootstrapToken) {
     "SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='sync_outbox' AND column_name='relay_sequence') AS enabled"
   );
   if(!mappingCheck.rows[0]?.enabled)throw new Error('Local relay sequence mapping migration is not installed.');
-  const rows=await query(
-    "SELECT id,store_id,device_id,operation_id,sequence,entity_type,entity_id,event_type,schema_version,aggregate_version,payload,actor_user_id,created_at,status,relay_sequence FROM sync_outbox WHERE store_id=$1 AND sequence<=$2 AND (status<>'sent' OR relay_sequence IS NULL) ORDER BY sequence",
-    [storeId,target]
-  );
-  for(const event of rows.rows){
-    try{
-      const relayed=await deliver(config,event,bootstrapToken);
-      const relaySequence=String(relayed.sequence||'');
-      if(!/^[1-9][0-9]*$/.test(relaySequence))throw new Error('Relay returned an invalid sequence for local outbox event.');
-      await query("UPDATE sync_outbox SET status='sent',relay_sequence=$2::bigint,attempts=attempts+1,sent_at=COALESCE(sent_at,now()),last_error=NULL WHERE id=$1",[event.id,relaySequence]);
-    }catch(error){
-      const message=String(error?.message||error).slice(0,2000);
-      await query("UPDATE sync_outbox SET status='pending',attempts=attempts+1,next_attempt_at=now(),last_error=$2 WHERE id=$1",[event.id,message]);
-      throw new Error('Could not relay local outbox sequence '+event.sequence+': '+message);
+  let lastSequence='0';
+  for(let batch=0;batch<10000;batch++){
+    const rows=await query(
+      "SELECT id,store_id,device_id,operation_id,sequence,entity_type,entity_id,event_type,schema_version,aggregate_version,payload,actor_user_id,created_at,status,relay_sequence FROM sync_outbox WHERE store_id=$1 AND sequence<=$2 AND sequence>$3 AND (status<>'sent' OR relay_sequence IS NULL) ORDER BY sequence LIMIT $4",
+      [storeId,target,lastSequence,BATCH_SIZE]
+    );
+    if(!rows.rows.length)break;
+    for(const event of rows.rows){
+      try{
+        const relayed=await deliver(config,event,bootstrapToken);
+        const relaySequence=String(relayed.sequence||'');
+        if(!/^[1-9][0-9]*$/.test(relaySequence))throw new Error('Relay returned an invalid sequence for local outbox event.');
+        await query("UPDATE sync_outbox SET status='sent',relay_sequence=$2::bigint,attempts=attempts+1,sent_at=COALESCE(sent_at,now()),last_error=NULL WHERE id=$1",[event.id,relaySequence]);
+        lastSequence=String(event.sequence);
+      }catch(error){
+        const message=String(error?.message||error).slice(0,2000);
+        await query("UPDATE sync_outbox SET status='pending',attempts=attempts+1,next_attempt_at=now(),last_error=$2 WHERE id=$1",[event.id,message]);
+        throw new Error('Could not relay local outbox sequence '+event.sequence+': '+message);
+      }
     }
+    if(rows.rows.length<BATCH_SIZE)break;
   }
   const verification=await query(
     "SELECT COUNT(*)::bigint AS row_count,COALESCE(MAX(sequence),0)::bigint AS max_sequence,COUNT(*) FILTER (WHERE status<>'sent' OR relay_sequence IS NULL)::bigint AS unresolved,COUNT(DISTINCT relay_sequence)::bigint AS mapped_count FROM sync_outbox WHERE store_id=$1 AND sequence<=$2",
@@ -235,7 +241,6 @@ async function flushOutboxThrough(config, storeId, highWater, bootstrapToken) {
     throw new Error('Local outbox is not contiguous, fully relayed and mapped through sequence '+target+'.');
   }
 }
-
 
 async function flushLocalOutboxToQuiescence(config,storeId) {
   for(let attempt=0;attempt<8;attempt++){
