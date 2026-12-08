@@ -144,7 +144,7 @@ Deno.serve(async (request: Request) => {
         "products.view": ["product.created", "product.updated", "product.price_updated", "product.deleted", "category.created", "category.updated", "category.deactivated", "unit.created", "unit.updated", "unit.deactivated"],
         "customers.view": ["customer.created", "customer.updated", "customer.activated", "customer.deactivated", "customer_payment.created", "customer_payment.updated", "customer_payment.deleted"],
         "inventory.view": ["stock.adjusted"],
-        "sales.view": ["sale.created", "sale.updated", "sale.cancelled", "return.created", "product.returned"],
+        "sales.view": ["sale.created", "sale.cancelled", "return.created", "product.returned"],
         "expenses.view": ["expense.created", "expense.cancelled"],
       };
       const permittedTypes = [...new Set(
@@ -152,6 +152,12 @@ Deno.serve(async (request: Request) => {
           .filter(([permission]) => hasPermission(claims, permission))
           .flatMap(([, types]) => types)
       )];
+      // sale.updated contains the full affected customer payment/allocation
+      // ledger, so it is visible only to users authorized for both sales and
+      // customer financial data.
+      if (hasPermission(claims, "sales.view") && hasPermission(claims, "customers.view")) {
+        permittedTypes.push("sale.updated");
+      }
       if (!permittedTypes.length) {
         const highWater = await relayFetch("sync_events?select=sequence&store_id=eq." +
           encodeURIComponent(String(claims.store_id)) + "&order=sequence.desc&limit=1");
