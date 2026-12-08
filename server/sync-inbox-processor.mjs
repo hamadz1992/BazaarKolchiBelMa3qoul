@@ -303,7 +303,11 @@ async function applySaleUpdated(client,event) {
       !Array.isArray(before.items) || !Array.isArray(after.items) ||
       !Array.isArray(before.payments) || !Array.isArray(after.payments) ||
       !Array.isArray(before.generatedCustomerPayments) || !Array.isArray(after.generatedCustomerPayments) ||
-      !Array.isArray(before.paymentAllocations) || !Array.isArray(after.paymentAllocations)) {
+      !Array.isArray(before.paymentAllocations) || !Array.isArray(after.paymentAllocations) ||
+      !before.customerLedger || !after.customerLedger ||
+      !Array.isArray(before.customerLedger.customerIds) || !Array.isArray(after.customerLedger.customerIds) ||
+      !Array.isArray(before.customerLedger.payments) || !Array.isArray(after.customerLedger.payments) ||
+      !Array.isArray(before.customerLedger.allocations) || !Array.isArray(after.customerLedger.allocations)) {
     throw conflict('Sale update revision contract is incomplete or unsupported.');
   }
 
@@ -358,6 +362,23 @@ async function applySaleUpdated(client,event) {
   ];
   assertSnapshotRows(currentGenerated,before.generatedCustomerPayments,generatedFields,'Generated customer payments');
 
+  const currentLedgerPayments = customerIds.length
+    ? (await client.query(
+        'SELECT * FROM customer_payments WHERE customer_id=ANY($1::uuid[]) ORDER BY customer_id,created_at,id FOR UPDATE',[customerIds]
+      )).rows
+    : [];
+  assertSnapshotRows(currentLedgerPayments,before.customerLedger.payments,generatedFields,'Affected customer ledger payments');
+  const currentLedgerPaymentIds=currentLedgerPayments.map(row=>row.id);
+  const currentLedgerAllocations=currentLedgerPaymentIds.length
+    ? (await client.query(
+        'SELECT id,customer_payment_id,sale_id,amount FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id FOR UPDATE',
+        [currentLedgerPaymentIds]
+      )).rows
+    : [];
+  assertSnapshotRows(currentLedgerAllocations,before.customerLedger.allocations,[
+    ['customer_payment_id','id'],['sale_id','id'],['amount','number']
+  ],'Affected customer ledger allocations');
+
   const beforeGeneratedIds = before.generatedCustomerPayments.map(row=>row.id);
   const currentAllocations = beforeGeneratedIds.length
     ? (await client.query(
@@ -373,6 +394,10 @@ async function applySaleUpdated(client,event) {
   const oldCustomerId = current.customer_id ? String(current.customer_id) : null;
   const newCustomerId = after.sale.customer_id ? String(after.sale.customer_id) : null;
   const customerIds = [...new Set([oldCustomerId,newCustomerId].filter(Boolean))].sort();
+  if (JSON.stringify(before.customerLedger.customerIds.map(String).sort())!==JSON.stringify(customerIds) ||
+      JSON.stringify(after.customerLedger.customerIds.map(String).sort())!==JSON.stringify(customerIds)) {
+    throw conflict('Sale revision customer-ledger scope does not match the before/after customers.');
+  }
   if (customerIds.length) {
     const lockedCustomers = (await client.query(
       'SELECT id FROM customers WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',[customerIds]
@@ -504,6 +529,20 @@ async function applySaleUpdated(client,event) {
       )).rows
     : [];
   assertSnapshotRows(appliedAllocations,after.paymentAllocations,allocationFields,'Recomputed after-payment allocations');
+  const afterLedgerPayments = customerIds.length
+    ? (await client.query(
+        'SELECT * FROM customer_payments WHERE customer_id=ANY($1::uuid[]) ORDER BY customer_id,created_at,id',[customerIds]
+      )).rows
+    : [];
+  assertSnapshotRows(afterLedgerPayments,after.customerLedger.payments,generatedFields,'Recomputed after-customer ledger payments');
+  const afterLedgerPaymentIds=afterLedgerPayments.map(row=>row.id);
+  const afterLedgerAllocations=afterLedgerPaymentIds.length
+    ? (await client.query(
+        'SELECT id,customer_payment_id,sale_id,amount FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id',
+        [afterLedgerPaymentIds]
+      )).rows
+    : [];
+  assertSnapshotRows(afterLedgerAllocations,after.customerLedger.allocations,allocationFields,'Recomputed after-customer ledger allocations');
 
   await client.query(
     'INSERT INTO sale_revisions(sale_id,revision_no,changed_by,reason,old_payload,new_payload) VALUES($1,$2,NULL,$3,$4::jsonb,$5::jsonb)',
