@@ -116,7 +116,6 @@ export async function createMobileBootstrapSnapshot({ can }) {
         saleItemId: item.id,
         sale_item_id: item.id,
         productId: item.product_id,
-        productId: item.product_id,
         unitPrice: Number(item.unit_price || 0),
         purchasePrice: Number(item.purchase_price || 0),
         lineTotal: Number(item.line_total || 0)
