@@ -314,6 +314,13 @@ export async function listSales({ limit = 100, from = null, to = null, search = 
   if (!result.rows.length) return [];
   const saleIds=result.rows.map(r=>r.id);
   const itemRows=(await query(`SELECT id,sale_id,product_id AS product_id,product_name AS name,barcode,unit_price AS price,purchase_price,quantity,line_total,item_type FROM sale_items WHERE sale_id = ANY($1::uuid[]) ORDER BY sale_id,id`, [saleIds])).rows;
+  const paymentRows=(await query(`SELECT id,sale_id,method,amount,created_at FROM payments WHERE sale_id=ANY($1::uuid[]) ORDER BY sale_id,id`,[saleIds])).rows;
+  const paymentsBySale=new Map();
+  for(const payment of paymentRows){
+    const key=String(payment.sale_id);
+    if(!paymentsBySale.has(key))paymentsBySale.set(key,[]);
+    paymentsBySale.get(key).push(payment);
+  }
   const itemsBySale=new Map();
   for(const item of itemRows){
     const key=String(item.sale_id);
@@ -325,7 +332,8 @@ export async function listSales({ limit = 100, from = null, to = null, search = 
     customer_previous_debt: money(Math.max(0, Number(s.customer_total_debt||0) - Number(s.customer_invoice_debt||0))),
     customer_total_debt: money(s.customer_total_debt||0),
     customer_invoice_debt: money(s.customer_invoice_debt||0),
-    items: itemsBySale.get(String(s.id)) || []
+    items: itemsBySale.get(String(s.id)) || [],
+    payments: paymentsBySale.get(String(s.id)) || []
   }));
 }
 
