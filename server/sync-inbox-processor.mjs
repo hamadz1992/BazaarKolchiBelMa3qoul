@@ -567,11 +567,11 @@ async function applySaleUpdated(client,event) {
       )).rows
     : [];
   assertSnapshotRows(afterLedgerPayments,after.customerLedger.payments,generatedFields,'Recomputed after-customer ledger payments');
-  const afterLedgerPaymentIds=afterLedgerPayments.map(row=>row.id);
-  const afterLedgerAllocations=afterLedgerPaymentIds.length
+  const afterLedgerPaymentRowIds=afterLedgerPayments.map(row=>row.id);
+  const afterLedgerAllocations=afterLedgerPaymentRowIds.length
     ? (await client.query(
         'SELECT id,customer_payment_id,sale_id,amount FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id',
-        [afterLedgerPaymentIds]
+        [afterLedgerPaymentRowIds]
       )).rows
     : [];
   assertSnapshotRows(afterLedgerAllocations,after.customerLedger.allocations,allocationFields,'Recomputed after-customer ledger allocations');
