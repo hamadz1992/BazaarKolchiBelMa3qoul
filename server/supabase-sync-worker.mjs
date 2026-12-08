@@ -146,12 +146,20 @@ async function runBatch() {
       SELECT id,store_id,device_id,operation_id,sequence,entity_type,entity_id,
              event_type,schema_version,aggregate_version,payload,actor_user_id,created_at
       FROM sync_outbox
-      WHERE status='pending' AND next_attempt_at <= now()
+      WHERE status <> 'sent'
       ORDER BY sequence
       LIMIT $1
     `, [BATCH_SIZE]);
 
     for (const event of result.rows) {
+      // Never let the relay cursor pass an earlier local sequence. A failed
+      // or not-yet-due event blocks every later unsent event for this store.
+      if (event.status !== 'pending') {
+        console.error(`[sync-relay] outbound queue blocked at sequence ${event.sequence} (status=${event.status}).`);
+        break;
+      }
+      if (new Date(event.next_attempt_at).getTime() > Date.now()) break;
+
       try {
         await deliver(config, event);
         await query(`
@@ -169,6 +177,7 @@ async function runBatch() {
           WHERE id=$1 AND status='pending'
         `, [event.id, message]);
         console.error(`[sync-relay] delivery failed for ${event.operation_id}: ${message}`);
+        break;
       }
     }
     try {
