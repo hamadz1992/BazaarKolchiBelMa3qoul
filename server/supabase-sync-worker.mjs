@@ -246,7 +246,8 @@ async function runBatch() {
   try {
     const result = await query(`
       SELECT id,store_id,device_id,operation_id,sequence,entity_type,entity_id,
-             event_type,schema_version,aggregate_version,payload,actor_user_id,created_at
+             event_type,schema_version,aggregate_version,payload,actor_user_id,created_at,
+             status,next_attempt_at
       FROM sync_outbox
       WHERE status <> 'sent'
       ORDER BY sequence
