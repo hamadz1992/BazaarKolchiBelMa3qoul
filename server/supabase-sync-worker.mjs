@@ -1,5 +1,6 @@
 import { query, withTransaction } from './db.mjs';
 import { getWindowsDeviceId } from './sync-identity.mjs';
+import { processSyncInbox } from './sync-inbox-processor.mjs';
 
 const INTERVAL_MS = Math.max(1000, Number(process.env.SUPABASE_SYNC_INTERVAL_MS || 5000));
 const BATCH_SIZE = Math.min(500, Math.max(1, Number(process.env.SUPABASE_SYNC_BATCH_SIZE || 100)));
@@ -164,8 +165,12 @@ async function runBatch() {
     }
     try {
       await receiveBatch(config);
+      const processed = await processSyncInbox(BATCH_SIZE);
+      if (processed.applied || processed.conflicts || processed.failed) {
+        console.log('[sync-relay] inbound processing:', processed);
+      }
     } catch (error) {
-      console.error('[sync-relay] inbound receive failed:', error?.message || error);
+      console.error('[sync-relay] inbound receive/process failed:', error?.message || error);
     }
   } catch (error) {
     console.error('[sync-relay] worker error:', error?.message || error);
