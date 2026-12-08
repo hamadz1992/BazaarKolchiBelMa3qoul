@@ -49,7 +49,7 @@ Android validates the sale and current customer payment rows inside one IndexedD
 
 ## Test coverage and limits
 
-`tests/sync-inbox.integration.test.mjs` now includes a PostgreSQL scenario for a revisioned sale update, payment replacement, debt reallocation, revision recording and negative-stock rejection. It runs through `npm run test:sync` against the isolated `*_test` database created by `scripts/run-sync-tests.mjs`.
+`tests/sync-inbox.integration.test.mjs` now includes PostgreSQL scenarios for a revisioned sale update, payment replacement, debt reallocation, revision recording, negative-stock rejection, strict inbox conflict ordering, and a two-connection check that the local bootstrap session lock blocks a replicated product write until release. It runs through `npm run test:sync` against the isolated `*_test` database created by `scripts/run-sync-tests.mjs`.
 
 Android and Windows source-contract tests were updated to assert the revision and bootstrap contracts. These tests have been committed but were not executed in this environment. No PostgreSQL server/client is available here, so no PostgreSQL integration test, migration execution, Android runtime test or multi-device test is claimed.
 
