@@ -43,6 +43,8 @@ The producer captures both sides in the same PostgreSQL transaction as the invoi
 
 Windows inbound processing checks the current header, items, payments, generated settlements and full customer ledger against the before snapshot. It locks the sale, affected customers and products in stable order, applies only the net old-versus-new stock delta, rejects negative stock, replaces payment/settlement rows, rebalances customer allocations, verifies the full after ledger, and records the revision in `sale_revisions`. The entire operation runs in the inbox transaction.
 
+The full customer ledger embedded in `sale.updated` is sensitive financial data. Relay pull therefore exposes this event only when the device token has both `sales.view` and `customers.view`; users with only one permission do not receive this revision event.
+
 Android validates the same before state inside one IndexedDB transaction, rejects sale revisions with return history or negative stock, recomputes allocations across all affected customer payments and sales, verifies the after ledger, and commits the sale, stock, payment and debtor changes together. A mismatch becomes a durable conflict; it is not acknowledged as applied.
 
 ## Test coverage and limits
