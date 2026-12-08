@@ -256,6 +256,18 @@ async function applySaleCreated(client,event) {
     }
   }
   if(sale.customer_id) await rebalanceCustomerPaymentsTx(client,sale.customer_id);
+  if (Array.isArray(event.payload?.paymentAllocations)) {
+    const generatedIds = generatedPayments.map(payment=>payment.id);
+    const allocations = generatedIds.length
+      ? (await client.query(
+          'SELECT id,customer_payment_id,sale_id,amount FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id',
+          [generatedIds]
+        )).rows
+      : [];
+    assertSnapshotRows(allocations,event.payload.paymentAllocations,[
+      ['customer_payment_id','id'],['sale_id','id'],['amount','number']
+    ],'Sale-created customer-payment allocations');
+  }
 }
 
 
