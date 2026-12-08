@@ -113,8 +113,8 @@ async function applyCustomerPayment(client,event) {
     await client.query('DELETE FROM customer_payments WHERE id=$1 AND customer_id=$2',[payment.id,customerId]);
   } else if(event.event_type==='customer_payment.created') {
     const inserted=await client.query(
-      'INSERT INTO customer_payments(id,customer_id,amount,note,user_id,created_at) VALUES($1,$2,$3,$4,NULL,COALESCE($5,now())) ON CONFLICT(id) DO NOTHING RETURNING id',
-      [payment.id,customerId,Number(payment.amount),payment.note||null,payment.created_at||null]
+      'INSERT INTO customer_payments(id,customer_id,amount,note,user_id,created_at) VALUES($1,$2,$3,$4,$5,COALESCE($6,now())) ON CONFLICT(id) DO NOTHING RETURNING id',
+      [payment.id,customerId,Number(payment.amount),payment.note||null,payment.user_id||null,payment.created_at||null]
     );
     if(!inserted.rowCount) {
       const existing=(await client.query('SELECT customer_id,amount,source_sale_id FROM customer_payments WHERE id=$1 FOR UPDATE',[payment.id])).rows[0];
@@ -122,7 +122,7 @@ async function applyCustomerPayment(client,event) {
         throw conflict('Customer-payment ID already exists with different data.');
     }
   } else if(event.event_type==='customer_payment.updated') {
-    const updated=await client.query('UPDATE customer_payments SET amount=$1,note=$2 WHERE id=$3 AND customer_id=$4 RETURNING id',[Number(payment.amount),payment.note||null,payment.id,customerId]);
+    const updated=await client.query('UPDATE customer_payments SET amount=$1,note=$2,user_id=COALESCE($3,user_id) WHERE id=$4 AND customer_id=$5 RETURNING id',[Number(payment.amount),payment.note||null,payment.user_id||null,payment.id,customerId]);
     if(!updated.rowCount) throw conflict('Updated customer payment does not exist on this device.');
   } else {
     throw conflict('Unsupported customer payment event: '+event.event_type);
