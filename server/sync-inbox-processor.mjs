@@ -94,7 +94,15 @@ async function applyCustomerPayment(client,event) {
     await client.query('DELETE FROM customer_payment_allocations WHERE customer_payment_id=$1',[payment.id]);
     await client.query('DELETE FROM customer_payments WHERE id=$1 AND customer_id=$2',[payment.id,customerId]);
   } else if(event.event_type==='customer_payment.created') {
-    await client.query('INSERT INTO customer_payments(id,customer_id,amount,note,user_id,created_at) VALUES($1,$2,$3,$4,NULL,COALESCE($5,now())) ON CONFLICT(id) DO NOTHING',[payment.id,customerId,Number(payment.amount),payment.note||null,payment.created_at||null]);
+    const inserted=await client.query(
+      'INSERT INTO customer_payments(id,customer_id,amount,note,user_id,created_at) VALUES($1,$2,$3,$4,NULL,COALESCE($5,now())) ON CONFLICT(id) DO NOTHING RETURNING id',
+      [payment.id,customerId,Number(payment.amount),payment.note||null,payment.created_at||null]
+    );
+    if(!inserted.rowCount) {
+      const existing=(await client.query('SELECT customer_id,amount,source_sale_id FROM customer_payments WHERE id=$1 FOR UPDATE',[payment.id])).rows[0];
+      if(!existing||String(existing.customer_id)!==String(customerId)||Number(existing.amount)!==Number(payment.amount)||existing.source_sale_id)
+        throw conflict('Customer-payment ID already exists with different data.');
+    }
   } else if(event.event_type==='customer_payment.updated') {
     const updated=await client.query('UPDATE customer_payments SET amount=$1,note=$2 WHERE id=$3 AND customer_id=$4 RETURNING id',[Number(payment.amount),payment.note||null,payment.id,customerId]);
     if(!updated.rowCount) throw conflict('Updated customer payment does not exist on this device.');
@@ -173,11 +181,23 @@ async function applySaleCreated(client,event) {
   for(const payment of generatedPayments) {
     if(!payment?.id||String(payment.source_sale_id)!==String(sale.id)||String(payment.customer_id)!==String(sale.customer_id))
       throw conflict('Sale-generated customer payment is missing stable sale/customer linkage.');
-    await client.query(`
+    const insertedPayment=await client.query(`
       INSERT INTO customer_payments(id,customer_id,amount,note,user_id,source_sale_id,created_at)
       VALUES($1,$2,$3,$4,NULL,$5,COALESCE($6,now()))
       ON CONFLICT(id) DO NOTHING
+      RETURNING id
     `,[payment.id,payment.customer_id,Number(payment.amount),payment.note||null,sale.id,payment.created_at||null]);
+    if(!insertedPayment.rowCount) {
+      const existingPayment=(await client.query(
+        'SELECT customer_id,amount,source_sale_id FROM customer_payments WHERE id=$1 FOR UPDATE',
+        [payment.id]
+      )).rows[0];
+      if(!existingPayment||
+        String(existingPayment.customer_id)!==String(payment.customer_id)||
+        String(existingPayment.source_sale_id)!==String(sale.id)||
+        Number(existingPayment.amount)!==Number(payment.amount))
+        throw conflict('Sale-generated customer-payment ID already exists with different financial data.');
+    }
   }
   if(sale.customer_id) await rebalanceCustomerPaymentsTx(client,sale.customer_id);
 }
