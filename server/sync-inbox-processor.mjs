@@ -307,7 +307,10 @@ async function applySaleUpdated(client,event) {
       !before.customerLedger || !after.customerLedger ||
       !Array.isArray(before.customerLedger.customerIds) || !Array.isArray(after.customerLedger.customerIds) ||
       !Array.isArray(before.customerLedger.payments) || !Array.isArray(after.customerLedger.payments) ||
-      !Array.isArray(before.customerLedger.allocations) || !Array.isArray(after.customerLedger.allocations)) {
+      !Array.isArray(before.customerLedger.allocations) || !Array.isArray(after.customerLedger.allocations) ||
+      before.customerLedger.payments.length>20000 || after.customerLedger.payments.length>20000 ||
+      before.customerLedger.allocations.length>20000 || after.customerLedger.allocations.length>20000 ||
+      before.items.length>20000 || after.items.length>20000) {
     throw conflict('Sale update revision contract is incomplete or unsupported.');
   }
 
