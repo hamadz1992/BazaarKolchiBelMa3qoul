@@ -157,8 +157,11 @@ async function drainRelayThrough(config, storeId, targetSequence) {
     if(processed.conflicts||processed.failed)throw new Error('Pre-bootstrap relay events could not all be applied; conflicts='+processed.conflicts+', failed='+processed.failed+'.');
     const currentCursor=await query('SELECT last_sequence FROM sync_relay_cursors WHERE store_id=$1',[storeId]);
     const current=Number(currentCursor.rows[0]?.last_sequence||0);
-    const unresolved=await query("SELECT COUNT(*)::bigint AS count FROM sync_inbox WHERE store_id=$1 AND sequence<=$2 AND status<>'applied'",[storeId,target]);
-    if(current>=target&&Number(unresolved.rows[0]?.count||0)===0)return;
+    const unresolved=await query("SELECT COUNT(*)::bigint AS count,COUNT(*) FILTER (WHERE status='conflict')::bigint AS conflicts FROM sync_inbox WHERE store_id=$1 AND sequence<=$2 AND status<>'applied'",[storeId,target]);
+    if(Number(unresolved.rows[0]?.conflicts||0)>0)throw new Error('A pre-bootstrap remote event is already in conflict.');
+    const pendingCount=Number(unresolved.rows[0]?.count||0);
+    if(current>=target&&pendingCount===0)return;
+    if(current>=target&&processed.applied===0&&pendingCount>0)throw new Error('Pre-bootstrap inbox contains events that cannot be applied.');
   }
   throw new Error('Relay inbound drain exceeded its safety iteration limit.');
 }
