@@ -68,20 +68,38 @@ async function applyCustomer(client,event) {
 
 async function applyStockAdjustment(client,event) {
   const p=event.payload||{};
-  const productId=p.productId||p.movement?.product_id;
-  const quantity=Number(p.quantity??p.movement?.quantity);
-  if(!productId||!Number.isFinite(quantity)||quantity===0) throw conflict('Stock adjustment payload is invalid.');
+  const m=p.movement||{};
+  const productId=p.productId||m.product_id;
+  const quantity=Number(p.quantity??m.quantity);
+  const movementId=m.id||event.entity_id;
+  const movementType=m.type|| (quantity>0?'ADJUSTMENT_IN':'ADJUSTMENT_OUT');
+  if(!productId||!movementId||!Number.isFinite(quantity)||quantity===0)
+    throw conflict('Stock adjustment payload is missing a stable movement ID, product, or valid quantity.');
+
+  // The movement ID is the business-level idempotency key. Different relay
+  // operations must not apply the same physical stock movement twice.
+  const existing=(await client.query(
+    'SELECT product_id,type,quantity FROM stock_movements WHERE id=$1 FOR UPDATE',
+    [movementId]
+  )).rows[0];
+  if(existing) {
+    if(String(existing.product_id)!==String(productId)||
+      String(existing.type)!==String(movementType)||
+      Number(existing.quantity)!==quantity)
+      throw conflict('Stock movement ID already exists with different product, type, or quantity.');
+    return;
+  }
+
   const product=(await client.query('SELECT current_stock FROM products WHERE id=$1 FOR UPDATE',[productId])).rows[0];
   if(!product) throw conflict('Stock adjustment references a product that has not arrived.');
   const next=Number(product.current_stock)+quantity;
   if(next<0) throw conflict('Stock conflict: applying this adjustment would make stock negative.');
-  await client.query('UPDATE products SET current_stock=$1,updated_at=now() WHERE id=$2',[next,productId]);
-  const m=p.movement||{};
+
   await client.query(`
     INSERT INTO stock_movements(id,product_id,type,quantity,reference_type,reference_id,note,created_at)
-    VALUES(COALESCE($1,gen_random_uuid()),$2,$3,$4,$5,$6,$7,COALESCE($8,now()))
-    ON CONFLICT(id) DO NOTHING
-  `,[m.id||null,productId,m.type||'ADJUSTMENT',quantity,m.reference_type||null,m.reference_id||null,m.note||null,m.created_at||null]);
+    VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8,now()))
+  `,[movementId,productId,movementType,quantity,m.reference_type||null,m.reference_id||null,m.note||null,m.created_at||null]);
+  await client.query('UPDATE products SET current_stock=$1,updated_at=now() WHERE id=$2',[next,productId]);
 }
 
 async function applyCustomerPayment(client,event) {
