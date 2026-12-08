@@ -44,7 +44,7 @@ Both calls use `Authorization: Bearer <Bazaar relay token>`. The function enforc
 
 The Windows token endpoint and the Edge Function implement the authenticated relay transport contract. Android has not yet been switched to this transport. Its existing generic IndexedDB queue is not a valid relay event envelope, so it must not be forwarded as-is.
 
-A new phone's first full business snapshot is also not yet available from the relay. Initial bootstrap still requires the Windows API until a versioned snapshot/bootstrap protocol is implemented. The relay pull endpoint is incremental only.
+A new phone's first full business snapshot is served by the Windows API using a single PostgreSQL `REPEATABLE READ, READ ONLY` snapshot. It includes historical sales/items, returns/items, customer payments/allocations, stock movements, products, customers, expenses, categories and units. See `docs/MOBILE_BOOTSTRAP_PROTOCOL.md`. The relay pull endpoint remains incremental only, and the snapshot deliberately reports `relaySnapshot.complete=false` until a database-enforced barrier proves the matching relay high-water cursor.
 
 ## Important rollout constraints
 
