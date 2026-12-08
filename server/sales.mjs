@@ -328,6 +328,15 @@ export async function updateSale(id,payload) {
     const beforeGeneratedCustomerPayments=(await client.query(
       `SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id FOR UPDATE`, [id]
     )).rows;
+    const beforePaymentAllocations=beforeGeneratedCustomerPayments.length
+      ? (await client.query(
+          `SELECT * FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id FOR UPDATE`,
+          [beforeGeneratedCustomerPayments.map(row=>row.id)]
+        )).rows
+      : [];
+    const beforePayments=(await client.query(
+      `SELECT * FROM payments WHERE sale_id=$1 ORDER BY id FOR UPDATE`, [id]
+    )).rows;
     await removeSaleGeneratedCustomerPaymentTx(client, id);
     if (oldCustomerId) await rebalanceCustomerPaymentsTx(client, oldCustomerId);
 
@@ -409,6 +418,15 @@ export async function updateSale(id,payload) {
     const afterGeneratedCustomerPayments=(await client.query(
       `SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id`, [id]
     )).rows;
+    const afterPaymentAllocations=afterGeneratedCustomerPayments.length
+      ? (await client.query(
+          `SELECT * FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id`,
+          [afterGeneratedCustomerPayments.map(row=>row.id)]
+        )).rows
+      : [];
+    const afterPayments=(await client.query(
+      `SELECT * FROM payments WHERE sale_id=$1 ORDER BY id`, [id]
+    )).rows;
     await enqueueSaleOutboxTx(client, payload.syncContext, {
       saleId: id,
       eventType: 'sale.updated',
@@ -417,8 +435,8 @@ export async function updateSale(id,payload) {
       revision: {
         contractVersion: 1,
         revisionNo: nextRevisionNo,
-        before: { sale: existing, items: oldItems, generatedCustomerPayments: beforeGeneratedCustomerPayments },
-        after: { sale: updated, items: newItems, generatedCustomerPayments: afterGeneratedCustomerPayments }
+        before: { sale: existing, items: oldItems, payments: beforePayments, generatedCustomerPayments: beforeGeneratedCustomerPayments, paymentAllocations: beforePaymentAllocations },
+        after: { sale: updated, items: newItems, payments: afterPayments, generatedCustomerPayments: afterGeneratedCustomerPayments, paymentAllocations: afterPaymentAllocations }
       }
     });
 
