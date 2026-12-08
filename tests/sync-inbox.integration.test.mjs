@@ -389,7 +389,7 @@ test('local bootstrap advisory session lock blocks replicated PostgreSQL writes 
       .then(()=>{writeSettled=true;},error=>{writeError=error;writeSettled=true;});
     let waitingWriters=0;
     for(let attempt=0;attempt<20&&!waitingWriters;attempt++){
-      const waiting=await query(
+      const waiting=await lockClient.query(
         "SELECT COUNT(*)::int AS count FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'UPDATE products SET current_stock=current_stock+1%'"
       );
       waitingWriters=Number(waiting.rows[0]?.count||0);
