@@ -38,11 +38,11 @@ The response currently includes:
 
 This is **not** a relay cursor and must not be used to begin incremental pull.
 The local outbox sequence is diagnostic only; it is not the Supabase relay
-sequence. The current outbox worker can append events after a business
-transaction commits, and a concurrent transaction can be in flight while the
-snapshot is taken. Without a database-enforced write/barrier protocol, taking
-the relay's current maximum sequence could skip an event or replay an event
-already represented in the snapshot.
+sequence. The worker appends events after a business transaction commits. The database
+write barrier now closes the concurrent business-write/snapshot-cut race for
+its covered tables, but the snapshot does not yet wait for all pre-cut outbox
+events to reach the relay. Therefore the relay's current maximum sequence
+cannot safely be used as the bootstrap cursor.
 
 ## Database write barrier: implemented, not yet a complete relay barrier
 
@@ -65,9 +65,9 @@ disposable test database first and validate trigger coverage and lock behavior.
 
 `complete: true` is still prohibited. Remaining work:
 
-1. Add typed, idempotent outbox events for catalog category/unit writes and
-   Excel import changes (including stock deltas and barcode changes). These
-   currently mutate snapshot-visible tables without corresponding events.
+1. Verify the new typed category/unit and Excel-import events against the real
+   local schema on a disposable PostgreSQL database. Confirm product aliases,
+   opening-stock movements, and stock deltas are applied exactly once.
 2. Confirm every other snapshot-visible mutation has an event and a safe,
    transactional Android apply handler. In particular, Android currently
    blocks `sale.updated`.
