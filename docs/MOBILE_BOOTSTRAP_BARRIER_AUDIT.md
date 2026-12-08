@@ -26,6 +26,8 @@ Target branches:
 - `server/mobile-bootstrap-snapshot.mjs` and `listSales` include stable payment rows and the current sale revision number so Android can validate a revision after bootstrap or incremental refresh.
 - `tests/sync-inbox.integration.test.mjs` includes a PostgreSQL test for successful revision application, payment/debt reallocation, and a negative-stock revision that must leave all rows unchanged.
 
+The full customer ledger embedded in `sale.updated` is sensitive financial data. Relay pull therefore exposes this event only when the device token has both `sales.view` and `customers.view`; users with only one permission do not receive this revision event.
+
 ## Implemented on Android
 
 - `mobile.js` parses only version-1 sale revisions with complete before/after ledger snapshots.
