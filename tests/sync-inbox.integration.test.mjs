@@ -225,6 +225,24 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     [stockMovementId]
   )).rows[0].count);
   assert.equal(movementCount, 1);
+
+  // Reusing a movement ID with altered financial/stock data is a conflict,
+  // not a second adjustment and not a silent duplicate.
+  const tamperedAdjustment = {
+    ...adjustment,
+    quantity: 3,
+    movement: { ...adjustment.movement, quantity: 3 }
+  };
+  await enqueue(6, tag + '-stock-adjustment-tampered', 'stock.adjusted', 'stock_movement', stockMovementId, tamperedAdjustment);
+  const tamperedResult = await processSyncInbox(10);
+  assert.deepEqual(tamperedResult, { applied: 0, conflicts: 1, failed: 0 });
+  stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
+  assert.equal(stock, 5, 'conflicting movement reuse must leave stock unchanged');
+  const finalStatuses = (await query(
+    'SELECT status FROM sync_inbox WHERE store_id=$1 ORDER BY sequence',
+    [storeId]
+  )).rows.map(row => row.status);
+  assert.deepEqual(finalStatuses, ['applied', 'applied', 'conflict', 'applied', 'applied', 'conflict']);
 });
 
 test.after(cleanup);
