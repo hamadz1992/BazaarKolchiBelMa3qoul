@@ -350,7 +350,7 @@ async function applySaleUpdated(client,event) {
 
 
   const saleFields = [
-    ['id','id'],['invoice_number','text'],['customer_id','text'],['user_id','text'],['payment_method','text'],
+    ['id','id'],['invoice_number','text'],['customer_id','text'],['payment_method','text'],
     ['subtotal','number'],['discount','number'],['total','number'],['paid','number'],
     ['change_amount','number'],['status','text'],['created_at','date']
   ];
@@ -369,7 +369,7 @@ async function applySaleUpdated(client,event) {
     'SELECT * FROM payments WHERE sale_id=$1 ORDER BY id FOR UPDATE',[saleId]
   )).rows;
   const paymentFields = [
-    ['id','id'],['sale_id','id'],['method','text'],['amount','number'],['user_id','text'],['created_at','date']
+    ['id','id'],['sale_id','id'],['method','text'],['amount','number'],['created_at','date']
   ];
   assertSnapshotRows(currentPayments,before.payments,paymentFields,'Sale payments');
 
@@ -377,7 +377,7 @@ async function applySaleUpdated(client,event) {
     'SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id FOR UPDATE',[saleId]
   )).rows;
   const generatedFields = [
-    ['id','id'],['customer_id','text'],['amount','number'],['note','text'],['user_id','text'],
+    ['id','id'],['customer_id','text'],['amount','number'],['note','text'],
     ['source_sale_id','id'],['created_at','date']
   ];
   assertSnapshotRows(currentGenerated,before.generatedCustomerPayments,generatedFields,'Generated customer payments');
