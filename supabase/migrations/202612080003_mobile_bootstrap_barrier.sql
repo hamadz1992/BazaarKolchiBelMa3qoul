@@ -9,6 +9,7 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS public.sync_store_bootstrap_barriers (
   store_id UUID PRIMARY KEY,
   active_token TEXT,
+  expires_at TIMESTAMPTZ,
   started_sequence BIGINT NOT NULL DEFAULT 0 CHECK (started_sequence >= 0),
   started_at TIMESTAMPTZ,
   completed_at TIMESTAMPTZ,
@@ -47,6 +48,7 @@ DECLARE
   v_existing public.sync_events%ROWTYPE;
   v_sequence BIGINT;
   v_active_token TEXT;
+  v_expires_at TIMESTAMPTZ;
 BEGIN
   IF p_store_id IS NULL
      OR NULLIF(BTRIM(p_device_id), '') IS NULL
@@ -90,10 +92,17 @@ BEGIN
   WHERE store_id=p_store_id
   FOR UPDATE;
 
-  SELECT active_token INTO v_active_token
+  SELECT active_token,expires_at INTO v_active_token,v_expires_at
   FROM public.sync_store_bootstrap_barriers
   WHERE store_id=p_store_id
   FOR UPDATE;
+
+  IF v_active_token IS NOT NULL AND v_expires_at<=NOW() THEN
+    UPDATE public.sync_store_bootstrap_barriers
+    SET active_token=NULL,aborted_at=NOW(),updated_at=NOW()
+    WHERE store_id=p_store_id;
+    v_active_token:=NULL;
+  END IF;
 
   IF v_active_token IS NOT NULL
      AND p_bootstrap_token IS DISTINCT FROM v_active_token THEN
@@ -130,6 +139,7 @@ AS $$
 DECLARE
   v_sequence BIGINT;
   v_active_token TEXT;
+  v_expires_at TIMESTAMPTZ;
   v_token TEXT;
 BEGIN
   IF p_store_id IS NULL THEN RAISE EXCEPTION 'Store ID is required'; END IF;
@@ -144,22 +154,23 @@ BEGIN
   WHERE store_id=p_store_id
   FOR UPDATE;
 
-  SELECT active_token INTO v_active_token
+  SELECT active_token,expires_at INTO v_active_token,v_expires_at
   FROM public.sync_store_bootstrap_barriers
   WHERE store_id=p_store_id
   FOR UPDATE;
 
-  IF v_active_token IS NOT NULL THEN
+  IF v_active_token IS NOT NULL AND v_expires_at>NOW() THEN
     RAISE EXCEPTION 'A mobile bootstrap barrier is already active for this store';
   END IF;
 
   v_token := gen_random_uuid()::text;
   INSERT INTO public.sync_store_bootstrap_barriers(
-    store_id,active_token,started_sequence,started_at,completed_at,aborted_at,updated_at
+    store_id,active_token,expires_at,started_sequence,started_at,completed_at,aborted_at,updated_at
   )
-  VALUES(p_store_id,v_token,v_sequence,NOW(),NULL,NULL,NOW())
+  VALUES(p_store_id,v_token,NOW()+INTERVAL '15 minutes',v_sequence,NOW(),NULL,NULL,NOW())
   ON CONFLICT(store_id) DO UPDATE SET
     active_token=EXCLUDED.active_token,
+    expires_at=EXCLUDED.expires_at,
     started_sequence=EXCLUDED.started_sequence,
     started_at=EXCLUDED.started_at,
     completed_at=NULL,
@@ -182,6 +193,7 @@ AS $$
 DECLARE
   v_sequence BIGINT;
   v_active_token TEXT;
+  v_expires_at TIMESTAMPTZ;
   v_completed_at TIMESTAMPTZ;
 BEGIN
   SELECT last_sequence INTO v_sequence
@@ -190,11 +202,11 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Relay sequence row is missing'; END IF;
 
-  SELECT active_token INTO v_active_token
+  SELECT active_token,expires_at INTO v_active_token,v_expires_at
   FROM public.sync_store_bootstrap_barriers
   WHERE store_id=p_store_id
   FOR UPDATE;
-  IF v_active_token IS NULL OR v_active_token IS DISTINCT FROM p_bootstrap_token THEN
+  IF v_active_token IS NULL OR v_active_token IS DISTINCT FROM p_bootstrap_token OR v_expires_at<=NOW() THEN
     RAISE EXCEPTION 'Invalid or expired mobile bootstrap token';
   END IF;
 
