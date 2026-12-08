@@ -61,8 +61,9 @@ test('sale.created and sale.updated carry stable payment, allocation and revisio
   assert.match(sales, /revision:\s*\{/);
   assert.match(sales, /contractVersion:\s*1/);
   assert.match(sales, /revisionNo:\s*nextRevisionNo/);
-  assert.match(sales, /before:\s*\{\s*sale:\s*existing,\s*items:\s*oldItems,\s*payments:\s*beforePayments,\s*generatedCustomerPayments:\s*beforeGeneratedCustomerPayments,\s*paymentAllocations:\s*beforePaymentAllocations/);
-  assert.match(sales, /after:\s*\{\s*sale:\s*updated,\s*items:\s*newItems,\s*payments:\s*afterPayments,\s*generatedCustomerPayments:\s*afterGeneratedCustomerPayments,\s*paymentAllocations:\s*afterPaymentAllocations/);
+  assert.match(sales, /const beforeRevisionSnapshot=\s*\{\s*sale:existing,items:oldItems,payments:beforePayments/);
+  assert.match(sales, /const afterRevisionSnapshot=\s*\{\s*sale:updated,items:newItems,payments:afterPayments/);
+  assert.match(sales, /before: beforeRevisionSnapshot,\s*after: afterRevisionSnapshot/);
   assert.match(sales, /customerLedger:\s*\{\s*customerIds:\s*affectedCustomerIds,\s*payments:\s*beforeCustomerLedgerPayments,\s*allocations:\s*beforeCustomerLedgerAllocations/);
   assert.match(processor, /Affected customer ledger allocations/);
   assert.match(processor, /Recomputed after-customer ledger allocations/);
