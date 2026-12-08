@@ -1,4 +1,5 @@
-import { query } from './db.mjs';
+import { query, withTransaction } from './db.mjs';
+import { getWindowsDeviceId } from './sync-identity.mjs';
 
 const INTERVAL_MS = Math.max(1000, Number(process.env.SUPABASE_SYNC_INTERVAL_MS || 5000));
 const BATCH_SIZE = Math.min(500, Math.max(1, Number(process.env.SUPABASE_SYNC_BATCH_SIZE || 100)));
@@ -80,6 +81,53 @@ async function deliver(config, event) {
   }
 }
 
+async function receiveBatch(config) {
+  const identity = await query(`SELECT store_id FROM store_sync_identity WHERE singleton=TRUE`);
+  const storeId = identity.rows[0]?.store_id;
+  if (!storeId) throw new Error('Store sync identity is missing.');
+  const ownDeviceId = await getWindowsDeviceId();
+  const cursorResult = await query(`SELECT last_sequence FROM sync_relay_cursors WHERE store_id=$1`, [storeId]);
+  const cursor = Number(cursorResult.rows[0]?.last_sequence || 0);
+  const filters = new URLSearchParams({
+    select: 'store_id,device_id,operation_id,sequence,entity_type,entity_id,event_type,schema_version,aggregate_version,payload,actor_user_id,created_at',
+    store_id: `eq.${storeId}`,
+    sequence: `gt.${cursor}`,
+    order: 'sequence.asc',
+    limit: String(BATCH_SIZE)
+  });
+  const events = await relayRequest(config, `sync_events?${filters.toString()}`);
+  if (!Array.isArray(events) || events.length === 0) return;
+
+  await withTransaction(async client => {
+    let maxSequence = cursor;
+    for (const event of events) {
+      const sequence = Number(event.sequence);
+      if (!Number.isSafeInteger(sequence) || sequence <= 0) throw new Error('Relay returned an invalid event sequence.');
+      maxSequence = Math.max(maxSequence, sequence);
+      if (event.device_id === ownDeviceId) continue;
+      await client.query(`
+        INSERT INTO sync_inbox(
+          store_id,source_device_id,operation_id,sequence,entity_type,entity_id,
+          event_type,schema_version,aggregate_version,payload,actor_user_id,source_created_at
+        )
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12)
+        ON CONFLICT(store_id,source_device_id,operation_id) DO NOTHING
+      `, [
+        event.store_id,event.device_id,event.operation_id,sequence,event.entity_type,
+        event.entity_id,event.event_type,event.schema_version || 1,event.aggregate_version,
+        JSON.stringify(event.payload),event.actor_user_id,event.created_at
+      ]);
+    }
+    await client.query(`
+      INSERT INTO sync_relay_cursors(store_id,last_sequence,updated_at)
+      VALUES($1,$2,now())
+      ON CONFLICT(store_id) DO UPDATE SET
+        last_sequence=GREATEST(sync_relay_cursors.last_sequence,EXCLUDED.last_sequence),
+        updated_at=now()
+    `, [storeId,maxSequence]);
+  });
+}
+
 async function runBatch() {
   const config = relayConfig();
   if (!config || running) return;
@@ -113,6 +161,11 @@ async function runBatch() {
         `, [event.id, message]);
         console.error(`[sync-relay] delivery failed for ${event.operation_id}: ${message}`);
       }
+    }
+    try {
+      await receiveBatch(config);
+    } catch (error) {
+      console.error('[sync-relay] inbound receive failed:', error?.message || error);
     }
   } catch (error) {
     console.error('[sync-relay] worker error:', error?.message || error);
