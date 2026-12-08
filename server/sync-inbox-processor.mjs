@@ -215,7 +215,21 @@ async function applySaleCreated(client,event) {
       `,[item.productId,-Number(item.quantity),sale.id]);
     }
   }
-  await client.query('INSERT INTO payments(sale_id,method,amount,user_id) VALUES($1,$2,$3,NULL)',[sale.id,sale.payment_method||'cash',Number(sale.paid||0)]);
+  const paymentRows=event.payload?.payments;
+  if (Array.isArray(paymentRows)) {
+    for (const payment of paymentRows) {
+      if (!payment?.id || String(payment.sale_id)!==String(sale.id) ||
+          !Number.isFinite(Number(payment.amount)) || Number(payment.amount)<0) {
+        throw conflict('Sale payment snapshot is invalid or is not linked to this sale.');
+      }
+      await client.query(
+        'INSERT INTO payments(id,sale_id,method,amount,user_id,created_at) VALUES($1,$2,$3,$4,NULL,COALESCE($5,now()))',
+        [payment.id,sale.id,payment.method||sale.payment_method||'cash',Number(payment.amount),payment.created_at||null]
+      );
+    }
+  } else {
+    await client.query('INSERT INTO payments(sale_id,method,amount,user_id) VALUES($1,$2,$3,NULL)',[sale.id,sale.payment_method||'cash',Number(sale.paid||0)]);
+  }
 
   const generatedPayments=event.payload?.generatedCustomerPayments;
   if(!Array.isArray(generatedPayments))
@@ -242,6 +256,213 @@ async function applySaleCreated(client,event) {
     }
   }
   if(sale.customer_id) await rebalanceCustomerPaymentsTx(client,sale.customer_id);
+}
+
+
+function normalizedSnapshotValue(value, kind) {
+  if (value === undefined || value === null) return null;
+  if (kind === 'number') {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : 'invalid:' + String(value);
+  }
+  if (kind === 'date') {
+    const time = new Date(value).getTime();
+    return Number.isFinite(time) ? time : 'invalid:' + String(value);
+  }
+  return String(value);
+}
+
+function assertSnapshotRows(actual, expected, fields, label) {
+  if (!Array.isArray(expected)) throw conflict(label + ' snapshot is missing.');
+  const normalize = row => fields.map(([field, kind]) => normalizedSnapshotValue(row?.[field], kind));
+  const sort = rows => [...rows].sort((a,b)=>
+    String(a.id||a.customer_payment_id||'').localeCompare(String(b.id||b.customer_payment_id||'')) ||
+    String(a.sale_id||'').localeCompare(String(b.sale_id||'')));
+  if (JSON.stringify(sort(actual).map(normalize)) !== JSON.stringify(sort(expected).map(normalize))) {
+    throw conflict(label + ' differs from the revision before-snapshot; refusing to overwrite divergent local data.');
+  }
+}
+
+async function applySaleUpdated(client,event) {
+  const revision = event.payload?.revision;
+  const before = revision?.before;
+  const after = revision?.after;
+  if (revision?.contractVersion !== 1 || !Number.isSafeInteger(Number(revision.revisionNo)) ||
+      Number(revision.revisionNo) < 1 || !before?.sale?.id || !after?.sale?.id ||
+      String(before.sale.id) !== String(after.sale.id) ||
+      !Array.isArray(before.items) || !Array.isArray(after.items) ||
+      !Array.isArray(before.payments) || !Array.isArray(after.payments) ||
+      !Array.isArray(before.generatedCustomerPayments) || !Array.isArray(after.generatedCustomerPayments) ||
+      !Array.isArray(before.paymentAllocations) || !Array.isArray(after.paymentAllocations)) {
+    throw conflict('Sale update revision contract is incomplete or unsupported.');
+  }
+
+  const saleId = String(after.sale.id);
+  const current = (await client.query('SELECT * FROM sales WHERE id=$1 FOR UPDATE',[saleId])).rows[0];
+  if (!current) throw conflict('Cannot update a sale that is not present locally.');
+  if (current.status === 'cancelled') throw conflict('Cannot revise a cancelled sale.');
+  const hasReturns = (await client.query(
+    'SELECT EXISTS(SELECT 1 FROM returns WHERE sale_id=$1) AS has_returns',[saleId]
+  )).rows[0]?.has_returns;
+  if (hasReturns) throw conflict('Sale update is not allowed after a return; no stock or ledger rows were changed.');
+
+  const saleFields = [
+    ['id','id'],['invoice_number','text'],['customer_id','text'],['payment_method','text'],
+    ['subtotal','number'],['discount','number'],['total','number'],['paid','number'],
+    ['change_amount','number'],['status','text'],['created_at','date']
+  ];
+  assertSnapshotRows([current],[before.sale],saleFields,'Sale header');
+
+  const currentItems = (await client.query(
+    'SELECT * FROM sale_items WHERE sale_id=$1 ORDER BY id FOR UPDATE',[saleId]
+  )).rows;
+  const itemFields = [
+    ['id','id'],['sale_id','id'],['product_id','text'],['product_name','text'],['barcode','text'],
+    ['unit_price','number'],['purchase_price','number'],['quantity','number'],['line_total','number'],['item_type','text']
+  ];
+  assertSnapshotRows(currentItems,before.items,itemFields,'Sale items');
+
+  const currentPayments = (await client.query(
+    'SELECT * FROM payments WHERE sale_id=$1 ORDER BY id FOR UPDATE',[saleId]
+  )).rows;
+  const paymentFields = [
+    ['id','id'],['sale_id','id'],['method','text'],['amount','number'],['created_at','date']
+  ];
+  assertSnapshotRows(currentPayments,before.payments,paymentFields,'Sale payments');
+
+  const currentGenerated = (await client.query(
+    'SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id FOR UPDATE',[saleId]
+  )).rows;
+  const generatedFields = [
+    ['id','id'],['customer_id','text'],['amount','number'],['note','text'],
+    ['source_sale_id','id'],['created_at','date']
+  ];
+  assertSnapshotRows(currentGenerated,before.generatedCustomerPayments,generatedFields,'Generated customer payments');
+
+  const beforeGeneratedIds = before.generatedCustomerPayments.map(row=>row.id);
+  const currentAllocations = beforeGeneratedIds.length
+    ? (await client.query(
+        'SELECT id,customer_payment_id,sale_id,amount FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id FOR UPDATE',
+        [beforeGeneratedIds]
+      )).rows
+    : [];
+  const allocationFields = [
+    ['customer_payment_id','id'],['sale_id','id'],['amount','number']
+  ];
+  assertSnapshotRows(currentAllocations,before.paymentAllocations,allocationFields,'Generated payment allocations');
+
+  const oldCustomerId = current.customer_id ? String(current.customer_id) : null;
+  const newCustomerId = after.sale.customer_id ? String(after.sale.customer_id) : null;
+  if (newCustomerId) {
+    const customer = (await client.query('SELECT id FROM customers WHERE id=$1 FOR UPDATE',[newCustomerId])).rows[0];
+    if (!customer) throw conflict('Sale revision references a customer that has not arrived.');
+  }
+
+  const aggregateQuantities = items => {
+    const map = new Map();
+    for (const item of items) {
+      const productId = item.product_id || item.productId || null;
+      const kind = item.item_type || item.itemType || (productId ? 'product' : 'direct_amount');
+      if (kind !== 'product' || !productId) continue;
+      const quantity = Number(item.quantity);
+      if (!Number.isFinite(quantity) || quantity <= 0) throw conflict('Sale revision contains an invalid product quantity.');
+      map.set(String(productId),(map.get(String(productId))||0)+quantity);
+    }
+    return map;
+  };
+  const oldQuantities = aggregateQuantities(before.items);
+  const newQuantities = aggregateQuantities(after.items);
+  const productIds = [...new Set([...oldQuantities.keys(),...newQuantities.keys()])].sort();
+  const productRows = productIds.length
+    ? (await client.query('SELECT id,current_stock FROM products WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',[productIds])).rows
+    : [];
+  if (productRows.length !== productIds.length) throw conflict('Sale revision references a product that is not present locally.');
+  const stockByProduct = new Map(productRows.map(row=>[String(row.id),Number(row.current_stock)]));
+  for (const productId of productIds) {
+    const delta = (oldQuantities.get(productId)||0) - (newQuantities.get(productId)||0);
+    const currentStock = stockByProduct.get(productId);
+    if (!Number.isFinite(currentStock) || currentStock + delta < 0) {
+      throw conflict('Sale revision would make stock negative for product ' + productId + '.');
+    }
+  }
+
+  for (const item of after.items) {
+    if (!item?.id || String(item.sale_id)!==saleId ||
+        !Number.isFinite(Number(item.quantity)) || Number(item.quantity)<=0) {
+      throw conflict('Sale revision after-items are invalid or missing stable IDs.');
+    }
+  }
+  for (const payment of after.payments) {
+    if (!payment?.id || String(payment.sale_id)!==saleId ||
+        !Number.isFinite(Number(payment.amount)) || Number(payment.amount)<0) {
+      throw conflict('Sale revision after-payment rows are invalid.');
+    }
+  }
+  for (const payment of after.generatedCustomerPayments) {
+    if (!payment?.id || !newCustomerId || String(payment.source_sale_id)!==saleId ||
+        String(payment.customer_id)!==newCustomerId || !Number.isFinite(Number(payment.amount)) ||
+        Number(payment.amount)<=0) {
+      throw conflict('Sale revision generated debt-settlement rows are invalid.');
+    }
+  }
+
+  await client.query('DELETE FROM customer_payments WHERE source_sale_id=$1',[saleId]);
+  await client.query('DELETE FROM payments WHERE sale_id=$1',[saleId]);
+  await client.query('DELETE FROM sale_items WHERE sale_id=$1',[saleId]);
+
+  await client.query(
+    'UPDATE sales SET customer_id=$2,payment_method=$3,subtotal=$4,discount=$5,total=$6,paid=$7,change_amount=$8,status=$9,updated_at=COALESCE($10,now()) WHERE id=$1',
+    [saleId,newCustomerId,after.sale.payment_method,after.sale.subtotal,after.sale.discount,
+      after.sale.total,after.sale.paid,after.sale.change_amount,after.sale.status,after.sale.updated_at||null]
+  );
+
+  for (const item of after.items) {
+    await client.query(
+      'INSERT INTO sale_items(id,sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [item.id,saleId,item.product_id||null,item.product_name,item.barcode||null,item.unit_price,
+        item.purchase_price,item.quantity,item.line_total,item.item_type||'product']
+    );
+  }
+  for (const payment of after.payments) {
+    await client.query(
+      'INSERT INTO payments(id,sale_id,method,amount,user_id,created_at) VALUES($1,$2,$3,$4,NULL,COALESCE($5,now()))',
+      [payment.id,saleId,payment.method,Number(payment.amount),payment.created_at||null]
+    );
+  }
+  for (const payment of after.generatedCustomerPayments) {
+    await client.query(
+      'INSERT INTO customer_payments(id,customer_id,amount,note,user_id,source_sale_id,created_at) VALUES($1,$2,$3,$4,NULL,$5,COALESCE($6,now()))',
+      [payment.id,payment.customer_id,Number(payment.amount),payment.note||null,saleId,payment.created_at||null]
+    );
+  }
+
+  for (const productId of productIds) {
+    const delta = (oldQuantities.get(productId)||0) - (newQuantities.get(productId)||0);
+    if (delta === 0) continue;
+    await client.query('UPDATE products SET current_stock=current_stock+$1,updated_at=now() WHERE id=$2',[delta,productId]);
+    await client.query(
+      "INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note) VALUES($1,'EDIT_SYNC',$2,'sale',$3,'مزامنة تعديل فاتورة')",
+      [productId,delta,saleId]
+    );
+  }
+
+  const customerIds = [...new Set([oldCustomerId,newCustomerId].filter(Boolean))].sort();
+  for (const customerId of customerIds) await rebalanceCustomerPaymentsTx(client,customerId);
+
+  const afterGeneratedIds = after.generatedCustomerPayments.map(row=>row.id);
+  const appliedAllocations = afterGeneratedIds.length
+    ? (await client.query(
+        'SELECT id,customer_payment_id,sale_id,amount FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id',
+        [afterGeneratedIds]
+      )).rows
+    : [];
+  assertSnapshotRows(appliedAllocations,after.paymentAllocations,allocationFields,'Recomputed after-payment allocations');
+
+  await client.query(
+    'INSERT INTO sale_revisions(sale_id,revision_no,changed_by,reason,old_payload,new_payload) VALUES($1,$2,NULL,$3,$4::jsonb,$5::jsonb)',
+    [saleId,Number(revision.revisionNo),revision.reason||'Synchronized sale revision',
+      JSON.stringify(before),JSON.stringify(after)]
+  );
 }
 
 async function applySaleCancelled(client,event) {
@@ -350,14 +571,7 @@ async function dispatch(client,event) {
       return;
     }
     case 'sale.created': return applySaleCreated(client,event);
-    case 'sale.updated':
-      // An update replaces sale items, stock movements, payments and may move
-      // customer debt between accounts. The current event snapshot does not
-      // include the old revision or the exact generated customer-payment
-      // allocation, so replaying it as an overwrite would corrupt accounting.
-      // Keep it visible as a terminal conflict until the producer emits a
-      // complete, revisioned before/after settlement snapshot.
-      throw conflict('Sale update requires a revisioned before/after snapshot including customer-payment settlement; no local data was changed.');
+    case 'sale.updated': return applySaleUpdated(client,event);
     case 'sale.cancelled': return applySaleCancelled(client,event);
     default: throw conflict(`Unsupported inbound event type: ${event.event_type}`);
   }
