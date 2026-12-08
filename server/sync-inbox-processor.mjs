@@ -70,7 +70,7 @@ async function applyStockAdjustment(client,event) {
   const m=p.movement||{};
   await client.query(`
     INSERT INTO stock_movements(id,product_id,type,quantity,reference_type,reference_id,note,created_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8,now()))
+    VALUES(COALESCE($1,gen_random_uuid()),$2,$3,$4,$5,$6,$7,COALESCE($8,now()))
     ON CONFLICT(id) DO NOTHING
   `,[m.id||null,productId,m.type||'ADJUSTMENT',quantity,m.reference_type||null,m.reference_id||null,m.note||null,m.created_at||null]);
 }
@@ -196,7 +196,7 @@ export async function processSyncInbox(batchSize=25) {
       applied++;
     } catch(error) {
       const message=String(error?.message||error).slice(0,2000);
-      const isConflict=error?.syncConflict===true || Number(error?.statusCode)===409;
+      const isConflict=error?.syncConflict===true || Number(error?.statusCode)===409 || error?.code==='23505' || error?.code==='23503';
       await query(`
         UPDATE sync_inbox SET status=$2,attempts=attempts+1,last_error=$3,
           next_attempt_at=CASE WHEN $2='failed'
