@@ -366,4 +366,38 @@ test('revisioned sale update atomically replaces items, payments and debt settle
   assert.equal(laterStatus,'received','later events must not pass an earlier conflict');
 });
 
+test('local bootstrap advisory session lock blocks replicated PostgreSQL writes until release', async () => {
+  const productId=crypto.randomUUID();
+  const lockKey='bazaar-mobile-bootstrap:'+storeId;
+  const lockClient=await pool.connect();
+  let lockHeld=false;
+  let writeSettled=false;
+  let writeError=null;
+  try{
+    await query(
+      'INSERT INTO products(id,name,purchase_price,sale_price,current_stock) VALUES($1,$2,1,2,5)',
+      [productId,tag+'-bootstrap-lock']
+    );
+    await lockClient.query('SELECT pg_advisory_lock(hashtextextended($1,0))',[lockKey]);
+    lockHeld=true;
+    const writePromise=query('UPDATE products SET current_stock=current_stock+1 WHERE id=$1',[productId])
+      .then(()=>{writeSettled=true;},error=>{writeError=error;writeSettled=true;});
+    await new Promise(resolve=>setTimeout(resolve,100));
+    assert.equal(writeSettled,false,'replicated write must wait behind the bootstrap session lock');
+    const unlocked=await lockClient.query('SELECT pg_advisory_unlock(hashtextextended($1,0)) AS unlocked',[lockKey]);
+    lockHeld=false;
+    assert.equal(unlocked.rows[0].unlocked,true);
+    await writePromise;
+    if(writeError)throw writeError;
+    assert.equal(writeSettled,true);
+    assert.equal(Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock),6);
+  }finally{
+    if(lockHeld){
+      await lockClient.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[lockKey]).catch(()=>{});
+    }
+    lockClient.release();
+    await query('DELETE FROM products WHERE id=$1',[productId]).catch(()=>{});
+  }
+});
+
 test.after(cleanup);
