@@ -649,7 +649,7 @@ export async function importXlsx(buffer, userId) {
       await emit(c, {
         entityType: 'product', entityId: productId,
         eventType: oldStock === null ? 'product.created' : 'product.updated',
-        payload: { product: productRow, barcodes: [productRow.barcode,...aliases].filter(Boolean) },
+        payload: { product: { ...productRow, current_stock: oldStock === null && movement ? 0 : productRow.current_stock }, barcodes: [productRow.barcode,...aliases].filter(Boolean) },
         userId
       });
       if (movement) {
