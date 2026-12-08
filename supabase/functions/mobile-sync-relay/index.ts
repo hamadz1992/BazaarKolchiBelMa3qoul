@@ -74,6 +74,20 @@ const EVENT_PERMISSION: Record<string, string> = {
   "sale.cancelled": "sales.cancel",
 };
 
+const EVENT_ENTITY_TYPE: Record<string, string> = {
+  "product.created": "product", "product.updated": "product",
+  "product.price_updated": "product", "product.deleted": "product",
+  "customer.created": "customer", "customer.updated": "customer",
+  "customer.activated": "customer", "customer.deactivated": "customer",
+  "stock.adjusted": "inventory_adjustment",
+  "customer_payment.created": "customer_payment",
+  "customer_payment.updated": "customer_payment",
+  "customer_payment.deleted": "customer_payment",
+  "expense.created": "expense", "expense.cancelled": "expense",
+  "return.created": "return", "product.returned": "return",
+  "sale.created": "sale", "sale.updated": "sale", "sale.cancelled": "sale",
+};
+
 function hasPermission(claims: Record<string, unknown>, permission: string) {
   return (claims.permissions as unknown[]).includes(permission);
 }
@@ -127,7 +141,13 @@ Deno.serve(async (request: Request) => {
           .filter(([permission]) => hasPermission(claims, permission))
           .flatMap(([, types]) => types)
       )];
-      if (!permittedTypes.length) return response(200, { events: [], nextCursor: after });
+      if (!permittedTypes.length) {
+        const highWater = await relayFetch("sync_events?select=sequence&store_id=eq." +
+          encodeURIComponent(String(claims.store_id)) + "&order=sequence.desc&limit=1");
+        const cursor = Array.isArray(highWater) && highWater.length
+          ? Math.max(after, Number(highWater[0].sequence)) : after;
+        return response(200, { events: [], nextCursor: cursor });
+      }
       const params = new URLSearchParams({
         select: "store_id,device_id,operation_id,sequence,entity_type,entity_id,event_type,schema_version,aggregate_version,payload,actor_user_id,created_at",
         store_id: "eq." + String(claims.store_id),
@@ -138,9 +158,16 @@ Deno.serve(async (request: Request) => {
         limit: String(limit),
       });
       const events = await relayFetch("sync_events?" + params.toString());
-      const nextCursor = Array.isArray(events) && events.length
+      let nextCursor = Array.isArray(events) && events.length
         ? Math.max(after, ...events.map((event: Record<string, unknown>) => Number(event.sequence)))
         : after;
+      if (!Array.isArray(events) || events.length === 0) {
+        const highWater = await relayFetch("sync_events?select=sequence&store_id=eq." +
+          encodeURIComponent(String(claims.store_id)) + "&order=sequence.desc&limit=1");
+        if (Array.isArray(highWater) && highWater.length) {
+          nextCursor = Math.max(nextCursor, Number(highWater[0].sequence));
+        }
+      }
       return response(200, { events, nextCursor });
     }
 
@@ -150,7 +177,8 @@ Deno.serve(async (request: Request) => {
       if (!permission || !hasPermission(claims, permission)) {
         return response(403, { error: "This event is not permitted for this account." });
       }
-      if (String(event.device_id || "") !== String(claims.device_id) ||
+      if (String(event.entity_type || "") !== EVENT_ENTITY_TYPE[String(event.event_type || "")] ||
+          String(event.device_id || "") !== String(claims.device_id) ||
           String(event.store_id || "") !== String(claims.store_id) ||
           String(event.actor_user_id || "") !== String(claims.sub) ||
           !String(event.operation_id || "").trim() ||
