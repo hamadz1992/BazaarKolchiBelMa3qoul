@@ -1,6 +1,6 @@
 # Mobile bootstrap barrier audit
 
-Status: **not implemented; full relay bootstrap remains disabled**.
+Status: **database write barrier implemented in migration 036 and wired into the snapshot read cut; full relay bootstrap remains disabled pending event-coverage and relay-boundary work**.
 
 Target branch: `feature/supabase-relay-api`
 
@@ -11,6 +11,22 @@ Target branch: `feature/supabase-relay-api`
 3. `server/mobile-bootstrap-snapshot.mjs` currently uses a read-only repeatable-read transaction and reads `sync_outbox.MAX(sequence)`. That is a consistent PostgreSQL read cut, but it is not a proof that every business mutation represented in the cut has a committed outbox event included in the boundary.
 4. The original `server/supabase-sync-worker.mjs` delivery loop could continue after an earlier event failed, allowing a later local sequence to be appended first. This was corrected on this branch: the worker now selects the earliest unsent rows regardless of retry due-time, stops at the first not-yet-due or non-pending row, and stops the batch on the first delivery failure. This prevents new gaps from being introduced by that loop. It does not repair any out-of-order relay history that may already exist, and multi-process worker exclusion still needs verification.
 5. The current bootstrap response correctly reports `relaySnapshot.complete: false` with `relay-barrier-not-established`. Do not change this to true based only on the local outbox maximum or on a repeatable-read snapshot.
+
+## Implemented on this branch
+
+- Added `database/migrations/036_mobile_bootstrap_write_barrier.sql`.
+- The migration creates `mobile_bootstrap_write_barrier()` and BEFORE-row triggers for categories, units, products, product_barcodes, customers, sales, sale_items, payments, stock_movements, returns, return_items, customer_payments, customer_payment_allocations, and expenses.
+- Every affected write transaction acquires the same per-store transaction-scoped advisory lock before changing its first covered row and holds it through commit/rollback. This also covers Excel imports and inbound sync application for those tables without relying on their JavaScript call sites.
+- `server/mobile-bootstrap-snapshot.mjs` detects the installed trigger function, acquires the matching session-level advisory lock before opening its repeatable-read, read-only transaction, and releases it afterward. If PostgreSQL cannot confirm unlock, the pooled connection is destroyed so a session lock cannot leak into the pool.
+- The lock only establishes a consistent local snapshot cut. It is not yet held through relay drain/high-water capture, and it does not prove every mutation has a corresponding outbox event. Therefore `relaySnapshot.complete` remains false.
+
+## Event-coverage gaps found
+
+- `server/catalog.mjs` writes categories and units directly without enqueueing relay events.
+- `server/excel.mjs` can create/update categories, units, products, barcodes, and stock movements in one transaction without emitting corresponding typed outbox events.
+- `server/sales.mjs` has a revisioned sale update path that emits `sale.updated`, but the Android inbound handler currently retains that event as blocked/conflict pending a safe revisioned handler.
+- The trigger migration intentionally covers the historical snapshot's replicated tables. User-specific favorites, print/store settings, suppliers, supplier debts/payments, audit records, and removed cash-register tables are outside this mobile business snapshot and are not trigger-covered.
+- Before enabling complete bootstrap, add idempotent typed events for catalog and import mutations (including tombstones/soft-deletes where relevant), and verify every event payload and inbound apply path. Decide explicitly whether supplier data belongs in the mobile scope; it is currently excluded.
 
 ## Required barrier design
 
