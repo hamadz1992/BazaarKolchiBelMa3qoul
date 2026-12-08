@@ -333,9 +333,7 @@ async function runBatch() {
       return;
     }
 
-    const result=await query('SELECT id,store_id,device_id,operation_id,sequence,entity_type,entity_id,
-             event_type,schema_version,aggregate_version,payload,actor_user_id,created_at,
-             status,next_attempt_at FROM sync_outbox WHERE status <> 'sent' ORDER BY sequence LIMIT $1',[BATCH_SIZE]);
+    const result=await query("SELECT id,store_id,device_id,operation_id,sequence,entity_type,entity_id,\n             event_type,schema_version,aggregate_version,payload,actor_user_id,created_at,\n             status,next_attempt_at FROM sync_outbox WHERE status <> 'sent' ORDER BY sequence LIMIT $1",[BATCH_SIZE]);
 
     for(const event of result.rows){
       if(event.status!=='pending'){
