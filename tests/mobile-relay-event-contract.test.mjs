@@ -75,6 +75,9 @@ test('sale.created and sale.updated carry stable payment, allocation and revisio
   assert.match(worker, /flushOutboxThrough/);
   assert.match(worker, /rpc\/complete_mobile_bootstrap/);
   assert.match(worker, /status,next_attempt_at/);
+  assert.match(worker, /pg_try_advisory_lock/);
+  assert.match(worker, /locallyApplied/);
+  assert.match(worker, /outbound paused until the inbound sequence is fully applied/);
   assert.match(snapshot, /expectedLocalOutboxSequence/);
   assert.match(snapshot, /onSnapshotReady/);
   assert.match(worker, /relay_sequence/);
