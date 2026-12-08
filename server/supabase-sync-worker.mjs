@@ -1,6 +1,7 @@
 import { query, withTransaction } from './db.mjs';
 import { getWindowsDeviceId } from './sync-identity.mjs';
 import { processSyncInbox } from './sync-inbox-processor.mjs';
+import { createMobileBootstrapSnapshot } from './mobile-bootstrap-snapshot.mjs';
 
 const INTERVAL_MS = Math.max(1000, Number(process.env.SUPABASE_SYNC_INTERVAL_MS || 5000));
 const BATCH_SIZE = Math.min(500, Math.max(1, Number(process.env.SUPABASE_SYNC_BATCH_SIZE || 100)));
@@ -46,7 +47,7 @@ async function relayRequest(config, path, options = {}) {
   try { return JSON.parse(body); } catch { return body; }
 }
 
-async function deliver(config, event) {
+async function deliver(config, event, bootstrapToken = null) {
   const request = {
     p_store_id: String(event.store_id),
     p_device_id: event.device_id,
@@ -58,7 +59,8 @@ async function deliver(config, event) {
     p_aggregate_version: event.aggregate_version == null ? null : String(event.aggregate_version),
     p_payload: event.payload,
     p_actor_user_id: event.actor_user_id || null,
-    p_created_at: event.created_at || null
+    p_created_at: event.created_at || null,
+    p_bootstrap_token: bootstrapToken
   };
   const inserted = await relayRequest(config, 'rpc/append_sync_event', {
     method: 'POST',
@@ -135,6 +137,96 @@ async function receiveBatch(config) {
       console.info(`[sync-relay] ignored ${ignoredTestEvents} test-only relay event(s).`);
     }
   });
+}
+
+
+async function drainRelayThrough(config, storeId, targetSequence) {
+  const target=Number(targetSequence);
+  if(!Number.isSafeInteger(target)||target<0)throw new Error('Invalid relay barrier start sequence.');
+  for(let attempt=0;attempt<10000;attempt++){
+    const cursorResult=await query('SELECT last_sequence FROM sync_relay_cursors WHERE store_id=$1',[storeId]);
+    const cursor=Number(cursorResult.rows[0]?.last_sequence||0);
+    if(cursor>=target)break;
+    await receiveBatch(config);
+    const afterResult=await query('SELECT last_sequence FROM sync_relay_cursors WHERE store_id=$1',[storeId]);
+    const after=Number(afterResult.rows[0]?.last_sequence||0);
+    if(after<=cursor)throw new Error('Relay inbound cursor did not advance to the bootstrap barrier.');
+    await query("UPDATE sync_inbox SET next_attempt_at=now() WHERE store_id=$1 AND sequence<=$2 AND status='failed'",[storeId,target]);
+    const processed=await processSyncInbox(BATCH_SIZE);
+    if(processed.conflicts||processed.failed)throw new Error('Pre-bootstrap relay events could not all be applied; conflicts='+processed.conflicts+', failed='+processed.failed+'.');
+  }
+  const cursorResult=await query('SELECT last_sequence FROM sync_relay_cursors WHERE store_id=$1',[storeId]);
+  if(Number(cursorResult.rows[0]?.last_sequence||0)<target)throw new Error('Relay inbound drain exceeded its safety iteration limit.');
+  const unresolved=await query("SELECT COUNT(*)::bigint AS count FROM sync_inbox WHERE store_id=$1 AND sequence<=$2 AND status<>'applied'",[storeId,target]);
+  if(Number(unresolved.rows[0]?.count||0)!==0)throw new Error('At least one pre-bootstrap remote event is not applied locally.');
+}
+
+async function flushOutboxThrough(config, storeId, highWater, bootstrapToken) {
+  const target=String(highWater);
+  const rows=await query(
+    "SELECT id,store_id,device_id,operation_id,sequence,entity_type,entity_id,event_type,schema_version,aggregate_version,payload,actor_user_id,created_at,status FROM sync_outbox WHERE store_id=$1 AND sequence<=$2 AND status<>'sent' ORDER BY sequence",
+    [storeId,target]
+  );
+  for(const event of rows.rows){
+    try{
+      await deliver(config,event,bootstrapToken);
+      await query("UPDATE sync_outbox SET status='sent',attempts=attempts+1,sent_at=now(),last_error=NULL WHERE id=$1",[event.id]);
+    }catch(error){
+      const message=String(error?.message||error).slice(0,2000);
+      await query("UPDATE sync_outbox SET status='pending',attempts=attempts+1,next_attempt_at=now(),last_error=$2 WHERE id=$1",[event.id,message]);
+      throw new Error('Could not relay local outbox sequence '+event.sequence+': '+message);
+    }
+  }
+  const verification=await query(
+    "SELECT COUNT(*)::bigint AS row_count,COALESCE(MAX(sequence),0)::bigint AS max_sequence,COUNT(*) FILTER (WHERE status<>'sent')::bigint AS unsent FROM sync_outbox WHERE store_id=$1 AND sequence<=$2",
+    [storeId,target]
+  );
+  const rowCount=Number(verification.rows[0]?.row_count||0);
+  const maxSequence=String(verification.rows[0]?.max_sequence||'0');
+  const unsent=Number(verification.rows[0]?.unsent||0);
+  if(maxSequence!==target||rowCount!==Number(target)||unsent!==0)throw new Error('Local outbox is not contiguous and fully relayed through sequence '+target+'.');
+}
+
+export async function createCoordinatedMobileBootstrapSnapshot({can}) {
+  const config=relayConfig();
+  if(!config||running)return createMobileBootstrapSnapshot({can});
+  running=true;
+  let barrier=null;
+  try{
+    const identity=await query('SELECT store_id FROM store_sync_identity WHERE singleton=TRUE');
+    const storeId=identity.rows[0]?.store_id;
+    if(!storeId)throw new Error('Local store sync identity is missing.');
+    const begun=await relayRequest(config,'rpc/begin_mobile_bootstrap',{method:'POST',body:JSON.stringify({p_store_id:storeId})});
+    if(!Array.isArray(begun)||begun.length!==1||!begun[0].bootstrap_token)throw new Error('Relay did not establish a bootstrap barrier.');
+    barrier={storeId:String(storeId),token:String(begun[0].bootstrap_token)};
+    await drainRelayThrough(config,barrier.storeId,begun[0].start_sequence);
+    const snapshot=await createMobileBootstrapSnapshot({
+      can,
+      requireBarrier:true,
+      onSnapshotReady:async ({snapshotId,createdAt,storeId:snapshotStoreId,localOutboxHighWater})=>{
+        if(String(snapshotStoreId)!==barrier.storeId)throw new Error('Local store identity changed during bootstrap.');
+        await flushOutboxThrough(config,barrier.storeId,localOutboxHighWater,barrier.token);
+        const completed=await relayRequest(config,'rpc/complete_mobile_bootstrap',{
+          method:'POST',body:JSON.stringify({p_store_id:barrier.storeId,p_bootstrap_token:barrier.token})
+        });
+        if(!Array.isArray(completed)||completed.length!==1)throw new Error('Relay did not confirm bootstrap completion.');
+        const sequence=Number(completed[0].relay_sequence);
+        if(!Number.isSafeInteger(sequence)||sequence<0)throw new Error('Relay returned an unsafe bootstrap cursor.');
+        const completedStoreId=barrier.storeId;
+        barrier=null;
+        return {version:1,complete:true,storeId:completedStoreId,snapshotId,
+          createdAt:new Date(createdAt).toISOString(),sequence};
+      }
+    });
+    return snapshot;
+  }catch(error){
+    if(barrier){
+      try{await relayRequest(config,'rpc/abort_mobile_bootstrap',{method:'POST',
+        body:JSON.stringify({p_store_id:barrier.storeId,p_bootstrap_token:barrier.token})});}catch{}
+    }
+    console.warn('[sync-relay] coordinated bootstrap unavailable; serving a non-cursor snapshot:',error?.message||error);
+    return createMobileBootstrapSnapshot({can});
+  }finally{running=false;}
 }
 
 async function runBatch() {
