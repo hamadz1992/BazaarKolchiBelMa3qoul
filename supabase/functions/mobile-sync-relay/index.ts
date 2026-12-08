@@ -100,10 +100,12 @@ Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return response(405, { error: "Method not allowed." });
 
+  let authenticated = false;
   try {
     const auth = request.headers.get("Authorization") || "";
     if (!auth.startsWith("Bearer ")) return response(401, { error: "Authentication required." });
     const claims = await verifyToken(auth.slice(7).trim());
+    authenticated = true;
     const declaredLength = Number(request.headers.get("content-length") || 0);
     if (declaredLength > MAX_BODY_BYTES) return response(413, { error: "Request too large." });
     const raw = await request.text();
@@ -181,6 +183,8 @@ Deno.serve(async (request: Request) => {
 
     return response(400, { error: "Unsupported action." });
   } catch (_error) {
-    return response(401, { error: "Request rejected." });
+    return response(authenticated ? 503 : 401, {
+      error: authenticated ? "Relay temporarily unavailable." : "Request rejected."
+    });
   }
 });
