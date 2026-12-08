@@ -282,6 +282,7 @@ export async function listSales({ limit = 100, from = null, to = null, search = 
   const result = await query(`
     WITH sale_base AS (
       SELECT s.*,COALESCE(c.name,'زبون') customer_name,COALESCE(c.is_default,true) customer_is_default,
+        COALESCE((SELECT MAX(sr.revision_no) FROM sale_revisions sr WHERE sr.sale_id=s.id),0) AS sync_revision_no,
         GREATEST(s.total-s.paid-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0),0) outstanding
       FROM sales s LEFT JOIN customers c ON c.id=s.customer_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
