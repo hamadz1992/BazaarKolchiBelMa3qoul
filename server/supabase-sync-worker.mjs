@@ -240,11 +240,31 @@ export async function createCoordinatedMobileBootstrapSnapshot({can}) {
 }
 
 async function runBatch() {
-  const config = relayConfig();
-  if (!config || running) return;
-  running = true;
-  try {
-    const result = await query(`
+  const config=relayConfig();
+  if(!config||running)return;
+  running=true;
+  try{
+    let inboundBlocked=false;
+    try{
+      await receiveBatch(config);
+      const processed=await processSyncInbox(BATCH_SIZE);
+      if(processed.applied||processed.conflicts||processed.failed){
+        console.log('[sync-relay] inbound processing:',processed);
+      }
+      const unresolved=await query(
+        "SELECT COUNT(*)::bigint AS count FROM sync_inbox WHERE status IN ('received','failed','conflict')"
+      );
+      inboundBlocked=Number(unresolved.rows[0]?.count||0)>0;
+    }catch(error){
+      inboundBlocked=true;
+      console.error('[sync-relay] inbound receive/process failed; outbound paused:',error?.message||error);
+    }
+    if(inboundBlocked){
+      console.error('[sync-relay] outbound paused until the inbound sequence is fully applied.');
+      return;
+    }
+
+    const result=await query(\`
       SELECT id,store_id,device_id,operation_id,sequence,entity_type,entity_id,
              event_type,schema_version,aggregate_version,payload,actor_user_id,created_at,
              status,next_attempt_at
@@ -252,50 +272,28 @@ async function runBatch() {
       WHERE status <> 'sent'
       ORDER BY sequence
       LIMIT $1
-    `, [BATCH_SIZE]);
+    \`,[BATCH_SIZE]);
 
-    for (const event of result.rows) {
-      // Never let the relay cursor pass an earlier local sequence. A failed
-      // or not-yet-due event blocks every later unsent event for this store.
-      if (event.status !== 'pending') {
-        console.error(`[sync-relay] outbound queue blocked at sequence ${event.sequence} (status=${event.status}).`);
+    for(const event of result.rows){
+      if(event.status!=='pending'){
+        console.error('[sync-relay] outbound queue blocked at sequence '+event.sequence+' (status='+event.status+').');
         break;
       }
-      if (new Date(event.next_attempt_at).getTime() > Date.now()) break;
-
-      try {
-        await deliver(config, event);
-        await query(`
-          UPDATE sync_outbox
-          SET status='sent',attempts=attempts+1,sent_at=now(),last_error=NULL
-          WHERE id=$1 AND status='pending'
-        `, [event.id]);
-      } catch (error) {
-        const message = String(error?.message || error).slice(0, 2000);
-        await query(`
-          UPDATE sync_outbox
-          SET attempts=attempts+1,
-              next_attempt_at=now()+LEAST(3600,POWER(2,LEAST(attempts,10))::integer)*interval '1 second',
-              last_error=$2
-          WHERE id=$1 AND status='pending'
-        `, [event.id, message]);
-        console.error(`[sync-relay] delivery failed for ${event.operation_id}: ${message}`);
+      if(new Date(event.next_attempt_at).getTime()>Date.now())break;
+      try{
+        await deliver(config,event);
+        await query("UPDATE sync_outbox SET status='sent',attempts=attempts+1,sent_at=now(),last_error=NULL WHERE id=$1 AND status='pending'",[event.id]);
+      }catch(error){
+        const message=String(error?.message||error).slice(0,2000);
+        await query("UPDATE sync_outbox SET attempts=attempts+1,next_attempt_at=now()+LEAST(3600,POWER(2,LEAST(attempts,10))::integer)*interval '1 second',last_error=$2 WHERE id=$1 AND status='pending'",[event.id,message]);
+        console.error('[sync-relay] delivery failed for '+event.operation_id+': '+message);
         break;
       }
     }
-    try {
-      await receiveBatch(config);
-      const processed = await processSyncInbox(BATCH_SIZE);
-      if (processed.applied || processed.conflicts || processed.failed) {
-        console.log('[sync-relay] inbound processing:', processed);
-      }
-    } catch (error) {
-      console.error('[sync-relay] inbound receive/process failed:', error?.message || error);
-    }
-  } catch (error) {
-    console.error('[sync-relay] worker error:', error?.message || error);
-  } finally {
-    running = false;
+  }catch(error){
+    console.error('[sync-relay] worker error:',error?.message||error);
+  }finally{
+    running=false;
   }
 }
 
