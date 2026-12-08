@@ -29,7 +29,7 @@ Target branches:
 
 - `mobile.js` parses only version-1 sale revisions with complete before/after ledger snapshots.
 - The IndexedDB applier checks the current sale, stable items, payment rows, generated customer payments, full customer allocations and revision number before mutating anything.
-- It computes net stock deltas, rejects missing products/negative stock/return history, recomputes allocations across all affected customers' sales and payments, verifies the full after ledger, updates the sale and payment stores, adjusts debtor totals by the net ledger delta, and acknowledges the inbox event in the same IndexedDB transaction.
+- It computes net stock deltas, rejects missing products/negative stock/return history, validates the complete authoritative after-ledger payment/allocation snapshot and its debt bounds, replaces all affected customer payment rows, updates the sale and payment stores, adjusts debtor totals by the net ledger delta, and acknowledges the inbox event in the same IndexedDB transaction.
 - Sale-created relay events now persist stable payment rows and allocation metadata. Bootstrap and incremental sale snapshots also include payment rows.
 - Android source-contract tests assert the new handler and its safety checks. They have not been run on a device or emulator.
 
