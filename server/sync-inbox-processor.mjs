@@ -287,10 +287,8 @@ function normalizedSnapshotValue(value, kind) {
 function assertSnapshotRows(actual, expected, fields, label) {
   if (!Array.isArray(expected)) throw conflict(label + ' snapshot is missing.');
   const normalize = row => fields.map(([field, kind]) => normalizedSnapshotValue(row?.[field], kind));
-  const sort = rows => [...rows].sort((a,b)=>
-    String(a.id||a.customer_payment_id||'').localeCompare(String(b.id||b.customer_payment_id||'')) ||
-    String(a.sale_id||'').localeCompare(String(b.sale_id||'')));
-  if (JSON.stringify(sort(actual).map(normalize)) !== JSON.stringify(sort(expected).map(normalize))) {
+  const sort = rows => rows.map(normalize).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  if (JSON.stringify(sort(actual)) !== JSON.stringify(sort(expected))) {
     throw conflict(label + ' differs from the revision before-snapshot; refusing to overwrite divergent local data.');
   }
 }
@@ -312,6 +310,15 @@ async function applySaleUpdated(client,event) {
   const saleId = String(after.sale.id);
   const current = (await client.query('SELECT * FROM sales WHERE id=$1 FOR UPDATE',[saleId])).rows[0];
   if (!current) throw conflict('Cannot update a sale that is not present locally.');
+  const expectedRevision = Number((await client.query(
+    'SELECT COALESCE(MAX(revision_no),0)+1 AS next_revision FROM sale_revisions WHERE sale_id=$1',[saleId]
+  )).rows[0].next_revision);
+  if (Number(revision.revisionNo) !== expectedRevision) {
+    throw conflict('Sale revision is out of order; expected revision ' + expectedRevision + '.');
+  }
+  if (String(after.sale.invoice_number)!==String(current.invoice_number)) {
+    throw conflict('Sale revision cannot change the immutable invoice number.');
+  }
   if (current.status === 'cancelled') throw conflict('Cannot revise a cancelled sale.');
   const hasReturns = (await client.query(
     'SELECT EXISTS(SELECT 1 FROM returns WHERE sale_id=$1) AS has_returns',[saleId]
@@ -415,6 +422,30 @@ async function applySaleUpdated(client,event) {
         String(payment.customer_id)!==newCustomerId || !Number.isFinite(Number(payment.amount)) ||
         Number(payment.amount)<=0) {
       throw conflict('Sale revision generated debt-settlement rows are invalid.');
+    }
+  }
+  const cents = value => Math.round(Number(value||0)*100);
+  const paidRowsTotal = after.payments.reduce((sum,row)=>sum+cents(row.amount),0);
+  if (paidRowsTotal !== cents(after.sale.paid)) {
+    throw conflict('Sale revision payment rows do not reconcile to the paid invoice amount.');
+  }
+  const generatedTotal = after.generatedCustomerPayments.reduce((sum,row)=>sum+cents(row.amount),0);
+  if (generatedTotal > Math.max(0,cents(after.sale.paid)-cents(after.sale.total))) {
+    throw conflict('Sale revision debt settlement exceeds the invoice overpayment.');
+  }
+  const generatedIds = new Set(after.generatedCustomerPayments.map(row=>String(row.id)));
+  const allocatedByPayment = new Map();
+  for (const allocation of after.paymentAllocations) {
+    if (!generatedIds.has(String(allocation.customer_payment_id)) ||
+        !Number.isFinite(Number(allocation.amount)) || Number(allocation.amount)<=0) {
+      throw conflict('Sale revision contains an invalid debt allocation.');
+    }
+    const key=String(allocation.customer_payment_id);
+    allocatedByPayment.set(key,(allocatedByPayment.get(key)||0)+cents(allocation.amount));
+  }
+  for (const payment of after.generatedCustomerPayments) {
+    if ((allocatedByPayment.get(String(payment.id))||0)>cents(payment.amount)) {
+      throw conflict('Sale revision allocates more than the generated customer payment amount.');
     }
   }
 
