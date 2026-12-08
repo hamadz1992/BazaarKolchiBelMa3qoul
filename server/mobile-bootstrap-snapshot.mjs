@@ -1,0 +1,121 @@
+import crypto from 'node:crypto';
+import { pool } from './db.mjs';
+
+// This is a consistent PostgreSQL read cut, not yet a relay-consistent cut.
+// The response deliberately never claims relaySnapshot.complete=true until
+// outbox delivery and concurrent-write ordering have a database-enforced barrier.
+const MAX_ROWS_PER_DATASET = 20000;
+
+async function readRows(client, label, sql, params = []) {
+  const result = await client.query(sql, [...params, MAX_ROWS_PER_DATASET + 1]);
+  if (result.rows.length > MAX_ROWS_PER_DATASET) {
+    const error = new Error(`Bootstrap dataset exceeds the safe page limit: ${label}`);
+    error.statusCode = 413;
+    error.code = 'MOBILE_BOOTSTRAP_TOO_LARGE';
+    throw error;
+  }
+  return result.rows;
+}
+
+export async function createMobileBootstrapSnapshot({ can }) {
+  const client = await pool.connect();
+  const snapshotId = crypto.randomUUID();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const identity = await client.query(
+      'SELECT store_id FROM store_sync_identity WHERE singleton=TRUE LIMIT 1'
+    );
+    const storeId = identity.rows[0]?.store_id;
+    if (!storeId) {
+      const error = new Error('Store sync identity is not configured.');
+      error.statusCode = 503;
+      throw error;
+    }
+
+    const createdAt = (await client.query('SELECT transaction_timestamp() AS created_at')).rows[0].created_at;
+    const localOutbox = await client.query(
+      'SELECT COALESCE(MAX(sequence),0)::bigint AS high_water FROM sync_outbox'
+    );
+
+    const [
+      products, customers, sales, saleItems, returns, returnItems,
+      customerPayments, customerPaymentAllocations, inventoryMovements,
+      expenses, categories, units
+    ] = await Promise.all([
+      can('products.view') ? readRows(client, 'products', `
+        SELECT p.id,p.barcode,
+          COALESCE((SELECT json_agg(code ORDER BY is_primary DESC,code)
+            FROM (SELECT p.barcode AS code,true AS is_primary WHERE p.barcode IS NOT NULL
+                  UNION ALL SELECT pb.barcode,false FROM product_barcodes pb WHERE pb.product_id=p.id) bc),'[]'::json) AS barcodes,
+          p.name,p.category_id,c.name AS category,p.unit_id,u.name AS unit,
+          p.purchase_price,p.sale_price,p.current_stock,p.minimum_stock,p.active,p.created_at,p.updated_at
+        FROM products p
+        LEFT JOIN categories c ON c.id=p.category_id
+        LEFT JOIN units u ON u.id=p.unit_id
+        ORDER BY p.id
+        LIMIT $1
+      `) : [],
+      can('customers.view') ? readRows(client, 'customers', `
+        SELECT id,name,phone,address,note,is_default,active,created_at,updated_at
+        FROM customers ORDER BY id LIMIT $1
+      `) : [],
+      can('sales.view') ? readRows(client, 'sales', `
+        SELECT * FROM sales ORDER BY created_at,id LIMIT $1
+      `) : [],
+      can('sales.view') ? readRows(client, 'sale_items', `
+        SELECT * FROM sale_items ORDER BY sale_id,id LIMIT $1
+      `) : [],
+      can('sales.view') ? readRows(client, 'returns', `
+        SELECT * FROM returns ORDER BY id LIMIT $1
+      `) : [],
+      can('sales.view') ? readRows(client, 'return_items', `
+        SELECT * FROM return_items ORDER BY return_id,id LIMIT $1
+      `) : [],
+      can('customers.view') ? readRows(client, 'customer_payments', `
+        SELECT * FROM customer_payments ORDER BY created_at,id LIMIT $1
+      `) : [],
+      can('customers.view') ? readRows(client, 'customer_payment_allocations', `
+        SELECT * FROM customer_payment_allocations ORDER BY customer_payment_id,sale_id LIMIT $1
+      `) : [],
+      can('inventory.view') ? readRows(client, 'inventory_movements', `
+        SELECT sm.*,p.name AS product_name,p.barcode
+        FROM stock_movements sm JOIN products p ON p.id=sm.product_id
+        ORDER BY sm.created_at,sm.id LIMIT $1
+      `) : [],
+      can('expenses.view') ? readRows(client, 'expenses', `
+        SELECT * FROM expenses ORDER BY created_at,id LIMIT $1
+      `) : [],
+      can('products.view') ? readRows(client, 'categories', `
+        SELECT * FROM categories ORDER BY name,id LIMIT $1
+      `) : [],
+      can('products.view') ? readRows(client, 'units', `
+        SELECT * FROM units ORDER BY name,id LIMIT $1
+      `) : []
+    ]);
+
+    await client.query('COMMIT');
+    return {
+      snapshotId,
+      serverTime: new Date(createdAt).toISOString(),
+      since: null,
+      products, customers, sales, saleItems, returns, returnItems,
+      customerPayments, customerPaymentAllocations, inventoryMovements,
+      expenses, categories, units,
+      localOutboxHighWater: String(localOutbox.rows[0]?.high_water || '0'),
+      relaySnapshot: {
+        version: 1,
+        complete: false,
+        storeId: String(storeId),
+        snapshotId,
+        createdAt: new Date(createdAt).toISOString(),
+        reason: 'relay-barrier-not-established'
+      },
+      fullSyncRequired: false
+    };
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch {}
+    throw error;
+  } finally {
+    client.release();
+  }
+}
