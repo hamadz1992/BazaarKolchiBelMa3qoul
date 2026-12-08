@@ -26,6 +26,12 @@ async function applyProduct(client, event) {
     await client.query('UPDATE products SET active=false,barcode=NULL,updated_at=now() WHERE id=$1', [product.id]);
     return;
   }
+  if(event.event_type==='product.updated') {
+    const current=(await client.query('SELECT current_stock FROM products WHERE id=$1 FOR UPDATE',[product.id])).rows[0];
+    if(current && Number(current.current_stock)!==Number(product.current_stock)) {
+      throw conflict('Product update also changed stock; refusing an unsafe absolute stock overwrite.');
+    }
+  }
   const categoryId=product.category_id && (await client.query('SELECT id FROM categories WHERE id=$1',[product.category_id])).rows[0] ? product.category_id : null;
   const unitId=product.unit_id && (await client.query('SELECT id FROM units WHERE id=$1',[product.unit_id])).rows[0] ? product.unit_id : null;
   await client.query(`
