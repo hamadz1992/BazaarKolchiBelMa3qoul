@@ -370,6 +370,9 @@ export async function updateSale(id,payload) {
     const beforeCustomerLedgerAllocations=beforeCustomerLedgerPaymentIds.length
       ? (await client.query(`SELECT * FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id FOR UPDATE`,[beforeCustomerLedgerPaymentIds])).rows
       : [];
+    if(beforeCustomerLedgerPayments.length>20000||beforeCustomerLedgerAllocations.length>20000){
+      throw Object.assign(new Error('Affected customer ledger exceeds the safe sale revision snapshot limit.'),{statusCode:413});
+    }
     const beforeGeneratedCustomerPayments=beforeCustomerLedgerPayments.filter(row=>String(row.source_sale_id||'')===String(id));
     const beforePaymentAllocations=beforeCustomerLedgerAllocations.filter(row=>beforeGeneratedCustomerPayments.some(payment=>String(payment.id)===String(row.customer_payment_id)));
     const beforePayments=(await client.query(
@@ -450,6 +453,9 @@ export async function updateSale(id,payload) {
     const afterCustomerLedgerAllocations=afterCustomerLedgerPaymentIds.length
       ? (await client.query(`SELECT * FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id`,[afterCustomerLedgerPaymentIds])).rows
       : [];
+    if(afterCustomerLedgerPayments.length>20000||afterCustomerLedgerAllocations.length>20000){
+      throw Object.assign(new Error('Affected customer ledger exceeds the safe sale revision snapshot limit.'),{statusCode:413});
+    }
     const afterGeneratedCustomerPayments=afterCustomerLedgerPayments.filter(row=>String(row.source_sale_id||'')===String(id));
     const afterPaymentAllocations=afterCustomerLedgerAllocations.filter(row=>afterGeneratedCustomerPayments.some(payment=>String(payment.id)===String(row.customer_payment_id)));
     const afterPayments=(await client.query(
