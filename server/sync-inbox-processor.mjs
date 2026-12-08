@@ -261,6 +261,14 @@ async function dispatch(client,event) {
       return;
     }
     case 'sale.created': return applySaleCreated(client,event);
+    case 'sale.updated':
+      // An update replaces sale items, stock movements, payments and may move
+      // customer debt between accounts. The current event snapshot does not
+      // include the old revision or the exact generated customer-payment
+      // allocation, so replaying it as an overwrite would corrupt accounting.
+      // Keep it visible as a terminal conflict until the producer emits a
+      // complete, revisioned before/after settlement snapshot.
+      throw conflict('Sale update requires a revisioned before/after snapshot including customer-payment settlement; no local data was changed.');
     case 'sale.cancelled': return applySaleCancelled(client,event);
     default: throw conflict(`Unsupported inbound event type: ${event.event_type}`);
   }
