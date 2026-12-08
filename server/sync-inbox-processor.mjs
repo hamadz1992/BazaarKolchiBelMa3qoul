@@ -350,7 +350,7 @@ async function applySaleUpdated(client,event) {
 
 
   const saleFields = [
-    ['id','id'],['invoice_number','text'],['customer_id','text'],['payment_method','text'],
+    ['id','id'],['invoice_number','text'],['customer_id','text'],['user_id','text'],['payment_method','text'],
     ['subtotal','number'],['discount','number'],['total','number'],['paid','number'],
     ['change_amount','number'],['status','text'],['created_at','date']
   ];
@@ -369,7 +369,7 @@ async function applySaleUpdated(client,event) {
     'SELECT * FROM payments WHERE sale_id=$1 ORDER BY id FOR UPDATE',[saleId]
   )).rows;
   const paymentFields = [
-    ['id','id'],['sale_id','id'],['method','text'],['amount','number'],['created_at','date']
+    ['id','id'],['sale_id','id'],['method','text'],['amount','number'],['user_id','text'],['created_at','date']
   ];
   assertSnapshotRows(currentPayments,before.payments,paymentFields,'Sale payments');
 
@@ -377,7 +377,7 @@ async function applySaleUpdated(client,event) {
     'SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id FOR UPDATE',[saleId]
   )).rows;
   const generatedFields = [
-    ['id','id'],['customer_id','text'],['amount','number'],['note','text'],
+    ['id','id'],['customer_id','text'],['amount','number'],['note','text'],['user_id','text'],
     ['source_sale_id','id'],['created_at','date']
   ];
   assertSnapshotRows(currentGenerated,before.generatedCustomerPayments,generatedFields,'Generated customer payments');
@@ -540,8 +540,8 @@ async function applySaleUpdated(client,event) {
   await client.query('DELETE FROM sale_items WHERE sale_id=$1',[saleId]);
 
   await client.query(
-    'UPDATE sales SET customer_id=$2,payment_method=$3,subtotal=$4,discount=$5,total=$6,paid=$7,change_amount=$8,status=$9,updated_at=COALESCE($10,now()) WHERE id=$1',
-    [saleId,newCustomerId,after.sale.payment_method,after.sale.subtotal,after.sale.discount,
+    'UPDATE sales SET customer_id=$2,user_id=$3,payment_method=$4,subtotal=$5,discount=$6,total=$7,paid=$8,change_amount=$9,status=$10,updated_at=COALESCE($11,now()) WHERE id=$1',
+    [saleId,newCustomerId,after.sale.user_id||null,after.sale.payment_method,after.sale.subtotal,after.sale.discount,
       after.sale.total,after.sale.paid,after.sale.change_amount,after.sale.status,after.sale.updated_at||null]
   );
 
@@ -554,14 +554,14 @@ async function applySaleUpdated(client,event) {
   }
   for (const payment of after.payments) {
     await client.query(
-      'INSERT INTO payments(id,sale_id,method,amount,user_id,created_at) VALUES($1,$2,$3,$4,NULL,COALESCE($5,now()))',
-      [payment.id,saleId,payment.method,Number(payment.amount),payment.created_at||null]
+      'INSERT INTO payments(id,sale_id,method,amount,user_id,created_at) VALUES($1,$2,$3,$4,$5,COALESCE($6,now()))',
+      [payment.id,saleId,payment.method,Number(payment.amount),payment.user_id||null,payment.created_at||null]
     );
   }
   for (const payment of after.generatedCustomerPayments) {
     await client.query(
-      'INSERT INTO customer_payments(id,customer_id,amount,note,user_id,source_sale_id,created_at) VALUES($1,$2,$3,$4,NULL,$5,COALESCE($6,now()))',
-      [payment.id,payment.customer_id,Number(payment.amount),payment.note||null,saleId,payment.created_at||null]
+      'INSERT INTO customer_payments(id,customer_id,amount,note,user_id,source_sale_id,created_at) VALUES($1,$2,$3,$4,$5,$6,COALESCE($7,now()))',
+      [payment.id,payment.customer_id,Number(payment.amount),payment.note||null,payment.user_id||null,saleId,payment.created_at||null]
     );
   }
 
