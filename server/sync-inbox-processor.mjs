@@ -601,9 +601,9 @@ async function applySaleUpdated(client,event) {
   assertSnapshotRows(afterLedgerAllocations,after.customerLedger.allocations,allocationFields,'Recomputed after-customer ledger allocations');
 
   await client.query(
-    'INSERT INTO sale_revisions(sale_id,revision_no,changed_by,reason,old_payload,new_payload) VALUES($1,$2,NULL,$3,$4::jsonb,$5::jsonb)',
-    [saleId,Number(revision.revisionNo),revision.reason||'Synchronized sale revision',
-      JSON.stringify(before),JSON.stringify(after)]
+    'INSERT INTO sale_revisions(sale_id,revision_no,changed_by,reason,old_payload,new_payload) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb)',
+    [saleId,Number(revision.revisionNo),event.actor_user_id||after.sale.user_id||null,
+      revision.reason||'Synchronized sale revision',JSON.stringify(before),JSON.stringify(after)]
   );
 }
 
