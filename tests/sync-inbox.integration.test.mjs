@@ -19,6 +19,7 @@ const returnId = crypto.randomUUID();
 const customerId = crypto.randomUUID();
 const priorSaleId = crypto.randomUUID();
 const generatedPaymentId = crypto.randomUUID();
+const stockMovementId = crypto.randomUUID();
 const saleOperationId = `${tag}-sale`;
 const returnOperationId = `${tag}-return`;
 
@@ -39,7 +40,7 @@ async function cleanup() {
     await query('DELETE FROM customer_payments WHERE id=$1', [generatedPaymentId]);
     await query('DELETE FROM return_items WHERE return_id=$1', [returnId]);
     await query('DELETE FROM returns WHERE id=$1', [returnId]);
-    await query('DELETE FROM stock_movements WHERE reference_id IN ($1,$2)', [saleId,returnId]);
+    await query('DELETE FROM stock_movements WHERE id=$1 OR reference_id IN ($2,$3)', [stockMovementId,saleId,returnId]);
     await query('DELETE FROM payments WHERE sale_id=$1', [saleId]);
     await query('DELETE FROM sale_items WHERE sale_id=$1', [saleId]);
     await query('DELETE FROM sales WHERE id IN ($1,$2)', [saleId,priorSaleId]);
@@ -193,6 +194,37 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     [storeId]
   )).rows.map(row => row.status);
   assert.deepEqual(finalInboxStatuses, ['applied', 'applied', 'conflict']);
+
+  // The stable stock-movement ID prevents the same physical adjustment from
+  // being applied twice even if it arrives under a different operation ID.
+  const adjustment = {
+    productId,
+    quantity: 2,
+    movement: {
+      id: stockMovementId,
+      product_id: productId,
+      type: 'ADJUSTMENT_IN',
+      quantity: 2,
+      note: 'idempotency integration test'
+    }
+  };
+  await enqueue(4, tag + '-stock-adjustment-a', 'stock.adjusted', 'stock_movement', stockMovementId, adjustment);
+  const firstAdjustment = await processSyncInbox(10);
+  assert.deepEqual(firstAdjustment, { applied: 1, conflicts: 0, failed: 0 });
+  stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
+  assert.equal(stock, 5);
+
+  await enqueue(5, tag + '-stock-adjustment-b', 'stock.adjusted', 'stock_movement', stockMovementId, adjustment);
+  const duplicateAdjustment = await processSyncInbox(10);
+  assert.deepEqual(duplicateAdjustment, { applied: 1, conflicts: 0, failed: 0 });
+  stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
+  assert.equal(stock, 5, 'duplicate movement ID must not change stock a second time');
+
+  const movementCount = Number((await query(
+    'SELECT COUNT(*) AS count FROM stock_movements WHERE id=$1',
+    [stockMovementId]
+  )).rows[0].count);
+  assert.equal(movementCount, 1);
 });
 
 test.after(cleanup);
