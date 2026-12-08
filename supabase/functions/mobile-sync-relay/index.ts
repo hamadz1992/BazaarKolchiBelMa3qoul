@@ -46,7 +46,10 @@ async function verifyToken(token: string) {
       typeof claims.sub !== "string" || typeof claims.store_id !== "string" ||
       typeof claims.device_id !== "string" || !Array.isArray(claims.permissions) ||
       !Number.isFinite(Number(claims.exp)) || Number(claims.exp) <= now ||
-      Number(claims.nbf || 0) > now + 5) {
+      !Number.isFinite(Number(claims.iat)) || Number(claims.iat) > now + 60 ||
+      Number(claims.exp) - Number(claims.iat) > 24 * 60 * 60 ||
+      Number(claims.nbf || 0) > now + 5 ||
+      (claims.permissions as unknown[]).some((permission) => typeof permission !== "string")) {
     throw new Error("Invalid or expired token.");
   }
   return claims;
