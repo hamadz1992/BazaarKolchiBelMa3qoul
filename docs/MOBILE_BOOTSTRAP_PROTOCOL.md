@@ -53,4 +53,4 @@ Android validates the sale and current customer payment rows inside one IndexedD
 
 Android and Windows source-contract tests were updated to assert the revision and bootstrap contracts. These tests have been committed but were not executed in this environment. No PostgreSQL server/client is available here, so no PostgreSQL integration test, migration execution, Android runtime test or multi-device test is claimed.
 
-The relay cursor must remain unseeded on new devices until both migrations are installed and the coordinated protocol has passed disposable PostgreSQL and multi-device integration tests.
+The relay cursor must remain unseeded on new devices until all three required migrations are installed and the coordinated protocol has passed disposable PostgreSQL and multi-device integration tests.
