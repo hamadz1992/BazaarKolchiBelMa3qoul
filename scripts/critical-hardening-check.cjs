@@ -19,7 +19,8 @@ function filesUnder(dir, predicate = () => true) {
 
 const migrationsDir = path.join(root, 'database', 'migrations');
 const migrations = fs.readdirSync(migrationsDir);
-assert(!migrations.some((name) => /^011_.*\.sql$/.test(name)), 'Destructive migration 011 is still present.');
+assert(!migrations.includes('011_reset_invoices.sql'), 'Destructive invoice-reset migration is still present.');
+assert(migrations.includes('011_sync_outbox.sql'), 'Durable sync outbox migration is missing.');
 assert(migrations.includes('012_security_hardening.sql'), 'Migration 012 security hardening is missing.');
 
 const sourceFiles = [
