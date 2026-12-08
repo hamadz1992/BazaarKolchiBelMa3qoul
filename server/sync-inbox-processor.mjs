@@ -329,6 +329,23 @@ async function applySaleUpdated(client,event) {
   )).rows[0]?.has_returns;
   if (hasReturns) throw conflict('Sale update is not allowed after a return; no stock or ledger rows were changed.');
 
+  const oldCustomerId = current.customer_id ? String(current.customer_id) : null;
+  const newCustomerId = after.sale.customer_id ? String(after.sale.customer_id) : null;
+  const customerIds = [...new Set([oldCustomerId,newCustomerId].filter(Boolean))].sort();
+  if (JSON.stringify(before.customerLedger.customerIds.map(String).sort())!==JSON.stringify(customerIds) ||
+      JSON.stringify(after.customerLedger.customerIds.map(String).sort())!==JSON.stringify(customerIds)) {
+    throw conflict('Sale revision customer-ledger scope does not match the before/after customers.');
+  }
+  if (customerIds.length) {
+    const lockedCustomers = (await client.query(
+      'SELECT id FROM customers WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',[customerIds]
+    )).rows;
+    if (lockedCustomers.length !== customerIds.length) {
+      throw conflict('Sale revision references a customer that has not arrived.');
+    }
+  }
+
+
   const saleFields = [
     ['id','id'],['invoice_number','text'],['customer_id','text'],['payment_method','text'],
     ['subtotal','number'],['discount','number'],['total','number'],['paid','number'],
@@ -362,21 +379,6 @@ async function applySaleUpdated(client,event) {
   ];
   assertSnapshotRows(currentGenerated,before.generatedCustomerPayments,generatedFields,'Generated customer payments');
 
-  const oldCustomerId = current.customer_id ? String(current.customer_id) : null;
-  const newCustomerId = after.sale.customer_id ? String(after.sale.customer_id) : null;
-  const customerIds = [...new Set([oldCustomerId,newCustomerId].filter(Boolean))].sort();
-  if (JSON.stringify(before.customerLedger.customerIds.map(String).sort())!==JSON.stringify(customerIds) ||
-      JSON.stringify(after.customerLedger.customerIds.map(String).sort())!==JSON.stringify(customerIds)) {
-    throw conflict('Sale revision customer-ledger scope does not match the before/after customers.');
-  }
-  if (customerIds.length) {
-    const lockedCustomers = (await client.query(
-      'SELECT id FROM customers WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',[customerIds]
-    )).rows;
-    if (lockedCustomers.length !== customerIds.length) {
-      throw conflict('Sale revision references a customer that has not arrived.');
-    }
-  }
 
   const currentLedgerPayments = customerIds.length
     ? (await client.query(
