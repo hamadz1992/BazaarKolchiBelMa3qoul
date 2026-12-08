@@ -161,7 +161,7 @@ Deno.serve(async (request: Request) => {
       let nextCursor = Array.isArray(events) && events.length
         ? Math.max(after, ...events.map((event: Record<string, unknown>) => Number(event.sequence)))
         : after;
-      if (!Array.isArray(events) || events.length === 0) {
+      if (!Array.isArray(events) || events.length < limit) {
         const highWater = await relayFetch("sync_events?select=sequence&store_id=eq." +
           encodeURIComponent(String(claims.store_id)) + "&order=sequence.desc&limit=1");
         if (Array.isArray(highWater) && highWater.length) {
