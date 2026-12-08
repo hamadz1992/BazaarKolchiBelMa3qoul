@@ -133,6 +133,14 @@ async function receiveBatch(config) {
       if (!Number.isSafeInteger(sequence) || sequence <= 0) throw new Error('Relay returned an invalid event sequence.');
       maxSequence = Math.max(maxSequence, sequence);
       if (event.device_id === ownDeviceId) continue;
+      const locallyApplied = await client.query(
+        'SELECT 1 FROM sync_outbox WHERE store_id=$1 AND device_id=$2 AND operation_id=$3 LIMIT 1',
+        [storeId,event.device_id,event.operation_id]
+      );
+      // API operations already committed in this same local PostgreSQL
+      // transaction have an outbox row and must not be replayed back into the
+      // source database from the relay.
+      if (locallyApplied.rowCount) continue;
       // Test-only relay markers are not business events and must never enter
       // the durable inbox (where the business dispatcher would conflict).
       // Advance the relay cursor above so these markers cannot block later events.
