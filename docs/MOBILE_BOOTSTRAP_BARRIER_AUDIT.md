@@ -11,7 +11,8 @@ Target branches:
 - `database/migrations/036_mobile_bootstrap_write_barrier.sql` creates `mobile_bootstrap_write_barrier()` and BEFORE-row triggers for categories, units, products, product_barcodes, customers, sales, sale_items, payments, stock_movements, returns, return_items, customer_payments, customer_payment_allocations and expenses.
 - `server/mobile-bootstrap-snapshot.mjs` acquires the matching session advisory lock before the repeatable-read snapshot. It checks the local identity sequence against the outbox high-water and can keep the session lock through a supplied relay-drain callback.
 - `supabase/migrations/202612080003_mobile_bootstrap_barrier.sql` adds a store-scoped Relay barrier, a 15-minute expiry, token-gated `append_sync_event`, and begin/complete/abort RPCs. The sequence row is the shared serialization point for append, begin and complete.
-- `server/supabase-sync-worker.mjs` now coordinates: Relay barrier start, inbound drain/apply, local write-race detection, local snapshot, ordered outbox flush through the snapshot high-water, and Relay completion cursor capture while the local lock is still held. If any event cannot be applied or verified, the flow aborts and returns a snapshot with `complete:false`.
+- `server/supabase-sync-worker.mjs` now coordinates: Relay barrier start, inbound drain/apply, local write-race detection, local snapshot, ordered outbox flush through the snapshot high-water, and Relay completion cursor capture while the local lock is still held.
+- The worker stores the `sequence` returned by each verified append in `sync_outbox.relay_sequence`; bootstrap replays already-sent rows that lack this mapping and verifies a one-to-one local-to-Relay sequence mapping before completion. If any event cannot be applied or verified, the flow aborts and returns a snapshot with `complete:false`.
 - Normal outbox append calls omit the optional bootstrap token so the existing migration-002 append RPC remains compatible until migration 003 is applied.
 - The bootstrap endpoint uses this coordinated path. If the Relay migration is absent, the worker is busy, or any check fails, the endpoint falls back to a non-cursor snapshot; Android must not seed a first relay cursor from it.
 
@@ -34,14 +35,14 @@ Target branches:
 ## Required rollout sequence
 
 1. Apply `202612080003_mobile_bootstrap_barrier.sql` to a disposable Supabase project/database after migration 002. Confirm the RPC signatures and run `NOTIFY pgrst, 'reload schema'`.
-2. Apply local migration 036 only to a disposable PostgreSQL test database. Never run it on the shop database as part of this code task.
+2. Apply local migrations 036 and 037 only to a disposable PostgreSQL test database. Never run it on the shop database as part of this code task.
 3. Run `npm run test:sync` with a disposable local `DATABASE_URL`; the runner creates and migrates a sibling `*_test` database. Confirm it is not pointed at a production host.
 4. Run Windows security/source tests and Android contract tests, then exercise multi-device bootstrap, append rejection/retry during the barrier, worker restart, outbox failure, inbox conflict, and post-barrier cursor continuity.
 5. Only after those checks pass may a new phone seed the relay cursor from `relaySnapshot.complete:true`.
 
 ## Not performed
 
-- Neither migration 036 nor Supabase migration 003 has been executed.
+- Neither local migrations 036/037 nor Supabase migration 003 has been executed.
 - No Supabase function has been deployed and no secrets have been configured.
 - No production or shop PostgreSQL database has been changed.
 - No PostgreSQL integration tests, Node test suites, Android runtime tests or multi-device tests have been executed in this environment.
