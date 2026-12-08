@@ -146,19 +146,21 @@ async function drainRelayThrough(config, storeId, targetSequence) {
   for(let attempt=0;attempt<10000;attempt++){
     const cursorResult=await query('SELECT last_sequence FROM sync_relay_cursors WHERE store_id=$1',[storeId]);
     const cursor=Number(cursorResult.rows[0]?.last_sequence||0);
-    if(cursor>=target)break;
-    await receiveBatch(config);
-    const afterResult=await query('SELECT last_sequence FROM sync_relay_cursors WHERE store_id=$1',[storeId]);
-    const after=Number(afterResult.rows[0]?.last_sequence||0);
-    if(after<=cursor)throw new Error('Relay inbound cursor did not advance to the bootstrap barrier.');
+    if(cursor<target){
+      await receiveBatch(config);
+      const afterResult=await query('SELECT last_sequence FROM sync_relay_cursors WHERE store_id=$1',[storeId]);
+      const after=Number(afterResult.rows[0]?.last_sequence||0);
+      if(after<=cursor)throw new Error('Relay inbound cursor did not advance to the bootstrap barrier.');
+    }
     await query("UPDATE sync_inbox SET next_attempt_at=now() WHERE store_id=$1 AND sequence<=$2 AND status='failed'",[storeId,target]);
     const processed=await processSyncInbox(BATCH_SIZE);
     if(processed.conflicts||processed.failed)throw new Error('Pre-bootstrap relay events could not all be applied; conflicts='+processed.conflicts+', failed='+processed.failed+'.');
+    const currentCursor=await query('SELECT last_sequence FROM sync_relay_cursors WHERE store_id=$1',[storeId]);
+    const current=Number(currentCursor.rows[0]?.last_sequence||0);
+    const unresolved=await query("SELECT COUNT(*)::bigint AS count FROM sync_inbox WHERE store_id=$1 AND sequence<=$2 AND status<>'applied'",[storeId,target]);
+    if(current>=target&&Number(unresolved.rows[0]?.count||0)===0)return;
   }
-  const cursorResult=await query('SELECT last_sequence FROM sync_relay_cursors WHERE store_id=$1',[storeId]);
-  if(Number(cursorResult.rows[0]?.last_sequence||0)<target)throw new Error('Relay inbound drain exceeded its safety iteration limit.');
-  const unresolved=await query("SELECT COUNT(*)::bigint AS count FROM sync_inbox WHERE store_id=$1 AND sequence<=$2 AND status<>'applied'",[storeId,target]);
-  if(Number(unresolved.rows[0]?.count||0)!==0)throw new Error('At least one pre-bootstrap remote event is not applied locally.');
+  throw new Error('Relay inbound drain exceeded its safety iteration limit.');
 }
 
 async function flushOutboxThrough(config, storeId, highWater, bootstrapToken) {
@@ -193,16 +195,21 @@ export async function createCoordinatedMobileBootstrapSnapshot({can}) {
   running=true;
   let barrier=null;
   try{
-    const identity=await query('SELECT store_id FROM store_sync_identity WHERE singleton=TRUE');
-    const storeId=identity.rows[0]?.store_id;
+    const identityBefore=await query('SELECT store_id,last_sequence FROM store_sync_identity WHERE singleton=TRUE');
+    const storeId=identityBefore.rows[0]?.store_id;
     if(!storeId)throw new Error('Local store sync identity is missing.');
+    const localSequenceBefore=String(identityBefore.rows[0]?.last_sequence||'0');
     const begun=await relayRequest(config,'rpc/begin_mobile_bootstrap',{method:'POST',body:JSON.stringify({p_store_id:storeId})});
     if(!Array.isArray(begun)||begun.length!==1||!begun[0].bootstrap_token)throw new Error('Relay did not establish a bootstrap barrier.');
     barrier={storeId:String(storeId),token:String(begun[0].bootstrap_token)};
+    const identityAfter=await query('SELECT last_sequence FROM store_sync_identity WHERE singleton=TRUE');
+    const expectedLocalSequence=String(identityAfter.rows[0]?.last_sequence||'0');
+    if(expectedLocalSequence!==localSequenceBefore)throw new Error('Local writes raced with relay barrier creation; retry bootstrap.');
     await drainRelayThrough(config,barrier.storeId,begun[0].start_sequence);
     const snapshot=await createMobileBootstrapSnapshot({
       can,
       requireBarrier:true,
+      expectedLocalOutboxSequence:expectedLocalSequence,
       onSnapshotReady:async ({snapshotId,createdAt,storeId:snapshotStoreId,localOutboxHighWater})=>{
         if(String(snapshotStoreId)!==barrier.storeId)throw new Error('Local store identity changed during bootstrap.');
         await flushOutboxThrough(config,barrier.storeId,localOutboxHighWater,barrier.token);
