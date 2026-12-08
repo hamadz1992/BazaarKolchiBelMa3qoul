@@ -45,11 +45,19 @@ test('Windows applies catalog events transactionally and keeps deactivated rows 
   assert.match(processor, /case 'unit\.created':[\s\S]*?applyCatalogRow\(client,event,'unit'\)/);
 });
 
-test('sale.updated remains fail-closed until its financial revision contract is implemented', async () => {
-  const processor = await read('../server/sync-inbox-processor.mjs');
+test('sale.updated producer emits a revisioned before/after settlement snapshot while inbound apply stays blocked', async () => {
+  const [sales, processor] = await Promise.all([
+    read('../server/sales.mjs'),
+    read('../server/sync-inbox-processor.mjs')
+  ]);
+  assert.match(sales, /revision:\s*\{/);
+  assert.match(sales, /contractVersion:\s*1/);
+  assert.match(sales, /revisionNo:\s*nextRevisionNo/);
+  assert.match(sales, /before:\s*\{\s*sale:\s*existing,\s*items:\s*oldItems,\s*generatedCustomerPayments:\s*beforeGeneratedCustomerPayments/);
+  assert.match(sales, /after:\s*\{\s*sale:\s*updated,\s*items:\s*newItems,\s*generatedCustomerPayments:\s*afterGeneratedCustomerPayments/);
+  assert.match(sales, /generatedCustomerPayments, \.\.\.\(revision \? \{ revision \} : \{\}\)/);
   assert.match(processor, /case 'sale\.updated':[\s\S]*?throw conflict\('Sale update requires a revisioned before\/after snapshot/);
 });
-
 test('historical bootstrap cannot seed a relay cursor before relay barrier completion', async () => {
   const snapshot = await read('../server/mobile-bootstrap-snapshot.mjs');
   assert.match(snapshot, /complete:\s*false/);
