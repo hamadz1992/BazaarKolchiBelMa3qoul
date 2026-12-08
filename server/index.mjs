@@ -130,7 +130,7 @@ if(req.method==='POST'&&path==='/api/mobile/relay-token'){
     deviceId,
     permissions:[...permissions]
   });
-  const supabaseUrl=String(process.env.SUPABASE_URL||'').trim().replace(/\\/$/,'');
+  const supabaseUrl=String(process.env.SUPABASE_URL||'').trim().replace(/\/$/,'');
   const relayUrl=supabaseUrl.startsWith('https://')
     ? `${supabaseUrl}/functions/v1/mobile-sync-relay`
     : '';
