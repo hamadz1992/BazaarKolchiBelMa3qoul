@@ -45,18 +45,25 @@ test('Windows applies catalog events transactionally and keeps deactivated rows 
   assert.match(processor, /case 'unit\.created':[\s\S]*?applyCatalogRow\(client,event,'unit'\)/);
 });
 
-test('sale.updated producer emits a revisioned before/after settlement snapshot while inbound apply stays blocked', async () => {
-  const [sales, processor] = await Promise.all([
+test('sale.created and sale.updated carry stable payment, allocation and revision snapshots', async () => {
+  const [sales, processor, snapshot] = await Promise.all([
     read('../server/sales.mjs'),
-    read('../server/sync-inbox-processor.mjs')
+    read('../server/sync-inbox-processor.mjs'),
+    read('../server/mobile-bootstrap-snapshot.mjs')
   ]);
+  assert.match(sales, /const payments = \(await client\.query\([\s\S]*?FROM payments WHERE sale_id = \$1/);
+  assert.match(sales, /paymentAllocations/);
   assert.match(sales, /revision:\s*\{/);
   assert.match(sales, /contractVersion:\s*1/);
   assert.match(sales, /revisionNo:\s*nextRevisionNo/);
   assert.match(sales, /before:\s*\{\s*sale:\s*existing,\s*items:\s*oldItems,\s*payments:\s*beforePayments,\s*generatedCustomerPayments:\s*beforeGeneratedCustomerPayments,\s*paymentAllocations:\s*beforePaymentAllocations/);
   assert.match(sales, /after:\s*\{\s*sale:\s*updated,\s*items:\s*newItems,\s*payments:\s*afterPayments,\s*generatedCustomerPayments:\s*afterGeneratedCustomerPayments,\s*paymentAllocations:\s*afterPaymentAllocations/);
-  assert.match(sales, /generatedCustomerPayments, \.\.\.\(revision \? \{ revision \} : \{\}\)/);
-  assert.match(processor, /case 'sale\.updated':[\s\S]*?throw conflict\('Sale update requires a revisioned before\/after snapshot/);
+  assert.match(processor, /case 'sale\.updated': return applySaleUpdated\(client,event\)/);
+  assert.match(processor, /Sale items differs from the revision before-snapshot|Sale items differ from the revision before-snapshot/);
+  assert.match(processor, /Sale revision would make stock negative/);
+  assert.match(processor, /Recomputed after-payment allocations/);
+  assert.match(snapshot, /json_agg\(p ORDER BY p\.id\)/);
+  assert.match(snapshot, /sync_revision_no/);
 });
 test('historical bootstrap cannot seed a relay cursor before relay barrier completion', async () => {
   const snapshot = await read('../server/mobile-bootstrap-snapshot.mjs');
