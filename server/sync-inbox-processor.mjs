@@ -1,4 +1,4 @@
-import { withTransaction } from './db.mjs';
+import { query, withTransaction } from './db.mjs';
 import { rebalanceCustomerPaymentsTx } from './customers.mjs';
 
 function conflict(message) {
