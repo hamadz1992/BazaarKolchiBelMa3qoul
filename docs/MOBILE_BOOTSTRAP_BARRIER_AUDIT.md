@@ -66,3 +66,11 @@ Complete and review an inventory of every write path and every event-producing t
 ## Explicit non-goals
 
 This audit does not install triggers, execute SQL, modify the local PostgreSQL database, change Supabase, or enable complete bootstrap. The shop's local PostgreSQL database remains the source of truth.
+
+## Remaining financial event gate and contract tests
+
+- `sale.updated` remains explicitly fail-closed in the Windows inbound dispatcher. The current producer snapshot does not include a complete before/after stock delta and customer-payment/allocation settlement contract; applying it as a row overwrite would be unsafe.
+- Android continues to retain `sale.updated` as blocked/conflict rather than mutating local sale, stock, or debtor data.
+- Added `tests/mobile-relay-event-contract.test.mjs` to assert catalog outbox coverage, per-event operation IDs for Excel imports, relay read-scope mappings, Windows catalog dispatch, the deliberate `sale.updated` fail-closed rule, and the bootstrap `complete:false` gate. It is included in `npm run test:security`.
+- These are source-contract tests only. They do not replace PostgreSQL integration tests, Android runtime tests, or multi-device relay tests; none have been run in this environment.
+
