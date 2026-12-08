@@ -356,8 +356,8 @@ export async function processSyncInbox(batchSize=25) {
       const message=String(error?.message||error).slice(0,2000);
       const isConflict=error?.syncConflict===true || Number(error?.statusCode)===409 || error?.code==='23505' || error?.code==='23503';
       await query(`
-        UPDATE sync_inbox SET status=$2,attempts=attempts+1,last_error=$3,
-          next_attempt_at=CASE WHEN $2='failed'
+        UPDATE sync_inbox SET status=$2::varchar,attempts=attempts+1,last_error=$3,
+          next_attempt_at=CASE WHEN $2::varchar='failed'
             THEN now()+LEAST(3600,POWER(2,LEAST(attempts,10))::integer)*interval '1 second'
             ELSE next_attempt_at END
         WHERE id=$1 AND status IN ('received','failed')
