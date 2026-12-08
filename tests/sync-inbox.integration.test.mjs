@@ -378,6 +378,7 @@ test('local bootstrap advisory session lock blocks replicated PostgreSQL writes 
   let lockHeld=false;
   let writeSettled=false;
   let writeError=null;
+  let writePromise=null;
   try{
     await query(
       'INSERT INTO products(id,name,purchase_price,sale_price,current_stock) VALUES($1,$2,1,2,5)',
@@ -385,7 +386,7 @@ test('local bootstrap advisory session lock blocks replicated PostgreSQL writes 
     );
     await lockClient.query('SELECT pg_advisory_lock(hashtextextended($1,0))',[lockKey]);
     lockHeld=true;
-    const writePromise=query('UPDATE products SET current_stock=current_stock+1 WHERE id=$1',[productId])
+    writePromise=query('UPDATE products SET current_stock=current_stock+1 WHERE id=$1',[productId])
       .then(()=>{writeSettled=true;},error=>{writeError=error;writeSettled=true;});
     let waitingWriters=0;
     for(let attempt=0;attempt<20&&!waitingWriters;attempt++){
@@ -408,6 +409,7 @@ test('local bootstrap advisory session lock blocks replicated PostgreSQL writes 
     if(lockHeld){
       await lockClient.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[lockKey]).catch(()=>{});
     }
+    if(writePromise)await writePromise;
     lockClient.release();
     await query('DELETE FROM products WHERE id=$1',[productId]).catch(()=>{});
   }
