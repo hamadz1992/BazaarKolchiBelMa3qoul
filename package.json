@@ -23,7 +23,7 @@
         "prebuild": "npm run check",
         "test": "node --test tests/permissions-alignment.test.mjs tests/stagnant-settings.test.mjs tests/zakat-feature.test.mjs",
         "test:financial": "node scripts/run-financial-tests.mjs",
-        "test:security": "node --test tests/security-hardening.test.mjs tests/mobile-relay-token.test.mjs",
+        "test:security": "node --test tests/security-hardening.test.mjs tests/mobile-relay-token.test.mjs tests/mobile-relay-event-contract.test.mjs",
         "test:sync": "node scripts/run-sync-tests.mjs",
         "test:all": "npm run test && npm run test:security && npm run test:financial && npm run test:sync",
         "remote:quick": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-quick-tunnel.ps1",
