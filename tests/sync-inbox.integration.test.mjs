@@ -298,8 +298,10 @@ test('revisioned sale update atomically replaces items, payments and debt settle
   const afterAllocations=[{customer_payment_id:revisionNewCustomerPaymentId,sale_id:revisionPriorSaleId,amount:'100.00'}];
   await enqueue(7,revisionOperationId,'sale.updated','sale',revisionSaleId,{sale:afterSale,items:afterItems,
     revision:{contractVersion:1,revisionNo:1,
-      before:{sale:beforeSale,items:beforeItems,payments:beforePayments,generatedCustomerPayments:beforeGenerated,paymentAllocations:beforeAllocations},
-      after:{sale:afterSale,items:afterItems,payments:afterPayments,generatedCustomerPayments:afterGenerated,paymentAllocations:afterAllocations}}});
+      before:{sale:beforeSale,items:beforeItems,payments:beforePayments,generatedCustomerPayments:beforeGenerated,paymentAllocations:beforeAllocations,
+        customerLedger:{customerIds:[revisionCustomerId],payments:beforeGenerated,allocations:beforeAllocations}},
+      after:{sale:afterSale,items:afterItems,payments:afterPayments,generatedCustomerPayments:afterGenerated,paymentAllocations:afterAllocations,
+        customerLedger:{customerIds:[revisionCustomerId],payments:afterGenerated,allocations:afterAllocations}}}});
 
   const applied=await processSyncInbox(10);
   assert.deepEqual(applied,{applied:1,conflicts:0,failed:0});
@@ -331,9 +333,11 @@ test('revisioned sale update atomically replaces items, payments and debt settle
   const impossibleItems=[{...currentItems[0],quantity:'11.000',line_total:'1100.00'}];
   await enqueue(8,revisionConflictOperationId,'sale.updated','sale',revisionSaleId,{sale:currentSale,items:impossibleItems,
     revision:{contractVersion:1,revisionNo:2,
-      before:{sale:currentSale,items:currentItems,payments:currentPayments,generatedCustomerPayments:currentGeneratedRows,paymentAllocations:currentAllocations},
+      before:{sale:currentSale,items:currentItems,payments:currentPayments,generatedCustomerPayments:currentGeneratedRows,paymentAllocations:currentAllocations,
+        customerLedger:{customerIds:[revisionCustomerId],payments:currentGeneratedRows,allocations:currentAllocations}},
       after:{sale:{...currentSale,subtotal:'1100.00',total:'1100.00'},items:impossibleItems,payments:currentPayments,
-        generatedCustomerPayments:currentGeneratedRows,paymentAllocations:currentAllocations}}});
+        generatedCustomerPayments:currentGeneratedRows,paymentAllocations:currentAllocations,
+        customerLedger:{customerIds:[revisionCustomerId],payments:currentGeneratedRows,allocations:currentAllocations}}}});
   const rejected=await processSyncInbox(10);
   assert.deepEqual(rejected,{applied:0,conflicts:1,failed:0});
   const retainedStock=Number((await query('SELECT current_stock FROM products WHERE id=$1',[revisionProductId])).rows[0].current_stock);
