@@ -349,16 +349,29 @@ export async function updateSale(id,payload) {
     )).rows[0]?.has_returns;
     if(hasReturns) throw Object.assign(new Error('لا يمكن تعديل فاتورة لها مرتجعات مسجلة.'),{statusCode:409});
 
+    const defaultCustomer=(await client.query(`SELECT id,name,is_default FROM customers WHERE is_default=true LIMIT 1`)).rows[0]||null;
+    const customerResult=payload.customerId
+      ? await client.query(`SELECT id,name,is_default FROM customers WHERE id=$1 AND active=true`,[payload.customerId])
+      : payload.customerName && String(payload.customerName).trim()!=='زبون'
+        ? await client.query(`SELECT id,name,is_default FROM customers WHERE active=true AND is_default=false AND lower(name)=lower($1) LIMIT 1`,[String(payload.customerName).trim()])
+        : {rows:defaultCustomer?[defaultCustomer]:[]};
+    const selectedCustomer=customerResult.rows[0]||defaultCustomer;
+    const customerId=selectedCustomer?.id||null;
+    const isDefaultCustomer=!!selectedCustomer?.is_default;
     const oldCustomerId=existing.customer_id;
-    const beforeGeneratedCustomerPayments=(await client.query(
-      `SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id FOR UPDATE`, [id]
-    )).rows;
-    const beforePaymentAllocations=beforeGeneratedCustomerPayments.length
-      ? (await client.query(
-          `SELECT * FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id FOR UPDATE`,
-          [beforeGeneratedCustomerPayments.map(row=>row.id)]
-        )).rows
+    const affectedCustomerIds=[...new Set([oldCustomerId,customerId].filter(Boolean).map(String))].sort();
+    if(affectedCustomerIds.length){
+      await client.query(`SELECT id FROM customers WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`,[affectedCustomerIds]);
+    }
+    const beforeCustomerLedgerPayments=affectedCustomerIds.length
+      ? (await client.query(`SELECT * FROM customer_payments WHERE customer_id=ANY($1::uuid[]) ORDER BY customer_id,created_at,id FOR UPDATE`,[affectedCustomerIds])).rows
       : [];
+    const beforeCustomerLedgerPaymentIds=beforeCustomerLedgerPayments.map(row=>row.id);
+    const beforeCustomerLedgerAllocations=beforeCustomerLedgerPaymentIds.length
+      ? (await client.query(`SELECT * FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id FOR UPDATE`,[beforeCustomerLedgerPaymentIds])).rows
+      : [];
+    const beforeGeneratedCustomerPayments=beforeCustomerLedgerPayments.filter(row=>String(row.source_sale_id||'')===String(id));
+    const beforePaymentAllocations=beforeCustomerLedgerAllocations.filter(row=>beforeGeneratedCustomerPayments.some(payment=>String(payment.id)===String(row.customer_payment_id)));
     const beforePayments=(await client.query(
       `SELECT * FROM payments WHERE sale_id=$1 ORDER BY id FOR UPDATE`, [id]
     )).rows;
@@ -373,16 +386,6 @@ export async function updateSale(id,payload) {
         await client.query(`INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note,user_id) VALUES($1,'EDIT_RESTORE',$2,'sale',$3,'إرجاع كمية قبل تعديل الفاتورة',$4)`,[item.product_id,item.quantity,id,payload.userId||null]);
       }
     }
-
-    const defaultCustomer=(await client.query(`SELECT id,name,is_default FROM customers WHERE is_default=true LIMIT 1`)).rows[0]||null;
-    const customerResult=payload.customerId
-      ? await client.query(`SELECT id,name,is_default FROM customers WHERE id=$1 AND active=true`,[payload.customerId])
-      : payload.customerName && String(payload.customerName).trim()!=='زبون'
-        ? await client.query(`SELECT id,name,is_default FROM customers WHERE active=true AND is_default=false AND lower(name)=lower($1) LIMIT 1`,[String(payload.customerName).trim()])
-        : {rows:defaultCustomer?[defaultCustomer]:[]};
-    const selectedCustomer=customerResult.rows[0]||defaultCustomer;
-    const customerId=selectedCustomer?.id||null;
-    const isDefaultCustomer=!!selectedCustomer?.is_default;
 
     let subtotal=0; const normalized=[];
     for(const raw of payload.items){
@@ -440,15 +443,15 @@ export async function updateSale(id,payload) {
       items: normalized
     };
 
-    const afterGeneratedCustomerPayments=(await client.query(
-      `SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id`, [id]
-    )).rows;
-    const afterPaymentAllocations=afterGeneratedCustomerPayments.length
-      ? (await client.query(
-          `SELECT * FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id`,
-          [afterGeneratedCustomerPayments.map(row=>row.id)]
-        )).rows
+    const afterCustomerLedgerPayments=affectedCustomerIds.length
+      ? (await client.query(`SELECT * FROM customer_payments WHERE customer_id=ANY($1::uuid[]) ORDER BY customer_id,created_at,id`,[affectedCustomerIds])).rows
       : [];
+    const afterCustomerLedgerPaymentIds=afterCustomerLedgerPayments.map(row=>row.id);
+    const afterCustomerLedgerAllocations=afterCustomerLedgerPaymentIds.length
+      ? (await client.query(`SELECT * FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[]) ORDER BY customer_payment_id,sale_id`,[afterCustomerLedgerPaymentIds])).rows
+      : [];
+    const afterGeneratedCustomerPayments=afterCustomerLedgerPayments.filter(row=>String(row.source_sale_id||'')===String(id));
+    const afterPaymentAllocations=afterCustomerLedgerAllocations.filter(row=>afterGeneratedCustomerPayments.some(payment=>String(payment.id)===String(row.customer_payment_id)));
     const afterPayments=(await client.query(
       `SELECT * FROM payments WHERE sale_id=$1 ORDER BY id`, [id]
     )).rows;
@@ -460,8 +463,10 @@ export async function updateSale(id,payload) {
       revision: {
         contractVersion: 1,
         revisionNo: nextRevisionNo,
-        before: { sale: existing, items: oldItems, payments: beforePayments, generatedCustomerPayments: beforeGeneratedCustomerPayments, paymentAllocations: beforePaymentAllocations },
-        after: { sale: updated, items: newItems, payments: afterPayments, generatedCustomerPayments: afterGeneratedCustomerPayments, paymentAllocations: afterPaymentAllocations }
+        before: { sale: existing, items: oldItems, payments: beforePayments, generatedCustomerPayments: beforeGeneratedCustomerPayments, paymentAllocations: beforePaymentAllocations,
+          customerLedger: { customerIds: affectedCustomerIds, payments: beforeCustomerLedgerPayments, allocations: beforeCustomerLedgerAllocations } },
+        after: { sale: updated, items: newItems, payments: afterPayments, generatedCustomerPayments: afterGeneratedCustomerPayments, paymentAllocations: afterPaymentAllocations,
+          customerLedger: { customerIds: affectedCustomerIds, payments: afterCustomerLedgerPayments, allocations: afterCustomerLedgerAllocations } }
       }
     });
 
