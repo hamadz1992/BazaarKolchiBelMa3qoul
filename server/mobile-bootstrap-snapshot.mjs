@@ -54,7 +54,7 @@ export async function createMobileBootstrapSnapshot({ can, onSnapshotReady = nul
 
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const identity = await client.query(
-      'SELECT store_id FROM store_sync_identity WHERE singleton=TRUE LIMIT 1'
+      'SELECT store_id,last_sequence FROM store_sync_identity WHERE singleton=TRUE LIMIT 1'
     );
     const storeId = identity.rows[0]?.store_id;
     if (!storeId) {
