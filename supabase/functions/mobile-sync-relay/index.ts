@@ -1,0 +1,172 @@
+const encoder = new TextEncoder();
+const ISSUER = "bazaar-pos";
+const AUDIENCE = "bazaar-mobile-relay";
+const MAX_BODY_BYTES = 1_000_000;
+const MAX_BATCH = 500;
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json",
+};
+
+function response(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status, headers: corsHeaders });
+}
+
+function decodeBase64Url(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function decodeJsonPart(value: string): Record<string, unknown> {
+  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+}
+
+async function verifyToken(token: string) {
+  const secret = Deno.env.get("SUPABASE_MOBILE_RELAY_JWT_SECRET") || "";
+  if (encoder.encode(secret).length < 32) throw new Error("Relay verifier is not configured.");
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("Invalid token.");
+  const header = decodeJsonPart(parts[0]);
+  const claims = decodeJsonPart(parts[1]);
+  if (header.alg !== "HS256" || header.typ !== "JWT") throw new Error("Invalid token header.");
+
+  const key = await crypto.subtle.importKey(
+    "raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
+  );
+  const valid = await crypto.subtle.verify(
+    "HMAC", key, decodeBase64Url(parts[2]), encoder.encode(parts[0] + "." + parts[1])
+  );
+  const now = Math.floor(Date.now() / 1000);
+  if (!valid || claims.iss !== ISSUER || claims.aud !== AUDIENCE ||
+      typeof claims.sub !== "string" || typeof claims.store_id !== "string" ||
+      typeof claims.device_id !== "string" || !Array.isArray(claims.permissions) ||
+      !Number.isFinite(Number(claims.exp)) || Number(claims.exp) <= now ||
+      Number(claims.nbf || 0) > now + 5) {
+    throw new Error("Invalid or expired token.");
+  }
+  return claims;
+}
+
+const EVENT_PERMISSION: Record<string, string> = {
+  "product.created": "products.create",
+  "product.updated": "products.update",
+  "product.price_updated": "products.update",
+  "product.deleted": "products.delete",
+  "customer.created": "customers.create",
+  "customer.updated": "customers.update",
+  "customer.activated": "customers.update",
+  "customer.deactivated": "customers.update",
+  "stock.adjusted": "inventory.adjust",
+  "customer_payment.created": "customers.payment",
+  "customer_payment.updated": "customers.payment",
+  "customer_payment.deleted": "customers.payment",
+  "expense.created": "expenses.create",
+  "expense.cancelled": "expenses.delete",
+  "return.created": "sales.return",
+  "product.returned": "sales.return",
+  "sale.created": "sales.create",
+  "sale.updated": "sales.update",
+  "sale.cancelled": "sales.cancel",
+};
+
+function hasPermission(claims: Record<string, unknown>, permission: string) {
+  return (claims.permissions as unknown[]).includes(permission);
+}
+
+async function relayFetch(path: string, init: RequestInit = {}) {
+  const url = Deno.env.get("SUPABASE_URL") || "";
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (!url || !key) throw new Error("Relay service is not configured.");
+  const result = await fetch(url.replace(/\/$/, "") + "/rest/v1/" + path, {
+    ...init,
+    headers: {
+      apikey: key,
+      Authorization: "Bearer " + key,
+      "Content-Type": "application/json",
+      ...(init.headers || {}),
+    },
+  });
+  const text = await result.text();
+  if (!result.ok) throw new Error("Relay storage request failed (" + result.status + ").");
+  return text ? JSON.parse(text) : null;
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return response(405, { error: "Method not allowed." });
+
+  try {
+    const auth = request.headers.get("Authorization") || "";
+    if (!auth.startsWith("Bearer ")) return response(401, { error: "Authentication required." });
+    const claims = await verifyToken(auth.slice(7).trim());
+    const declaredLength = Number(request.headers.get("content-length") || 0);
+    if (declaredLength > MAX_BODY_BYTES) return response(413, { error: "Request too large." });
+    const raw = await request.text();
+    if (encoder.encode(raw).length > MAX_BODY_BYTES) return response(413, { error: "Request too large." });
+    const body = JSON.parse(raw || "{}");
+    if (body.action === "pull") {
+      const after = Number(body.after ?? 0);
+      const limit = Math.min(MAX_BATCH, Math.max(1, Number(body.limit) || 100));
+      if (!Number.isSafeInteger(after) || after < 0) return response(400, { error: "Invalid cursor." });
+      const params = new URLSearchParams({
+        select: "store_id,device_id,operation_id,sequence,entity_type,entity_id,event_type,schema_version,aggregate_version,payload,actor_user_id,created_at",
+        store_id: "eq." + String(claims.store_id),
+        sequence: "gt." + String(after),
+        device_id: "neq." + String(claims.device_id),
+        order: "sequence.asc",
+        limit: String(limit),
+      });
+      const events = await relayFetch("sync_events?" + params.toString());
+      const nextCursor = Array.isArray(events) && events.length
+        ? Math.max(after, ...events.map((event: Record<string, unknown>) => Number(event.sequence)))
+        : after;
+      return response(200, { events, nextCursor });
+    }
+
+    if (body.action === "append") {
+      const event = body.event || {};
+      const permission = EVENT_PERMISSION[String(event.event_type || "")];
+      if (!permission || !hasPermission(claims, permission)) {
+        return response(403, { error: "This event is not permitted for this account." });
+      }
+      if (String(event.device_id || "") !== String(claims.device_id) ||
+          String(event.store_id || "") !== String(claims.store_id) ||
+          String(event.actor_user_id || "") !== String(claims.sub) ||
+          !String(event.operation_id || "").trim() ||
+          !String(event.entity_type || "").trim() ||
+          !String(event.event_type || "").trim() ||
+          !event.payload || typeof event.payload !== "object" || Array.isArray(event.payload)) {
+        return response(400, { error: "Invalid event envelope." });
+      }
+      const inserted = await relayFetch("rpc/append_sync_event", {
+        method: "POST",
+        body: JSON.stringify({
+          p_store_id: claims.store_id,
+          p_device_id: claims.device_id,
+          p_operation_id: String(event.operation_id).slice(0, 160),
+          p_entity_type: String(event.entity_type).slice(0, 80),
+          p_entity_id: event.entity_id == null ? null : String(event.entity_id).slice(0, 160),
+          p_event_type: String(event.event_type).slice(0, 80),
+          p_schema_version: Math.max(1, Number(event.schema_version) || 1),
+          p_aggregate_version: event.aggregate_version == null ? null : String(event.aggregate_version),
+          p_payload: event.payload,
+          p_actor_user_id: claims.sub,
+          p_created_at: event.created_at || null,
+        }),
+      });
+      if (!Array.isArray(inserted) || inserted.length !== 1) {
+        return response(502, { error: "Relay did not confirm the operation." });
+      }
+      return response(200, { event: inserted[0], duplicateOrApplied: true });
+    }
+
+    return response(400, { error: "Unsupported action." });
+  } catch (_error) {
+    return response(401, { error: "Request rejected." });
+  }
+});
