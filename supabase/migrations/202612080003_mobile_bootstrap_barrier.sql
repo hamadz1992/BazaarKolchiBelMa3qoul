@@ -72,6 +72,8 @@ BEGIN
        OR v_existing.entity_id IS DISTINCT FROM p_entity_id
        OR v_existing.event_type<>p_event_type
        OR v_existing.schema_version<>COALESCE(p_schema_version,1)
+       OR v_existing.aggregate_version IS DISTINCT FROM p_aggregate_version
+       OR v_existing.actor_user_id IS DISTINCT FROM p_actor_user_id
        OR v_existing.payload<>p_payload THEN
       RAISE EXCEPTION 'Sync operation id was reused with different content';
     END IF;
