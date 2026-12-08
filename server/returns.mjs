@@ -9,6 +9,7 @@ async function enqueueReturnOutboxTx(client, syncContext, {
   saleId = null,
   eventType,
   returnData,
+  returnItems = [],
   userId = null
 }) {
   if (!syncContext || syncContext.suppressOutbox === true) {
@@ -36,7 +37,7 @@ async function enqueueReturnOutboxTx(client, syncContext, {
       entityType,
       String(entityId),
       eventType,
-      JSON.stringify({ saleId, return: returnData }),
+      JSON.stringify({ saleId, return: returnData, items: returnItems }),
       userId || syncContext.userId || null
     ]
   );
@@ -234,6 +235,14 @@ export async function createReturn(
       saleId,
       eventType: 'return.created',
       returnData: ret.rows[0],
+      returnItems: normalized.map(x => ({
+        saleItemId: x.si.id,
+        productId: x.si.product_id,
+        quantity: x.qty,
+        unitPrice: Number(x.si.unit_price),
+        lineTotal: x.grossLine,
+        refundTotal: x.refundLine
+      })),
       userId
     });
 
