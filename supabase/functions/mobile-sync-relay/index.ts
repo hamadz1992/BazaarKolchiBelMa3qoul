@@ -113,11 +113,25 @@ Deno.serve(async (request: Request) => {
       const after = Number(body.after ?? 0);
       const limit = Math.min(MAX_BATCH, Math.max(1, Number(body.limit) || 100));
       if (!Number.isSafeInteger(after) || after < 0) return response(400, { error: "Invalid cursor." });
+      const readableTypes: Record<string, string[]> = {
+        "products.view": ["product.created", "product.updated", "product.price_updated", "product.deleted"],
+        "customers.view": ["customer.created", "customer.updated", "customer.activated", "customer.deactivated", "customer_payment.created", "customer_payment.updated", "customer_payment.deleted"],
+        "inventory.view": ["stock.adjusted"],
+        "sales.view": ["sale.created", "sale.updated", "sale.cancelled", "return.created", "product.returned"],
+        "expenses.view": ["expense.created", "expense.cancelled"],
+      };
+      const permittedTypes = [...new Set(
+        Object.entries(readableTypes)
+          .filter(([permission]) => hasPermission(claims, permission))
+          .flatMap(([, types]) => types)
+      )];
+      if (!permittedTypes.length) return response(200, { events: [], nextCursor: after });
       const params = new URLSearchParams({
         select: "store_id,device_id,operation_id,sequence,entity_type,entity_id,event_type,schema_version,aggregate_version,payload,actor_user_id,created_at",
         store_id: "eq." + String(claims.store_id),
         sequence: "gt." + String(after),
         device_id: "neq." + String(claims.device_id),
+        event_type: "in.(" + permittedTypes.join(",") + ")",
         order: "sequence.asc",
         limit: String(limit),
       });
