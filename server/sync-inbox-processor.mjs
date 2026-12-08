@@ -493,11 +493,12 @@ async function applySaleUpdated(client,event) {
     }
     afterGeneratedPaymentIds.add(String(payment.id));
   }
-  for(const paymentId of afterGeneratedPaymentIds){
-    const prior=currentLedgerPayments.find(row=>String(row.id)===paymentId);
-    if(prior&&!currentGenerated.some(row=>String(row.id)===paymentId)){
-      throw conflict('Sale revision reuses a customer payment ID owned by another ledger payment.');
-    }
+  if(afterGeneratedPaymentIds.size){
+    const duplicateGenerated=(await client.query(
+      'SELECT id FROM customer_payments WHERE id=ANY($1::uuid[]) AND source_sale_id IS DISTINCT FROM $2 LIMIT 1',
+      [[...afterGeneratedPaymentIds],saleId]
+    )).rows;
+    if(duplicateGenerated.length)throw conflict('Sale revision reuses a customer payment ID owned by another ledger payment.');
   }
   const afterLedgerPaymentIds=new Set(after.customerLedger.payments.map(row=>String(row.id)));
   if(afterLedgerPaymentIds.size!==after.customerLedger.payments.length ||
