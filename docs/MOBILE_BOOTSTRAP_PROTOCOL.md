@@ -1,128 +1,53 @@
-# Mobile historical bootstrap snapshot
+# Mobile historical bootstrap protocol
 
-## Implemented on `feature/supabase-relay-api`
+## Snapshot contents
 
-The unaffiliated full-bootstrap path `GET /api/mobile/bootstrap` now calls
-`server/mobile-bootstrap-snapshot.mjs`. It reads the Windows PostgreSQL
-business datasets inside one `REPEATABLE READ, READ ONLY` transaction and
-returns:
+`GET /api/mobile/bootstrap` reads the Windows PostgreSQL source of truth in one `REPEATABLE READ, READ ONLY` transaction. It returns products (including inactive rows), customers, sales and stable sale-item IDs, payment rows, returns/items, customer payments and allocations, inventory movements, expenses, categories and units. Sale rows include their payment rows and current `sync_revision_no`.
 
-- Products (including inactive product rows/tombstones), customers and expenses.
-- All sales and their sale-item rows, with stable sale-item IDs embedded in each sale.
-- Return headers and return items, embedded into each return.
-- Customer payments and their invoice-allocation rows, embedded into each payment.
-- Inventory stock movements, categories and units.
-- Store identity, snapshot ID, snapshot time, and a local outbox high-water value.
+Each dataset is capped at 20,000 rows. Exceeding a cap returns HTTP 413; the endpoint never marks a truncated snapshot complete. Permission-scoped datasets remain subject to the Bazaar user's permissions.
 
-Each dataset is capped at 20,000 rows per response. If any dataset exceeds the
-cap, the endpoint fails with HTTP 413 instead of returning a silently truncated
-snapshot. Permission-scoped datasets are empty when the Bazaar user lacks the
-corresponding read permission.
+## Coordinated relay boundary
 
-## Important: relay completion is intentionally withheld
+A full bootstrap cursor is now produced only by the coordinated protocol implemented in `server/supabase-sync-worker.mjs` and `server/mobile-bootstrap-snapshot.mjs`:
 
-The response currently includes:
+1. Read the local outbox sequence, then call `begin_mobile_bootstrap` on Supabase Relay. The RPC locks the store sequence row, waits for in-flight appends, records a random server-only token and returns the relay start sequence.
+2. Confirm no local outbox write raced with barrier creation. While the relay barrier is active, un-tokened mobile appends are rejected and must be retried by their clients.
+3. Pull all relay events through the returned start sequence into the Windows inbox and apply them in relay order. Any failed, conflicting or unresolved event aborts bootstrap; a partial remote state is never treated as a complete snapshot.
+4. Acquire the local PostgreSQL session advisory lock installed by migration `036_mobile_bootstrap_write_barrier.sql`. The snapshot verifies that the local outbox sequence did not change while remote events were being drained, then opens the repeatable-read snapshot and checks that `store_sync_identity.last_sequence` equals the contiguous outbox high-water.
+5. Keep the local session lock held after the snapshot transaction commits. Append every unsent local outbox row through that high-water using the relay barrier token. Verify every local sequence through the boundary exists and is confirmed sent.
+6. Call `complete_mobile_bootstrap` while the local write lock is still held. It serializes with all relay appends and returns the final relay sequence while releasing the remote append barrier.
+7. Only then release the local session lock. New mobile appends and local writes therefore fall strictly after the returned relay cursor.
 
-```json
-{
-  "relaySnapshot": {
-    "version": 1,
-    "complete": false,
-    "storeId": "...",
-    "snapshotId": "...",
-    "createdAt": "...",
-    "reason": "relay-barrier-not-established"
-  }
-}
-```
+The Supabase barrier has a 15-minute expiry so a crashed bootstrap cannot block mobile appends indefinitely. An expired or failed barrier is aborted and the endpoint serves a non-cursor snapshot instead.
 
-This is **not** a relay cursor and must not be used to begin incremental pull.
-The local outbox sequence is diagnostic only; it is not the Supabase relay
-sequence. The worker appends events after a business transaction commits. The database
-write barrier now closes the concurrent business-write/snapshot-cut race for
-its covered tables, but the snapshot does not yet wait for all pre-cut outbox
-events to reach the relay. Therefore the relay's current maximum sequence
-cannot safely be used as the bootstrap cursor.
+The mobile client may seed `mobile-relay-cursor` only when `relaySnapshot.complete === true`, the store ID is present, and the returned sequence is a safe integer. The local outbox sequence is never used as the relay cursor.
 
-## Sale update revision event contract
+## Required migrations and rollout state
 
-The Windows sale-update producer now emits a versioned revision envelope in
-`payload.revision` for `sale.updated` events:
+- `database/migrations/036_mobile_bootstrap_write_barrier.sql` installs BEFORE-row triggers on the 14 replicated local business tables. It has been committed to this feature branch but has **not** been executed on the shop PostgreSQL database.
+- `supabase/migrations/202612080003_mobile_bootstrap_barrier.sql` adds the store-scoped Relay barrier table and `begin_mobile_bootstrap`, `complete_mobile_bootstrap`, `abort_mobile_bootstrap` RPCs, and updates `append_sync_event` to require the bootstrap token while the barrier is active. It has been committed but has **not** been applied to Supabase.
+- Apply both migrations to disposable test databases first. The local migration is for the shop's PostgreSQL schema; the Supabase migration is for the relay schema. Do not run either against production without the operator's explicit approval and a verified backup.
+- If either migration is absent, the coordinated flow fails closed and returns `relaySnapshot.complete: false`. No migration, Edge Function deployment, secret configuration or production change has been performed by this work.
 
-- `contractVersion: 1` and a monotonically increasing per-sale `revisionNo`.
-- `before` and `after` snapshots each contain the sale header, stable sale-item
-  rows, payment rows, sale-generated customer-payment rows, and the customer
-  payment-allocation rows for those generated payments.
-- The top-level sale and item snapshots remain for compatibility with existing
-  relay consumers. The revision envelope is the authoritative change contract.
-- The producer captures both sides inside the same PostgreSQL transaction as
-  the sale edit and outbox append. If the append fails, the sale edit rolls back.
+## Sale update revision contract
 
-This is producer-side contract work only. The Windows inbound dispatcher and
-Android IndexedDB applier still reject `sale.updated`; they must not be enabled
-until they verify the `before` state, calculate the net stock delta under locks,
-reject negative stock, replace payment and generated debt-settlement rows
-atomically, rebalance allocations, and verify the resulting `after` state.
-The recorded allocation rows are evidence for validation; consumers must not
-blindly copy stale allocations over a different local customer ledger.
+`sale.updated` now carries `payload.revision` with `contractVersion: 1`, a per-sale `revisionNo`, and before/after snapshots containing:
 
-No disposable PostgreSQL integration database was available through the
-repository connection, so no database integration test or migration execution
-is claimed. Static contract assertions are not a substitute for that test.
+- Sale header and stable sale-item rows.
+- Stable payment rows.
+- Sale-generated customer-payment rows and their allocation rows.
+- The complete customer ledger for every affected old/new customer, including all customer payments and all allocation rows.
 
-## Database write barrier: implemented, not yet a complete relay barrier
+The producer captures both sides in the same PostgreSQL transaction as the invoice edit and outbox append. Editing a sale with any return history is rejected at the source.
 
-Migration `036_mobile_bootstrap_write_barrier.sql` adds a BEFORE-row trigger to
-the snapshot's replicated business tables. The trigger acquires a shared
-per-store transaction-scoped advisory lock before the first covered row write
-and holds it through commit/rollback. This automatically covers direct SQL
-writes from API handlers, Excel imports, and inbound sync application for
-those tables.
+Windows inbound processing checks the current header, items, payments, generated settlements and full customer ledger against the before snapshot. It locks the sale, affected customers and products in stable order, applies only the net old-versus-new stock delta, rejects negative stock, replaces payment/settlement rows, rebalances customer allocations, verifies the full after ledger, and records the revision in `sale_revisions`. The entire operation runs in the inbox transaction.
 
-The snapshot reader detects the installed trigger function and acquires the
-matching session-level advisory lock **before** opening its repeatable-read,
-read-only transaction. This establishes a consistent local database cut with
-respect to those covered tables. If unlock cannot be confirmed, the database
-connection is destroyed rather than returned to the pool with a session lock.
+Android validates the same before state inside one IndexedDB transaction, rejects sale revisions with return history or negative stock, recomputes allocations across all affected customer payments and sales, verifies the after ledger, and commits the sale, stock, payment and debtor changes together. A mismatch becomes a durable conflict; it is not acknowledged as applied.
 
-The migration has been committed to the feature branch but has **not** been
-executed against the shop's local PostgreSQL database. Apply it only to a
-disposable test database first and validate trigger coverage and lock behavior.
+## Test coverage and limits
 
-`complete: true` is still prohibited. Remaining work:
+`tests/sync-inbox.integration.test.mjs` now includes a PostgreSQL scenario for a revisioned sale update, payment replacement, debt reallocation, revision recording and negative-stock rejection. It runs through `npm run test:sync` against the isolated `*_test` database created by `scripts/run-sync-tests.mjs`.
 
-1. Verify the new typed category/unit and Excel-import events against the real
-   local schema on a disposable PostgreSQL database. Confirm product aliases,
-   opening-stock movements, and stock deltas are applied exactly once.
-2. Confirm every other snapshot-visible mutation has an event and a safe,
-   transactional Android apply handler. In particular, Android currently
-   blocks `sale.updated`.
-3. Extend the bootstrap barrier to remain held while all outbox rows through
-   the captured local boundary are confirmed in the relay, then read the relay
-   high-water mark before allowing post-boundary writers to proceed.
-4. Persist and verify the exact local-outbox-sequence to relay-sequence
-   mapping. Any pending, failed, missing, or unverified event must fail closed.
-5. Test concurrent writers, imports, inbound sync, worker retry/order, process
-   restart, connection loss, relay outage, and bootstrap resumption on a
-   disposable PostgreSQL instance.
+Android and Windows source-contract tests were updated to assert the revision and bootstrap contracts. These tests have been committed but were not executed in this environment. No PostgreSQL server/client is available here, so no PostgreSQL integration test, migration execution, Android runtime test or multi-device test is claimed.
 
-## Additional relay-boundary constraint
-
-The current PostgreSQL advisory barrier only serializes writes that pass through
-the local Windows PostgreSQL triggers. It does not stop Android devices from
-appending events directly to the Supabase relay while a bootstrap is being
-prepared. Consequently, even holding the local lock while draining Windows
-outbox rows would not by itself prove a globally closed relay boundary.
-
-A correct completion protocol must coordinate both directions: establish a
-store-scoped relay barrier (or an equivalent server-issued snapshot epoch),
-prevent or epoch-tag concurrent mobile appends during the cut, drain and verify
-all local outbox events through the cut, then capture the relay cursor tied to
-that epoch. Events from other devices must either be included in the snapshot
-or remain strictly after its cursor. Until this is implemented and tested,
-`relaySnapshot.complete` must remain false.
-
-The migration and code changes do not alter Supabase, production databases,
-secrets, or deployment settings. The relay cursor must remain unseeded until
-all of the above conditions are proven.
-
+The relay cursor must remain unseeded on new devices until both migrations are installed and the coordinated protocol has passed disposable PostgreSQL and multi-device integration tests.
