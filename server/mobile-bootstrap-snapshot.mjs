@@ -187,17 +187,19 @@ export async function createMobileBootstrapSnapshot({ can }) {
     try { await client.query('ROLLBACK'); } catch {}
     throw error;
   } finally {
-    try {
-      if (barrierLockAcquired && barrierLockKey) {
+    if (barrierLockAcquired && barrierLockKey) {
+      try {
         await client.query(
           'SELECT pg_advisory_unlock(hashtextextended($1,0))',
           [barrierLockKey]
         );
+      } catch (unlockError) {
+        // A pooled session must never retain a session-level advisory lock.
+        // Destroy the connection if PostgreSQL cannot confirm the unlock.
+        client.release(true);
+        throw unlockError;
       }
-    } finally {
-      // If unlock fails, releasing the connection closes its session eventually;
-      // PostgreSQL releases the session advisory lock when that connection ends.
-      client.release();
     }
+    client.release();
   }
 }
