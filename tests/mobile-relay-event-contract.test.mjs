@@ -58,6 +58,9 @@ test('sale.created and sale.updated carry stable payment, allocation and revisio
   assert.match(sales, /revisionNo:\s*nextRevisionNo/);
   assert.match(sales, /before:\s*\{\s*sale:\s*existing,\s*items:\s*oldItems,\s*payments:\s*beforePayments,\s*generatedCustomerPayments:\s*beforeGeneratedCustomerPayments,\s*paymentAllocations:\s*beforePaymentAllocations/);
   assert.match(sales, /after:\s*\{\s*sale:\s*updated,\s*items:\s*newItems,\s*payments:\s*afterPayments,\s*generatedCustomerPayments:\s*afterGeneratedCustomerPayments,\s*paymentAllocations:\s*afterPaymentAllocations/);
+  assert.match(sales, /customerLedger:\s*\{\s*customerIds:\s*affectedCustomerIds,\s*payments:\s*beforeCustomerLedgerPayments,\s*allocations:\s*beforeCustomerLedgerAllocations/);
+  assert.match(processor, /Affected customer ledger allocations/);
+  assert.match(processor, /Recomputed after-customer ledger allocations/);
   assert.match(processor, /case 'sale\.updated': return applySaleUpdated\(client,event\)/);
   assert.match(processor, /Sale items differs from the revision before-snapshot|Sale items differ from the revision before-snapshot/);
   assert.match(processor, /Sale revision would make stock negative/);
