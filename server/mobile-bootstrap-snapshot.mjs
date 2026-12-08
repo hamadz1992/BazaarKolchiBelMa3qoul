@@ -17,7 +17,7 @@ async function readRows(client, label, sql, params = []) {
   return result.rows;
 }
 
-export async function createMobileBootstrapSnapshot({ can, onSnapshotReady = null, requireBarrier = false }) {
+export async function createMobileBootstrapSnapshot({ can, onSnapshotReady = null, requireBarrier = false, expectedLocalOutboxSequence = null }) {
   const client = await pool.connect();
   const snapshotId = crypto.randomUUID();
   let barrierLockAcquired = false;
@@ -57,6 +57,10 @@ export async function createMobileBootstrapSnapshot({ can, onSnapshotReady = nul
       'SELECT store_id,last_sequence FROM store_sync_identity WHERE singleton=TRUE LIMIT 1'
     );
     const storeId = identity.rows[0]?.store_id;
+    if (expectedLocalOutboxSequence !== null &&
+        String(identity.rows[0]?.last_sequence || '0') !== String(expectedLocalOutboxSequence)) {
+      throw new Error('Local business writes occurred while draining pre-bootstrap relay events; retry the bootstrap cut.');
+    }
     if (!storeId) {
       const error = new Error('Store sync identity is not configured.');
       error.statusCode = 503;
