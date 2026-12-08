@@ -20,7 +20,19 @@ const customerId = crypto.randomUUID();
 const priorSaleId = crypto.randomUUID();
 const generatedPaymentId = crypto.randomUUID();
 const stockMovementId = crypto.randomUUID();
-const saleOperationId = `${tag}-sale`;
+const revisionCustomerId = crypto.randomUUID();
+const revisionPriorSaleId = crypto.randomUUID();
+const revisionSaleId = crypto.randomUUID();
+const revisionProductId = crypto.randomUUID();
+const revisionOldItemId = crypto.randomUUID();
+const revisionNewItemId = crypto.randomUUID();
+const revisionOldPaymentId = crypto.randomUUID();
+const revisionNewPaymentId = crypto.randomUUID();
+const revisionOldCustomerPaymentId = crypto.randomUUID();
+const revisionNewCustomerPaymentId = crypto.randomUUID();
+const revisionOperationId = tag + '-sale-revision';
+const revisionConflictOperationId = tag + '-sale-revision-negative-stock';
+const saleOperationId = tag + '-sale';
 const returnOperationId = `${tag}-return`;
 
 async function enqueue(sequence, operationId, eventType, entityType, entityId, payload) {
@@ -44,8 +56,15 @@ async function cleanup() {
     await query('DELETE FROM payments WHERE sale_id=$1', [saleId]);
     await query('DELETE FROM sale_items WHERE sale_id=$1', [saleId]);
     await query('DELETE FROM sales WHERE id IN ($1,$2)', [saleId,priorSaleId]);
-    await query('DELETE FROM customers WHERE id=$1', [customerId]);
-    await query('DELETE FROM products WHERE id=$1', [productId]);
+    await query('DELETE FROM sale_revisions WHERE sale_id=$1', [revisionSaleId]);
+    await query('DELETE FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[])', [[revisionOldCustomerPaymentId,revisionNewCustomerPaymentId]]);
+    await query('DELETE FROM customer_payments WHERE id=ANY($1::uuid[])', [[revisionOldCustomerPaymentId,revisionNewCustomerPaymentId]]);
+    await query('DELETE FROM payments WHERE sale_id=ANY($1::uuid[])', [[revisionSaleId,revisionPriorSaleId]]);
+    await query('DELETE FROM sale_items WHERE sale_id=$1', [revisionSaleId]);
+    await query('DELETE FROM sales WHERE id=ANY($1::uuid[])', [[revisionSaleId,revisionPriorSaleId]]);
+    await query('DELETE FROM stock_movements WHERE product_id=$1', [revisionProductId]);
+    await query('DELETE FROM customers WHERE id=ANY($1::uuid[])', [[customerId,revisionCustomerId]]);
+    await query('DELETE FROM products WHERE id=ANY($1::uuid[])', [[productId,revisionProductId]]);
     await query('COMMIT');
   } catch (error) {
     await query('ROLLBACK');
@@ -243,6 +262,84 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     [storeId]
   )).rows.map(row => row.status);
   assert.deepEqual(finalStatuses, ['applied', 'applied', 'conflict', 'applied', 'applied', 'conflict']);
+});
+
+
+test('revisioned sale update atomically replaces items, payments and debt settlement; negative stock conflicts without writes', async () => {
+  const createdAt = new Date(Date.now()-60000).toISOString();
+  await query('INSERT INTO customers(id,name,is_default,active) VALUES($1,$2,false,true)',[revisionCustomerId,tag+'-revision-customer']);
+  await query('INSERT INTO sales(id,invoice_number,customer_id,created_at,payment_method,subtotal,discount,total,paid,change_amount,status) VALUES($1,$2,$3,$4,$5,100,0,100,0,0,$6)',
+    [revisionPriorSaleId,tag+'-revision-prior-invoice',revisionCustomerId,createdAt,'cash','completed']);
+  const beforeSale=(await query('INSERT INTO sales(id,invoice_number,customer_id,created_at,payment_method,subtotal,discount,total,paid,change_amount,status) VALUES($1,$2,$3,$4,$5,200,0,200,250,0,$6) RETURNING *',
+    [revisionSaleId,tag+'-revision-invoice',revisionCustomerId,new Date().toISOString(),'cash','completed'])).rows[0];
+  await query('INSERT INTO products(id,name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active) VALUES($1,$2,$3,10,100,8,0,true)',
+    [revisionProductId,tag+'-revision-product',tag+'-revision-barcode']);
+  await query('INSERT INTO sale_items(id,sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type) VALUES($1,$2,$3,$4,$5,100,10,2,200,$6)',
+    [revisionOldItemId,revisionSaleId,revisionProductId,tag+'-revision-product',tag+'-revision-barcode','product']);
+  await query('INSERT INTO payments(id,sale_id,method,amount,created_at) VALUES($1,$2,$3,250,$4)',
+    [revisionOldPaymentId,revisionSaleId,'cash',createdAt]);
+  await query('INSERT INTO customer_payments(id,customer_id,amount,note,source_sale_id,created_at) VALUES($1,$2,50,$3,$4,$5)',
+    [revisionOldCustomerPaymentId,revisionCustomerId,'old invoice overpayment',revisionSaleId,createdAt]);
+  await query('INSERT INTO customer_payment_allocations(customer_payment_id,sale_id,amount) VALUES($1,$2,50)',
+    [revisionOldCustomerPaymentId,revisionPriorSaleId]);
+
+  const beforeItems=(await query('SELECT * FROM sale_items WHERE sale_id=$1 ORDER BY id',[revisionSaleId])).rows;
+  const beforePayments=(await query('SELECT * FROM payments WHERE sale_id=$1 ORDER BY id',[revisionSaleId])).rows;
+  const beforeGenerated=(await query('SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id',[revisionSaleId])).rows;
+  const beforeAllocations=(await query('SELECT id,customer_payment_id,sale_id,amount FROM customer_payment_allocations WHERE customer_payment_id=$1 ORDER BY customer_payment_id,sale_id',[revisionOldCustomerPaymentId])).rows;
+
+  const afterSale={...beforeSale,subtotal:'300.00',total:'300.00',paid:'400.00',change_amount:'0.00',updated_at:new Date().toISOString()};
+  const afterItems=[{id:revisionNewItemId,sale_id:revisionSaleId,product_id:revisionProductId,
+    product_name:tag+'-revision-product',barcode:tag+'-revision-barcode',unit_price:'100.00',
+    purchase_price:'10.00',quantity:'3.000',line_total:'300.00',item_type:'product'}];
+  const afterPayments=[{id:revisionNewPaymentId,sale_id:revisionSaleId,method:'cash',amount:'400.00',created_at:new Date().toISOString()}];
+  const afterGenerated=[{id:revisionNewCustomerPaymentId,customer_id:revisionCustomerId,amount:'100.00',
+    note:'new invoice overpayment',source_sale_id:revisionSaleId,created_at:new Date().toISOString()}];
+  const afterAllocations=[{customer_payment_id:revisionNewCustomerPaymentId,sale_id:revisionPriorSaleId,amount:'100.00'}];
+  await enqueue(7,revisionOperationId,'sale.updated','sale',revisionSaleId,{sale:afterSale,items:afterItems,
+    revision:{contractVersion:1,revisionNo:1,
+      before:{sale:beforeSale,items:beforeItems,payments:beforePayments,generatedCustomerPayments:beforeGenerated,paymentAllocations:beforeAllocations},
+      after:{sale:afterSale,items:afterItems,payments:afterPayments,generatedCustomerPayments:afterGenerated,paymentAllocations:afterAllocations}}});
+
+  const applied=await processSyncInbox(10);
+  assert.deepEqual(applied,{applied:1,conflicts:0,failed:0});
+  const stock=Number((await query('SELECT current_stock FROM products WHERE id=$1',[revisionProductId])).rows[0].current_stock);
+  assert.equal(stock,7,'only the net difference between old and new sale quantities is applied');
+  const updatedSale=(await query('SELECT total,paid FROM sales WHERE id=$1',[revisionSaleId])).rows[0];
+  assert.equal(Number(updatedSale.total),300);
+  assert.equal(Number(updatedSale.paid),400);
+  const currentItem=(await query('SELECT id,quantity FROM sale_items WHERE sale_id=$1',[revisionSaleId])).rows[0];
+  assert.equal(String(currentItem.id),revisionNewItemId);
+  assert.equal(Number(currentItem.quantity),3);
+  const currentPayment=(await query('SELECT id,amount FROM payments WHERE sale_id=$1',[revisionSaleId])).rows[0];
+  assert.equal(String(currentPayment.id),revisionNewPaymentId);
+  assert.equal(Number(currentPayment.amount),400);
+  const currentGenerated=(await query('SELECT id,amount FROM customer_payments WHERE source_sale_id=$1',[revisionSaleId])).rows[0];
+  assert.equal(String(currentGenerated.id),revisionNewCustomerPaymentId);
+  assert.equal(Number(currentGenerated.amount),100);
+  const currentAllocation=(await query('SELECT sale_id,amount FROM customer_payment_allocations WHERE customer_payment_id=$1',[revisionNewCustomerPaymentId])).rows[0];
+  assert.equal(String(currentAllocation.sale_id),revisionPriorSaleId);
+  assert.equal(Number(currentAllocation.amount),100);
+  const revisionCount=Number((await query('SELECT COUNT(*) AS n FROM sale_revisions WHERE sale_id=$1',[revisionSaleId])).rows[0].n);
+  assert.equal(revisionCount,1);
+
+  const currentSale=(await query('SELECT * FROM sales WHERE id=$1',[revisionSaleId])).rows[0];
+  const currentItems=(await query('SELECT * FROM sale_items WHERE sale_id=$1 ORDER BY id',[revisionSaleId])).rows;
+  const currentPayments=(await query('SELECT * FROM payments WHERE sale_id=$1 ORDER BY id',[revisionSaleId])).rows;
+  const currentGeneratedRows=(await query('SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id',[revisionSaleId])).rows;
+  const currentAllocations=(await query('SELECT id,customer_payment_id,sale_id,amount FROM customer_payment_allocations WHERE customer_payment_id=$1 ORDER BY customer_payment_id,sale_id',[revisionNewCustomerPaymentId])).rows;
+  const impossibleItems=[{...currentItems[0],quantity:'11.000',line_total:'1100.00'}];
+  await enqueue(8,revisionConflictOperationId,'sale.updated','sale',revisionSaleId,{sale:currentSale,items:impossibleItems,
+    revision:{contractVersion:1,revisionNo:2,
+      before:{sale:currentSale,items:currentItems,payments:currentPayments,generatedCustomerPayments:currentGeneratedRows,paymentAllocations:currentAllocations},
+      after:{sale:{...currentSale,subtotal:'1100.00',total:'1100.00'},items:impossibleItems,payments:currentPayments,
+        generatedCustomerPayments:currentGeneratedRows,paymentAllocations:currentAllocations}}});
+  const rejected=await processSyncInbox(10);
+  assert.deepEqual(rejected,{applied:0,conflicts:1,failed:0});
+  const retainedStock=Number((await query('SELECT current_stock FROM products WHERE id=$1',[revisionProductId])).rows[0].current_stock);
+  assert.equal(retainedStock,7,'a negative-stock revision must make no partial writes');
+  const retainedTotal=Number((await query('SELECT total FROM sales WHERE id=$1',[revisionSaleId])).rows[0].total);
+  assert.equal(retainedTotal,300,'a rejected revision must leave the prior invoice intact');
 });
 
 test.after(cleanup);
