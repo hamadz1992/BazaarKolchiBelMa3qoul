@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import { pool } from './db.mjs';
 
-// This is a consistent PostgreSQL read cut, not yet a relay-consistent cut.
-// The response deliberately never claims relaySnapshot.complete=true until
-// outbox delivery and concurrent-write ordering have a database-enforced barrier.
+// The snapshot owns the local PostgreSQL read cut. The coordinated worker
+// supplies onSnapshotReady and keeps this session lock held while it drains and
+// verifies the local outbox against the store-scoped Supabase Relay barrier.
+// Without that callback, the returned relaySnapshot remains explicitly incomplete.
 const MAX_ROWS_PER_DATASET = 20000;
 
 async function readRows(client, label, sql, params = []) {
