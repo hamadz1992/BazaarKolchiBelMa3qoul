@@ -173,6 +173,26 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     [storeId]
   )).rows.map(row => row.status);
   assert.deepEqual(inboxStatuses, ['applied', 'applied']);
+
+  // A cancellation arriving after a return must be quarantined: restoring the
+  // full sale quantity would duplicate stock already restored by the return.
+  await enqueue(3, tag + '-cancel-after-return', 'sale.cancelled', 'sale', saleId, {
+    sale: { id: saleId, cancel_reason: 'sync test cancellation after return' }
+  });
+  const cancellationResult = await processSyncInbox(10);
+  assert.deepEqual(cancellationResult, { applied: 0, conflicts: 1, failed: 0 });
+
+  stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
+  assert.equal(stock, 3, 'rejected cancellation must not restore the sold quantity again');
+  const afterRejectedCancellation = (await query('SELECT status FROM sales WHERE id=$1', [saleId])).rows[0].status;
+  assert.equal(afterRejectedCancellation, 'partially_returned');
+  const retainedPayment = (await query('SELECT id FROM customer_payments WHERE id=$1', [generatedPaymentId])).rows[0];
+  assert.ok(retainedPayment, 'rejected cancellation must not reverse the sale-generated customer payment');
+  const finalInboxStatuses = (await query(
+    'SELECT status FROM sync_inbox WHERE store_id=$1 ORDER BY sequence',
+    [storeId]
+  )).rows.map(row => row.status);
+  assert.deepEqual(finalInboxStatuses, ['applied', 'applied', 'conflict']);
 });
 
 test.after(cleanup);
