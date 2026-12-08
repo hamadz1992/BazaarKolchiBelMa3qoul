@@ -40,3 +40,8 @@ release-doctor/
 # Excluded bundled runtime and unrelated project
 runtime/node-bin/
 bazaar-doctor/
+
+# Supabase Relay schema migrations
+!supabase/
+!supabase/migrations/
+!supabase/migrations/*.sql
