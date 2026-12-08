@@ -228,6 +228,19 @@ async function flushOutboxThrough(config, storeId, highWater, bootstrapToken) {
   }
 }
 
+
+async function flushLocalOutboxToQuiescence(config,storeId) {
+  for(let attempt=0;attempt<8;attempt++){
+    const before=await query('SELECT last_sequence FROM store_sync_identity WHERE singleton=TRUE');
+    const highWater=String(before.rows[0]?.last_sequence||'0');
+    await flushOutboxThrough(config,storeId,highWater,null);
+    const after=await query('SELECT last_sequence FROM store_sync_identity WHERE singleton=TRUE');
+    const stable=String(after.rows[0]?.last_sequence||'0');
+    if(stable===highWater)return stable;
+  }
+  throw new Error('Local writes did not quiesce long enough to establish the bootstrap relay barrier.');
+}
+
 export async function createCoordinatedMobileBootstrapSnapshot({can}) {
   const config=relayConfig();
   if(!config||running)return createMobileBootstrapSnapshot({can});
@@ -240,7 +253,7 @@ export async function createCoordinatedMobileBootstrapSnapshot({can}) {
     if(!storeId)throw new Error('Local store sync identity is missing.');
     workerLock=await acquireWorkerLock(storeId);
     if(!workerLock)throw new Error('Another Windows process currently owns the Supabase sync worker lock.');
-    const localSequenceBefore=String(identityBefore.rows[0]?.last_sequence||'0');
+    const localSequenceBefore=await flushLocalOutboxToQuiescence(config,String(storeId));
     const begun=await relayRequest(config,'rpc/begin_mobile_bootstrap',{method:'POST',body:JSON.stringify({p_store_id:storeId})});
     if(!Array.isArray(begun)||begun.length!==1||!begun[0].bootstrap_token)throw new Error('Relay did not establish a bootstrap barrier.');
     barrier={storeId:String(storeId),token:String(begun[0].bootstrap_token)};
