@@ -665,12 +665,18 @@ async function dispatch(client,event) {
 
 export async function processSyncInbox(batchSize=25) {
   const limit=Math.min(100,Math.max(1,Number(batchSize)||25));
+  const blocker=(await query(`
+    SELECT sequence,status FROM sync_inbox
+    WHERE status IN ('conflict','failed')
+    ORDER BY sequence LIMIT 1
+  `)).rows[0]||null;
   const rows=(await query(`
     SELECT id FROM sync_inbox
     WHERE status IN ('received','failed') AND next_attempt_at<=now()
+      AND ($2::bigint IS NULL OR sequence<=$2::bigint)
     ORDER BY sequence
     LIMIT $1
-  `,[limit])).rows;
+  `,[limit,blocker?.sequence??null])).rows;
   let applied=0,conflicts=0,failed=0;
   for(const row of rows) {
     try {
@@ -693,6 +699,8 @@ export async function processSyncInbox(batchSize=25) {
         WHERE id=$1 AND status IN ('received','failed')
       `,[row.id,isConflict?'conflict':'failed',message]);
       if(isConflict) conflicts++; else failed++;
+      // Preserve relay order: an unresolved event blocks every later event.
+      break;
     }
   }
   return {applied,conflicts,failed};
