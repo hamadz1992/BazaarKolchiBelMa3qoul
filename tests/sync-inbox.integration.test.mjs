@@ -32,6 +32,7 @@ const revisionOldCustomerPaymentId = crypto.randomUUID();
 const revisionNewCustomerPaymentId = crypto.randomUUID();
 const revisionOperationId = tag + '-sale-revision';
 const revisionConflictOperationId = tag + '-sale-revision-negative-stock';
+const revisionBlockedOperationId = tag + '-sale-revision-blocked-behind-conflict';
 const saleOperationId = tag + '-sale';
 const returnOperationId = `${tag}-return`;
 
@@ -344,6 +345,21 @@ test('revisioned sale update atomically replaces items, payments and debt settle
   assert.equal(retainedStock,7,'a negative-stock revision must make no partial writes');
   const retainedTotal=Number((await query('SELECT total FROM sales WHERE id=$1',[revisionSaleId])).rows[0].total);
   assert.equal(retainedTotal,300,'a rejected revision must leave the prior invoice intact');
+
+  await enqueue(9,revisionBlockedOperationId,'sale.updated','sale',revisionSaleId,{
+    sale:currentSale,items:currentItems,
+    revision:{contractVersion:1,revisionNo:3,
+      before:{sale:currentSale,items:currentItems,payments:currentPayments,
+        generatedCustomerPayments:currentGeneratedRows,paymentAllocations:currentAllocations,
+        customerLedger:{customerIds:[revisionCustomerId],payments:currentGeneratedRows,allocations:currentAllocations}},
+      after:{sale:currentSale,items:currentItems,payments:currentPayments,
+        generatedCustomerPayments:currentGeneratedRows,paymentAllocations:currentAllocations,
+        customerLedger:{customerIds:[revisionCustomerId],payments:currentGeneratedRows,allocations:currentAllocations}}}
+  });
+  const blocked=await processSyncInbox(10);
+  assert.deepEqual(blocked,{applied:0,conflicts:0,failed:0});
+  const laterStatus=(await query('SELECT status FROM sync_inbox WHERE operation_id=$1',[revisionBlockedOperationId])).rows[0].status;
+  assert.equal(laterStatus,'received','later events must not pass an earlier conflict');
 });
 
 test.after(cleanup);
