@@ -39,7 +39,7 @@ The mobile client may seed `mobile-relay-cursor` only when `relaySnapshot.comple
 - Sale-generated customer-payment rows and their allocation rows.
 - The complete customer ledger for every affected old/new customer, including all customer payments and all allocation rows.
 
-The producer captures both sides in the same PostgreSQL transaction as the invoice edit and outbox append. Editing a sale with any return history is rejected at the source.
+The producer captures both sides in the same PostgreSQL transaction as the invoice edit and outbox append. Editing a sale with any return history is rejected at the source. Each affected customer ledger is capped at 20,000 payment rows and 20,000 allocation rows; exceeding either cap rejects the edit before commit rather than emitting a truncated revision.
 
 Windows inbound processing checks the current header, items, payments, generated settlements and full customer ledger against the before snapshot. It locks the sale, affected customers and products in stable order, applies only the net old-versus-new stock delta, rejects negative stock, replaces payment/settlement rows, rebalances customer allocations, verifies the full after ledger, and records the revision in `sale_revisions`. The entire operation runs in the inbox transaction.
 
