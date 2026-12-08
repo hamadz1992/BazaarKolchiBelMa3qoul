@@ -372,9 +372,14 @@ async function applySaleUpdated(client,event) {
 
   const oldCustomerId = current.customer_id ? String(current.customer_id) : null;
   const newCustomerId = after.sale.customer_id ? String(after.sale.customer_id) : null;
-  if (newCustomerId) {
-    const customer = (await client.query('SELECT id FROM customers WHERE id=$1 FOR UPDATE',[newCustomerId])).rows[0];
-    if (!customer) throw conflict('Sale revision references a customer that has not arrived.');
+  const customerIds = [...new Set([oldCustomerId,newCustomerId].filter(Boolean))].sort();
+  if (customerIds.length) {
+    const lockedCustomers = (await client.query(
+      'SELECT id FROM customers WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',[customerIds]
+    )).rows;
+    if (lockedCustomers.length !== customerIds.length) {
+      throw conflict('Sale revision references a customer that has not arrived.');
+    }
   }
 
   const aggregateQuantities = items => {
@@ -489,7 +494,6 @@ async function applySaleUpdated(client,event) {
     );
   }
 
-  const customerIds = [...new Set([oldCustomerId,newCustomerId].filter(Boolean))].sort();
   for (const customerId of customerIds) await rebalanceCustomerPaymentsTx(client,customerId);
 
   const afterGeneratedIds = after.generatedCustomerPayments.map(row=>row.id);
