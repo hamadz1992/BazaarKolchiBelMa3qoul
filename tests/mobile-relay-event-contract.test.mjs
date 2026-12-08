@@ -70,7 +70,8 @@ test('sale.created and sale.updated carry stable payment, allocation and revisio
   assert.match(processor, /before\.customerLedger\.payments\.length>20000/);
   assert.match(sales, /Affected customer ledger exceeds the safe sale revision snapshot limit/);
   assert.match(processor, /case 'sale\.updated': return applySaleUpdated\(client,event\)/);
-  assert.match(processor, /Sale items differs from the revision before-snapshot/);
+  assert.match(processor, /assertSnapshotRows\(currentItems,before\.items,itemFields,'Sale items'\)/);
+  assert.match(processor, /label \+ ' differs from the revision before-snapshot/);
   assert.match(processor, /Sale revision would make stock negative/);
   assert.match(processor, /Recomputed after-payment allocations/);
   assert.match(snapshot, /json_agg\(p ORDER BY p\.id\)/);
