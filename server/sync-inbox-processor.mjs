@@ -1,4 +1,5 @@
 import { withTransaction } from './db.mjs';
+import { rebalanceCustomerPaymentsTx } from './customers.mjs';
 
 function conflict(message) {
   return Object.assign(new Error(message), { syncConflict: true });
@@ -25,6 +26,8 @@ async function applyProduct(client, event) {
     await client.query('UPDATE products SET active=false,barcode=NULL,updated_at=now() WHERE id=$1', [product.id]);
     return;
   }
+  const categoryId=product.category_id && (await client.query('SELECT id FROM categories WHERE id=$1',[product.category_id])).rows[0] ? product.category_id : null;
+  const unitId=product.unit_id && (await client.query('SELECT id FROM units WHERE id=$1',[product.unit_id])).rows[0] ? product.unit_id : null;
   await client.query(`
     INSERT INTO products(id,barcode,name,category_id,unit_id,purchase_price,sale_price,current_stock,minimum_stock,active,created_at,updated_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11,now()),COALESCE($12,now()))
@@ -32,7 +35,7 @@ async function applyProduct(client, event) {
       barcode=EXCLUDED.barcode,name=EXCLUDED.name,category_id=EXCLUDED.category_id,
       unit_id=EXCLUDED.unit_id,purchase_price=EXCLUDED.purchase_price,sale_price=EXCLUDED.sale_price,
       minimum_stock=EXCLUDED.minimum_stock,active=EXCLUDED.active,updated_at=GREATEST(products.updated_at,EXCLUDED.updated_at)
-  `, [product.id,product.barcode||null,product.name,product.category_id||null,product.unit_id||null,
+  `, [product.id,product.barcode||null,product.name,categoryId,unitId,
     Number(product.purchase_price||0),Number(product.sale_price||0),Number(product.current_stock||0),
     Number(product.minimum_stock||0),product.active!==false,product.created_at||null,product.updated_at||null]);
   const aliases = Array.isArray(event.payload.barcodes) ? event.payload.barcodes : [];
@@ -75,6 +78,25 @@ async function applyStockAdjustment(client,event) {
   `,[m.id||null,productId,m.type||'ADJUSTMENT',quantity,m.reference_type||null,m.reference_id||null,m.note||null,m.created_at||null]);
 }
 
+async function applyCustomerPayment(client,event) {
+  const customerId=event.payload?.customerId;
+  const payment=event.payload?.payment;
+  if(!customerId||!payment?.id) throw conflict('Customer payment event is missing its stable identifiers.');
+  const customer=(await client.query('SELECT id FROM customers WHERE id=$1 FOR UPDATE',[customerId])).rows[0];
+  if(!customer) throw conflict('Customer payment references a customer that has not arrived.');
+  if(event.event_type==='customer_payment.deleted') {
+    await client.query('DELETE FROM customer_payment_allocations WHERE customer_payment_id=$1',[payment.id]);
+    await client.query('DELETE FROM customer_payments WHERE id=$1 AND customer_id=$2',[payment.id,customerId]);
+  } else if(event.event_type==='customer_payment.created') {
+    await client.query('INSERT INTO customer_payments(id,customer_id,amount,note,user_id,created_at) VALUES($1,$2,$3,$4,NULL,COALESCE($5,now())) ON CONFLICT(id) DO NOTHING',[payment.id,customerId,Number(payment.amount),payment.note||null,payment.created_at||null]);
+  } else if(event.event_type==='customer_payment.updated') {
+    const updated=await client.query('UPDATE customer_payments SET amount=$1,note=$2 WHERE id=$3 AND customer_id=$4 RETURNING id',[Number(payment.amount),payment.note||null,payment.id,customerId]);
+    if(!updated.rowCount) throw conflict('Updated customer payment does not exist on this device.');
+  } else {
+    throw conflict('Unsupported customer payment event: '+event.event_type);
+  }
+  await rebalanceCustomerPaymentsTx(client,customerId);
+}
 async function applyExpense(client,event) {
   const expense=event.payload?.expense;
   if(!expense?.id) throw conflict('Expense event is missing its stable expense snapshot.');
@@ -168,6 +190,9 @@ async function dispatch(client,event) {
     case 'customer.activated':
     case 'customer.deactivated': return applyCustomer(client,event);
     case 'stock.adjusted': return applyStockAdjustment(client,event);
+    case 'customer_payment.created':
+    case 'customer_payment.updated':
+    case 'customer_payment.deleted': return applyCustomerPayment(client,event);
     case 'expense.created':
     case 'expense.cancelled': return applyExpense(client,event);
     case 'sale.created': return applySaleCreated(client,event);
