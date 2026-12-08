@@ -93,6 +93,52 @@ export async function createMobileBootstrapSnapshot({ can }) {
       `) : []
     ]);
 
+    const allocationsByPayment = new Map();
+    for (const allocation of customerPaymentAllocations) {
+      const key = String(allocation.customer_payment_id);
+      if (!allocationsByPayment.has(key)) allocationsByPayment.set(key, []);
+      allocationsByPayment.get(key).push({
+        saleId: allocation.sale_id,
+        sale_id: allocation.sale_id,
+        amount: Number(allocation.amount)
+      });
+    }
+    for (const payment of customerPayments) {
+      payment.allocations = allocationsByPayment.get(String(payment.id)) || [];
+    }
+
+    const itemsBySale = new Map();
+    for (const item of saleItems) {
+      const key = String(item.sale_id);
+      if (!itemsBySale.has(key)) itemsBySale.set(key, []);
+      itemsBySale.get(key).push({
+        ...item,
+        saleItemId: item.id,
+        sale_item_id: item.id,
+        productId: item.product_id,
+        productId: item.product_id,
+        unitPrice: Number(item.unit_price || 0),
+        purchasePrice: Number(item.purchase_price || 0),
+        lineTotal: Number(item.line_total || 0)
+      });
+    }
+    for (const sale of sales) sale.items = itemsBySale.get(String(sale.id)) || [];
+
+    const itemsByReturn = new Map();
+    for (const item of returnItems) {
+      const key = String(item.return_id);
+      if (!itemsByReturn.has(key)) itemsByReturn.set(key, []);
+      itemsByReturn.get(key).push({
+        ...item,
+        saleItemId: item.sale_item_id,
+        productId: item.product_id,
+        unitPrice: Number(item.unit_price || 0),
+        lineTotal: Number(item.line_total || 0),
+        refundTotal: Number(item.refund_total || 0)
+      });
+    }
+    for (const ret of returns) ret.items = itemsByReturn.get(String(ret.id)) || [];
+
     await client.query('COMMIT');
     return {
       snapshotId,
