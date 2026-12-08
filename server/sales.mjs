@@ -162,6 +162,7 @@ export async function createSale(payload, client = null) {
           (sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
         RETURNING id`, [saleRow.id, item.productId, item.name, item.barcode, item.unitPrice, item.purchasePrice, item.quantity, item.lineTotal, item.itemType]);
+      item.saleItemId = inserted.rows[0].id;
 
       if (item.itemType === 'product') {
         await client.query(`UPDATE products SET current_stock = current_stock - $1, updated_at = now() WHERE id = $2`, [item.quantity, item.productId]);
@@ -351,7 +352,8 @@ export async function updateSale(id,payload) {
     await client.query(`UPDATE sales SET change_amount=$2 WHERE id=$1 RETURNING *`,[id,settlement.actualChangeAmount]);
 
     for(const item of normalized){
-      await client.query(`INSERT INTO sale_items(sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[id,item.productId,item.name,item.barcode,item.unitPrice,item.purchasePrice,item.quantity,item.lineTotal,item.itemType]);
+      const insertedItem=await client.query(`INSERT INTO sale_items(sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,[id,item.productId,item.name,item.barcode,item.unitPrice,item.purchasePrice,item.quantity,item.lineTotal,item.itemType]);
+      item.saleItemId=insertedItem.rows[0].id;
       if(item.itemType==='product'){
         await client.query(`UPDATE products SET current_stock=current_stock-$1,updated_at=now() WHERE id=$2`,[item.quantity,item.productId]);
         await client.query(`INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note,user_id) VALUES($1,'EDIT_SALE',$2,'sale',$3,'تطبيق الكمية الجديدة بعد تعديل الفاتورة',$4)`,[item.productId,-item.quantity,id,payload.userId||null]);
