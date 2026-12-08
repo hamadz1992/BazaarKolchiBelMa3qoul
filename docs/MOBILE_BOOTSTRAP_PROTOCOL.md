@@ -44,6 +44,32 @@ its covered tables, but the snapshot does not yet wait for all pre-cut outbox
 events to reach the relay. Therefore the relay's current maximum sequence
 cannot safely be used as the bootstrap cursor.
 
+## Sale update revision event contract
+
+The Windows sale-update producer now emits a versioned revision envelope in
+`payload.revision` for `sale.updated` events:
+
+- `contractVersion: 1` and a monotonically increasing per-sale `revisionNo`.
+- `before` and `after` snapshots each contain the sale header, stable sale-item
+  rows, payment rows, sale-generated customer-payment rows, and the customer
+  payment-allocation rows for those generated payments.
+- The top-level sale and item snapshots remain for compatibility with existing
+  relay consumers. The revision envelope is the authoritative change contract.
+- The producer captures both sides inside the same PostgreSQL transaction as
+  the sale edit and outbox append. If the append fails, the sale edit rolls back.
+
+This is producer-side contract work only. The Windows inbound dispatcher and
+Android IndexedDB applier still reject `sale.updated`; they must not be enabled
+until they verify the `before` state, calculate the net stock delta under locks,
+reject negative stock, replace payment and generated debt-settlement rows
+atomically, rebalance allocations, and verify the resulting `after` state.
+The recorded allocation rows are evidence for validation; consumers must not
+blindly copy stale allocations over a different local customer ledger.
+
+No disposable PostgreSQL integration database was available through the
+repository connection, so no database integration test or migration execution
+is claimed. Static contract assertions are not a substitute for that test.
+
 ## Database write barrier: implemented, not yet a complete relay barrier
 
 Migration `036_mobile_bootstrap_write_barrier.sql` adds a BEFORE-row trigger to
