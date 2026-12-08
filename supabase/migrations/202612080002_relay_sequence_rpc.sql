@@ -64,7 +64,8 @@ BEGIN
   END IF;
 
   INSERT INTO public.sync_store_sequences(store_id,last_sequence)
-  VALUES(p_store_id,0)
+  SELECT p_store_id,COALESCE(MAX(sequence),0)
+  FROM public.sync_events WHERE store_id=p_store_id
   ON CONFLICT(store_id) DO NOTHING;
 
   UPDATE public.sync_store_sequences
