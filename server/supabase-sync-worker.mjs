@@ -20,7 +20,6 @@ function sameEvent(remote, local) {
     remote.store_id === String(local.store_id) &&
     remote.device_id === local.device_id &&
     remote.operation_id === local.operation_id &&
-    Number(remote.sequence) === Number(local.sequence) &&
     remote.entity_type === local.entity_type &&
     remote.entity_id === (local.entity_id || null) &&
     remote.event_type === local.event_type &&
@@ -48,37 +47,35 @@ async function relayRequest(config, path, options = {}) {
 }
 
 async function deliver(config, event) {
-  const row = {
-    store_id: String(event.store_id),
-    device_id: event.device_id,
-    operation_id: event.operation_id,
-    sequence: String(event.sequence),
-    entity_type: event.entity_type,
-    entity_id: event.entity_id || null,
-    event_type: event.event_type,
-    schema_version: Number(event.schema_version || 1),
-    aggregate_version: event.aggregate_version == null ? null : String(event.aggregate_version),
-    payload: event.payload,
-    actor_user_id: event.actor_user_id || null,
-    created_at: event.created_at
+  const request = {
+    p_store_id: String(event.store_id),
+    p_device_id: event.device_id,
+    p_operation_id: event.operation_id,
+    p_entity_type: event.entity_type,
+    p_entity_id: event.entity_id || null,
+    p_event_type: event.event_type,
+    p_schema_version: Number(event.schema_version || 1),
+    p_aggregate_version: event.aggregate_version == null ? null : String(event.aggregate_version),
+    p_payload: event.payload,
+    p_actor_user_id: event.actor_user_id || null,
+    p_created_at: event.created_at || null
   };
-  const conflict = 'store_id,device_id,operation_id';
-  await relayRequest(config, `sync_events?on_conflict=${conflict}`, {
+  const inserted = await relayRequest(config, 'rpc/append_sync_event', {
     method: 'POST',
-    headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
-    body: JSON.stringify([row])
+    body: JSON.stringify(request)
   });
-
-  const filters = new URLSearchParams({
-    select: 'store_id,device_id,operation_id,sequence,entity_type,entity_id,event_type,schema_version,payload',
-    store_id: `eq.${row.store_id}`,
-    device_id: `eq.${row.device_id}`,
-    operation_id: `eq.${row.operation_id}`,
-    limit: '1'
-  });
-  const found = await relayRequest(config, `sync_events?${filters.toString()}`);
-  if (!Array.isArray(found) || found.length !== 1 || !sameEvent(found[0], row)) {
-    throw new Error(`Relay idempotency mismatch for operation ${event.operation_id}`);
+  if (!Array.isArray(inserted) || inserted.length !== 1 || !sameEvent(inserted[0], {
+    ...request,
+    store_id: request.p_store_id,
+    device_id: request.p_device_id,
+    operation_id: request.p_operation_id,
+    entity_type: request.p_entity_type,
+    entity_id: request.p_entity_id,
+    event_type: request.p_event_type,
+    schema_version: request.p_schema_version,
+    payload: request.p_payload
+  })) {
+    throw new Error(`Relay append verification failed for operation ${event.operation_id}`);
   }
 }
 
