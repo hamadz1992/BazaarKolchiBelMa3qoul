@@ -46,14 +46,15 @@ test('Windows applies catalog events transactionally and keeps deactivated rows 
 });
 
 test('sale.created and sale.updated carry stable payment, allocation and revision snapshots', async () => {
-  const [sales, processor, snapshot, worker, barrierMigration, mappingMigration, relay] = await Promise.all([
+  const [sales, processor, snapshot, worker, barrierMigration, mappingMigration, relay, integration] = await Promise.all([
     read('../server/sales.mjs'),
     read('../server/sync-inbox-processor.mjs'),
     read('../server/mobile-bootstrap-snapshot.mjs'),
     read('../server/supabase-sync-worker.mjs'),
     read('../supabase/migrations/202612080003_mobile_bootstrap_barrier.sql'),
     read('../database/migrations/037_sync_outbox_relay_sequence.sql'),
-    read('../supabase/functions/mobile-sync-relay/index.ts')
+    read('../supabase/functions/mobile-sync-relay/index.ts'),
+    read('./sync-inbox.integration.test.mjs')
   ]);
   assert.match(sales, /const payments = \(await client\.query\([\s\S]*?FROM payments WHERE sale_id = \$1/);
   assert.match(sales, /paymentAllocations/);
@@ -88,6 +89,8 @@ test('sale.created and sale.updated carry stable payment, allocation and revisio
   assert.match(mappingMigration, /ADD COLUMN IF NOT EXISTS relay_sequence BIGINT/);
   assert.match(relay, /hasPermission\(claims, "sales\.view"\) && hasPermission\(claims, "customers\.view"\)/);
   assert.match(relay, /permittedTypes\.push\("sale\.updated"\)/);
+  assert.match(integration, /local bootstrap advisory session lock blocks replicated PostgreSQL writes/);
+  assert.match(integration, /revisioned sale update atomically replaces items, payments and debt settlement/);
   assert.match(barrierMigration, /BOOTSTRAP_BARRIER_ACTIVE/);
   assert.match(barrierMigration, /complete_mobile_bootstrap/);
   assert.match(barrierMigration, /INTERVAL '15 minutes'/);
