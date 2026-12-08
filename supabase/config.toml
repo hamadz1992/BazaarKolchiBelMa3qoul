@@ -1,0 +1,2 @@
+[functions.mobile-sync-relay]
+verify_jwt = false
