@@ -11,7 +11,8 @@ async function enqueueSaleOutboxTx(client, syncContext, {
   saleId,
   eventType,
   sale,
-  items
+  items,
+  revision = null
 }) {
   if (!syncContext || syncContext.suppressOutbox === true) return null;
 
@@ -39,7 +40,7 @@ async function enqueueSaleOutboxTx(client, syncContext, {
       operationId,
       String(saleId),
       eventType,
-      JSON.stringify({ sale, items, generatedCustomerPayments }),
+      JSON.stringify({ sale, items, generatedCustomerPayments, ...(revision ? { revision } : {}) }),
       sale?.user_id || null
     ]
   );
@@ -324,6 +325,9 @@ export async function updateSale(id,payload) {
     if(existing.status==='cancelled') throw Object.assign(new Error('لا يمكن تعديل فاتورة ملغاة.'),{statusCode:409});
 
     const oldCustomerId=existing.customer_id;
+    const beforeGeneratedCustomerPayments=(await client.query(
+      `SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id FOR UPDATE`, [id]
+    )).rows;
     await removeSaleGeneratedCustomerPaymentTx(client, id);
     if (oldCustomerId) await rebalanceCustomerPaymentsTx(client, oldCustomerId);
 
@@ -402,11 +406,20 @@ export async function updateSale(id,payload) {
       items: normalized
     };
 
+    const afterGeneratedCustomerPayments=(await client.query(
+      `SELECT * FROM customer_payments WHERE source_sale_id=$1 ORDER BY created_at,id`, [id]
+    )).rows;
     await enqueueSaleOutboxTx(client, payload.syncContext, {
       saleId: id,
       eventType: 'sale.updated',
       sale: updated,
-      items: normalized
+      items: normalized,
+      revision: {
+        contractVersion: 1,
+        revisionNo: nextRevisionNo,
+        before: { sale: existing, items: oldItems, generatedCustomerPayments: beforeGeneratedCustomerPayments },
+        after: { sale: updated, items: newItems, generatedCustomerPayments: afterGeneratedCustomerPayments }
+      }
     });
 
     return result;
