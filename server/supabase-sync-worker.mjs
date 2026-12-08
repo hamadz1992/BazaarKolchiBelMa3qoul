@@ -60,7 +60,7 @@ async function deliver(config, event, bootstrapToken = null) {
     p_payload: event.payload,
     p_actor_user_id: event.actor_user_id || null,
     p_created_at: event.created_at || null,
-    p_bootstrap_token: bootstrapToken
+    ...(bootstrapToken ? { p_bootstrap_token: bootstrapToken } : {})
   };
   const inserted = await relayRequest(config, 'rpc/append_sync_event', {
     method: 'POST',
