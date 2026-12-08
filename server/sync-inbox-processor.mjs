@@ -248,6 +248,14 @@ async function dispatch(client,event) {
     case 'expense.created':
     case 'expense.cancelled': return applyExpense(client,event);
     case 'return.created': return applyReturnCreated(client,event);
+    case 'product.returned': {
+      const returns=event.payload?.return?.returns;
+      if(!Array.isArray(returns)||!returns.length) throw conflict('Product return event is missing its return snapshots.');
+      for(const ret of returns) {
+        await applyReturnCreated(client,{...event,payload:{saleId:ret.sale_id,return:ret,items:ret.items}});
+      }
+      return;
+    }
     case 'sale.created': return applySaleCreated(client,event);
     case 'sale.cancelled': return applySaleCancelled(client,event);
     default: throw conflict(`Unsupported inbound event type: ${event.event_type}`);
