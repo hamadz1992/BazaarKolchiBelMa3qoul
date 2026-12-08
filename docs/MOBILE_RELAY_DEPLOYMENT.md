@@ -44,7 +44,15 @@ Both calls use `Authorization: Bearer <Bazaar relay token>`. The function enforc
 
 The Windows token endpoint and the Edge Function implement the authenticated relay transport contract. Android has not yet been switched to this transport. Its existing generic IndexedDB queue is not a valid relay event envelope, so it must not be forwarded as-is.
 
-A new phone's first full business snapshot is served by the Windows API using a single PostgreSQL `REPEATABLE READ, READ ONLY` snapshot. It includes historical sales/items, returns/items, customer payments/allocations, stock movements, products, customers, expenses, categories and units. See `docs/MOBILE_BOOTSTRAP_PROTOCOL.md`. The relay pull endpoint remains incremental only. Migration `036_mobile_bootstrap_write_barrier.sql` adds per-store PostgreSQL write triggers for the snapshot's replicated tables, and the Windows snapshot reader acquires the matching advisory lock before its repeatable-read cut. This migration has been committed to the feature branch but has **not** been run against the shop database. The snapshot still deliberately reports `relaySnapshot.complete=false`: relay drain/high-water capture is not yet inside the barrier, and category/unit plus Excel-import writes still lack complete typed outbox event coverage.
+A new phone's first full business snapshot is served by the Windows API using a coordinated local PostgreSQL and Supabase Relay barrier. The Windows worker blocks new mobile appends, drains and applies all pre-barrier remote events, takes the local repeatable-read snapshot while holding the local write lock, flushes every local outbox event through the snapshot high-water with a server-only barrier token, then captures the final Relay sequence before releasing the local lock. See `docs/MOBILE_BOOTSTRAP_PROTOCOL.md`.
+
+Two migrations are required for this path: local PostgreSQL `036_mobile_bootstrap_write_barrier.sql` and Supabase `202612080003_mobile_bootstrap_barrier.sql`. Both are committed to the feature branch but neither has been executed. Until both are applied and disposable integration tests pass, the endpoint must fall back to `relaySnapshot.complete=false`; do not seed a first relay cursor from an incomplete snapshot. The Supabase migration adds a 15-minute expiry so an abandoned barrier cannot permanently block mobile appends.
+
+## Relay bootstrap barrier migration
+
+Apply `supabase/migrations/202612080003_mobile_bootstrap_barrier.sql` only after `202612080001_sync_events.sql` and `202612080002_relay_sequence_rpc.sql` have been applied. Test the migration in a disposable Supabase project first. After applying, refresh the PostgREST schema cache with `NOTIFY pgrst, 'reload schema';`. This migration replaces the append RPC signature with a final optional server-only `p_bootstrap_token` argument and adds the begin/complete/abort barrier RPCs. The Edge Function does not forward a bootstrap token; only the trusted Windows worker uses it while flushing local outbox rows.
+
+Do not execute local migration 036 or the Supabase migration on production as part of this repository change. The current shop database and Supabase project have not been modified.
 
 ## Important rollout constraints
 
