@@ -39,7 +39,7 @@ test('relay permits catalog events only through product read scope', async () =>
   assert.match(relay, /"products\.view":\s*\[[^\]]*"category\.created"/s);
 });
 
-test('Windows and Android apply catalog events and keep deactivated rows inactive', async () => {
+test('Windows applies catalog events transactionally and keeps deactivated rows inactive', async () => {
   const processor = await read('../server/sync-inbox-processor.mjs');
   assert.match(processor, /case 'category\.created':[\s\S]*?applyCatalogRow\(client,event,'category'\)/);
   assert.match(processor, /case 'unit\.created':[\s\S]*?applyCatalogRow\(client,event,'unit'\)/);
