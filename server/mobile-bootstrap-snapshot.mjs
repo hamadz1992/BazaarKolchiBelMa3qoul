@@ -20,7 +20,33 @@ async function readRows(client, label, sql, params = []) {
 export async function createMobileBootstrapSnapshot({ can }) {
   const client = await pool.connect();
   const snapshotId = crypto.randomUUID();
+  let barrierLockAcquired = false;
+  let barrierLockKey = null;
   try {
+    // Migration 036 installs BEFORE-row triggers on every currently replicated
+    // business table. Acquire the matching session lock before opening the
+    // repeatable-read snapshot so prior writers finish and later writers wait.
+    const barrierStatus = await client.query(
+      "SELECT to_regprocedure('mobile_bootstrap_write_barrier()') IS NOT NULL AS enabled"
+    );
+    if (barrierStatus.rows[0]?.enabled) {
+      const preflightIdentity = await client.query(
+        'SELECT store_id FROM store_sync_identity WHERE singleton=TRUE LIMIT 1'
+      );
+      const preflightStoreId = preflightIdentity.rows[0]?.store_id;
+      if (!preflightStoreId) {
+        const error = new Error('Store sync identity is not configured.');
+        error.statusCode = 503;
+        throw error;
+      }
+      barrierLockKey = `bazaar-mobile-bootstrap:${preflightStoreId}`;
+      await client.query(
+        'SELECT pg_advisory_lock(hashtextextended($1,0))',
+        [barrierLockKey]
+      );
+      barrierLockAcquired = true;
+    }
+
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const identity = await client.query(
       'SELECT store_id FROM store_sync_identity WHERE singleton=TRUE LIMIT 1'
@@ -161,6 +187,17 @@ export async function createMobileBootstrapSnapshot({ can }) {
     try { await client.query('ROLLBACK'); } catch {}
     throw error;
   } finally {
-    client.release();
+    try {
+      if (barrierLockAcquired && barrierLockKey) {
+        await client.query(
+          'SELECT pg_advisory_unlock(hashtextextended($1,0))',
+          [barrierLockKey]
+        );
+      }
+    } finally {
+      // If unlock fails, releasing the connection closes its session eventually;
+      // PostgreSQL releases the session advisory lock when that connection ends.
+      client.release();
+    }
   }
 }
