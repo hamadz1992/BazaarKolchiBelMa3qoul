@@ -382,8 +382,16 @@ test('local bootstrap advisory session lock blocks replicated PostgreSQL writes 
     lockHeld=true;
     const writePromise=query('UPDATE products SET current_stock=current_stock+1 WHERE id=$1',[productId])
       .then(()=>{writeSettled=true;},error=>{writeError=error;writeSettled=true;});
-    await new Promise(resolve=>setTimeout(resolve,100));
+    let waitingWriters=0;
+    for(let attempt=0;attempt<20&&!waitingWriters;attempt++){
+      const waiting=await query(
+        "SELECT COUNT(*)::int AS count FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'UPDATE products SET current_stock=current_stock+1%'"
+      );
+      waitingWriters=Number(waiting.rows[0]?.count||0);
+      if(!waitingWriters)await new Promise(resolve=>setTimeout(resolve,50));
+    }
     assert.equal(writeSettled,false,'replicated write must wait behind the bootstrap session lock');
+    assert.ok(waitingWriters>0,'PostgreSQL must show the product update waiting on the advisory lock');
     const unlocked=await lockClient.query('SELECT pg_advisory_unlock(hashtextextended($1,0)) AS unlocked',[lockKey]);
     lockHeld=false;
     assert.equal(unlocked.rows[0].unlocked,true);
