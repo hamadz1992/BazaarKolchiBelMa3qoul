@@ -126,6 +126,8 @@ async function applySaleCreated(client,event) {
   const items=event.payload?.items;
   if(!sale?.id||!sale.invoice_number||!Array.isArray(items)||!items.length)
     throw conflict('Sale event is missing its stable sale snapshot or items.');
+  if(items.some(item=>!(item.saleItemId||item.sale_item_id)))
+    throw conflict('Sale event is missing stable sale-item IDs required for later returns.');
   const existing=await client.query('SELECT id FROM sales WHERE id=$1 OR invoice_number=$2 FOR UPDATE',[sale.id,sale.invoice_number]);
   if(existing.rows.length) {
     if(String(existing.rows[0].id)===String(sale.id)) return;
