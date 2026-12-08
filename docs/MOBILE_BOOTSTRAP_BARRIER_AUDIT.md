@@ -9,6 +9,7 @@ Target branches:
 ## Implemented on Windows
 
 - `database/migrations/036_mobile_bootstrap_write_barrier.sql` creates `mobile_bootstrap_write_barrier()` and BEFORE-row triggers for categories, units, products, product_barcodes, customers, sales, sale_items, payments, stock_movements, returns, return_items, customer_payments, customer_payment_allocations and expenses.
+- `database/migrations/037_sync_outbox_relay_sequence.sql` adds durable `sync_outbox.relay_sequence` mappings and a unique per-store index. A complete bootstrap requires this mapping column.
 - `server/mobile-bootstrap-snapshot.mjs` acquires the matching session advisory lock before the repeatable-read snapshot. It checks the local identity sequence against the outbox high-water and can keep the session lock through a supplied relay-drain callback.
 - `supabase/migrations/202612080003_mobile_bootstrap_barrier.sql` adds a store-scoped Relay barrier, a 15-minute expiry, token-gated `append_sync_event`, and begin/complete/abort RPCs. The sequence row is the shared serialization point for append, begin and complete.
 - `server/supabase-sync-worker.mjs` now coordinates: Relay barrier start, inbound drain/apply, local write-race detection, local snapshot, ordered outbox flush through the snapshot high-water, and Relay completion cursor capture while the local lock is still held.
