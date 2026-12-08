@@ -22,6 +22,14 @@ async function enqueueSaleOutboxTx(client, syncContext, {
     throw new Error('Invalid local sync context for sale outbox.');
   }
 
+  // A sale overpayment can create a linked customer payment that settles
+  // older debt. Include its stable row identity in the sale event so every
+  // device reproduces the same customer ledger and can reverse it on cancel.
+  const generatedCustomerPayments = (await client.query(
+    `SELECT * FROM customer_payments WHERE source_sale_id = $1 ORDER BY created_at, id`,
+    [saleId]
+  )).rows;
+
   const result = await client.query(
     `SELECT * FROM enqueue_sync_outbox(
       $1, $2, 'sale', $3, $4, $5::jsonb, $6, NULL
@@ -31,7 +39,7 @@ async function enqueueSaleOutboxTx(client, syncContext, {
       operationId,
       String(saleId),
       eventType,
-      JSON.stringify({ sale, items }),
+      JSON.stringify({ sale, items, generatedCustomerPayments }),
       sale?.user_id || null
     ]
   );
