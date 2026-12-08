@@ -60,6 +60,12 @@ const EVENT_PERMISSION: Record<string, string> = {
   "product.updated": "products.update",
   "product.price_updated": "products.update",
   "product.deleted": "products.delete",
+  "category.created": "products.create",
+  "category.updated": "products.update",
+  "category.deactivated": "products.delete",
+  "unit.created": "products.create",
+  "unit.updated": "products.update",
+  "unit.deactivated": "products.delete",
   "customer.created": "customers.create",
   "customer.updated": "customers.update",
   "customer.activated": "customers.update",
@@ -80,6 +86,8 @@ const EVENT_PERMISSION: Record<string, string> = {
 const EVENT_ENTITY_TYPE: Record<string, string> = {
   "product.created": "product", "product.updated": "product",
   "product.price_updated": "product", "product.deleted": "product",
+  "category.created": "category", "category.updated": "category", "category.deactivated": "category",
+  "unit.created": "unit", "unit.updated": "unit", "unit.deactivated": "unit",
   "customer.created": "customer", "customer.updated": "customer",
   "customer.activated": "customer", "customer.deactivated": "customer",
   "stock.adjusted": "inventory_adjustment",
@@ -133,7 +141,7 @@ Deno.serve(async (request: Request) => {
       const limit = Math.min(MAX_BATCH, Math.max(1, Number(body.limit) || 100));
       if (!Number.isSafeInteger(after) || after < 0) return response(400, { error: "Invalid cursor." });
       const readableTypes: Record<string, string[]> = {
-        "products.view": ["product.created", "product.updated", "product.price_updated", "product.deleted"],
+        "products.view": ["product.created", "product.updated", "product.price_updated", "product.deleted", "category.created", "category.updated", "category.deactivated", "unit.created", "unit.updated", "unit.deactivated"],
         "customers.view": ["customer.created", "customer.updated", "customer.activated", "customer.deactivated", "customer_payment.created", "customer_payment.updated", "customer_payment.deleted"],
         "inventory.view": ["stock.adjusted"],
         "sales.view": ["sale.created", "sale.updated", "sale.cancelled", "return.created", "product.returned"],
