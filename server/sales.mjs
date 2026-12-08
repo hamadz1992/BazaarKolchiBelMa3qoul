@@ -26,10 +26,22 @@ async function enqueueSaleOutboxTx(client, syncContext, {
   // A sale overpayment can create a linked customer payment that settles
   // older debt. Include its stable row identity in the sale event so every
   // device reproduces the same customer ledger and can reverse it on cancel.
+  const payments = (await client.query(
+    `SELECT * FROM payments WHERE sale_id = $1 ORDER BY id`,
+    [saleId]
+  )).rows;
   const generatedCustomerPayments = (await client.query(
     `SELECT * FROM customer_payments WHERE source_sale_id = $1 ORDER BY created_at, id`,
     [saleId]
   )).rows;
+  const paymentAllocations = generatedCustomerPayments.length
+    ? (await client.query(
+        `SELECT * FROM customer_payment_allocations
+         WHERE customer_payment_id=ANY($1::uuid[])
+         ORDER BY customer_payment_id,sale_id`,
+        [generatedCustomerPayments.map(row => row.id)]
+      )).rows
+    : [];
 
   const result = await client.query(
     `SELECT * FROM enqueue_sync_outbox(
@@ -40,7 +52,7 @@ async function enqueueSaleOutboxTx(client, syncContext, {
       operationId,
       String(saleId),
       eventType,
-      JSON.stringify({ sale, items, generatedCustomerPayments, ...(revision ? { revision } : {}) }),
+      JSON.stringify({ sale, items, payments, generatedCustomerPayments, paymentAllocations, ...(revision ? { revision } : {}) }),
       sale?.user_id || null
     ]
   );
