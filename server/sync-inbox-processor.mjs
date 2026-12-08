@@ -166,6 +166,20 @@ async function applySaleCreated(client,event) {
     }
   }
   await client.query('INSERT INTO payments(sale_id,method,amount,user_id) VALUES($1,$2,$3,NULL)',[sale.id,sale.payment_method||'cash',Number(sale.paid||0)]);
+
+  const generatedPayments=event.payload?.generatedCustomerPayments;
+  if(generatedPayments!==undefined&&!Array.isArray(generatedPayments))
+    throw conflict('Sale event contains an invalid generated customer-payment snapshot.');
+  for(const payment of generatedPayments||[]) {
+    if(!payment?.id||String(payment.source_sale_id)!==String(sale.id)||String(payment.customer_id)!==String(sale.customer_id))
+      throw conflict('Sale-generated customer payment is missing stable sale/customer linkage.');
+    await client.query(`
+      INSERT INTO customer_payments(id,customer_id,amount,note,user_id,source_sale_id,created_at)
+      VALUES($1,$2,$3,$4,NULL,$5,COALESCE($6,now()))
+      ON CONFLICT(id) DO NOTHING
+    `,[payment.id,payment.customer_id,Number(payment.amount),payment.note||null,sale.id,payment.created_at||null]);
+  }
+  if(sale.customer_id) await rebalanceCustomerPaymentsTx(client,sale.customer_id);
 }
 
 async function applySaleCancelled(client,event) {
