@@ -326,13 +326,14 @@ export async function processSyncInbox(batchSize=25) {
   let applied=0,conflicts=0,failed=0;
   for(const row of rows) {
     try {
-      await withTransaction(async client=>{
+      const didApply = await withTransaction(async client=>{
         const locked=(await client.query('SELECT * FROM sync_inbox WHERE id=$1 FOR UPDATE',[row.id])).rows[0];
-        if(!locked||!['received','failed'].includes(locked.status)) return;
+        if(!locked||!['received','failed'].includes(locked.status)) return false;
         await dispatch(client,locked);
         await client.query("UPDATE sync_inbox SET status='applied',attempts=attempts+1,applied_at=now(),last_error=NULL WHERE id=$1",[row.id]);
+        return true;
       });
-      applied++;
+      if(didApply) applied++;
     } catch(error) {
       const message=String(error?.message||error).slice(0,2000);
       const isConflict=error?.syncConflict===true || Number(error?.statusCode)===409 || error?.code==='23505' || error?.code==='23503';
