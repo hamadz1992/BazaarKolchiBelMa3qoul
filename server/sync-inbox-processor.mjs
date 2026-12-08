@@ -129,6 +129,30 @@ async function applyCustomerPayment(client,event) {
   }
   await rebalanceCustomerPaymentsTx(client,customerId);
 }
+async function applyCatalogRow(client,event,kind) {
+  const key=kind==='category'?'category':'unit';
+  const row=event.payload?.[key];
+  if(!row?.id||!row?.name) throw conflict(kind+' event is missing its stable snapshot.');
+  const table=kind==='category'?'categories':'units';
+  if(event.event_type===kind+'.deactivated') {
+    await client.query('UPDATE '+table+' SET active=false WHERE id=$1',[row.id]);
+    return;
+  }
+  if(![kind+'.created',kind+'.updated'].includes(event.event_type))
+    throw conflict('Unsupported '+kind+' event: '+event.event_type);
+  if(kind==='category') {
+    await client.query(`
+      INSERT INTO categories(id,name,active) VALUES($1,$2,$3)
+      ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,active=EXCLUDED.active
+    `,[row.id,row.name,row.active!==false]);
+  } else {
+    await client.query(`
+      INSERT INTO units(id,name,symbol,active) VALUES($1,$2,$3,$4)
+      ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,symbol=EXCLUDED.symbol,active=EXCLUDED.active
+    `,[row.id,row.name,row.symbol||null,row.active!==false]);
+  }
+}
+
 async function applyExpense(client,event) {
   const expense=event.payload?.expense;
   if(!expense?.id) throw conflict('Expense event is missing its stable expense snapshot.');
@@ -296,6 +320,12 @@ async function applyReturnCreated(client,event) {
 
 async function dispatch(client,event) {
   switch(event.event_type) {
+    case 'category.created':
+    case 'category.updated':
+    case 'category.deactivated': return applyCatalogRow(client,event,'category');
+    case 'unit.created':
+    case 'unit.updated':
+    case 'unit.deactivated': return applyCatalogRow(client,event,'unit');
     case 'product.created':
     case 'product.updated':
     case 'product.price_updated':
