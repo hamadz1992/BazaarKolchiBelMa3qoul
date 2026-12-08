@@ -98,11 +98,19 @@ async function receiveBatch(config) {
 
   await withTransaction(async client => {
     let maxSequence = cursor;
+    let ignoredTestEvents = 0;
     for (const event of events) {
       const sequence = Number(event.sequence);
       if (!Number.isSafeInteger(sequence) || sequence <= 0) throw new Error('Relay returned an invalid event sequence.');
       maxSequence = Math.max(maxSequence, sequence);
       if (event.device_id === ownDeviceId) continue;
+      // Test-only relay markers are not business events and must never enter
+      // the durable inbox (where the business dispatcher would conflict).
+      // Advance the relay cursor above so these markers cannot block later events.
+      if (event.entity_type === 'sync_test' && event.event_type === 'sync.test') {
+        ignoredTestEvents++;
+        continue;
+      }
       await client.query(`
         INSERT INTO sync_inbox(
           store_id,source_device_id,operation_id,sequence,entity_type,entity_id,
@@ -123,6 +131,9 @@ async function receiveBatch(config) {
         last_sequence=GREATEST(sync_relay_cursors.last_sequence,EXCLUDED.last_sequence),
         updated_at=now()
     `, [storeId,maxSequence]);
+    if (ignoredTestEvents) {
+      console.info(`[sync-relay] ignored ${ignoredTestEvents} test-only relay event(s).`);
+    }
   });
 }
 
