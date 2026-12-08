@@ -54,6 +54,8 @@ Apply `supabase/migrations/202612080003_mobile_bootstrap_barrier.sql` only after
 
 Do not execute local migration 036 or the Supabase migration on production as part of this repository change. The current shop database and Supabase project have not been modified.
 
+The full customer ledger embedded in `sale.updated` is sensitive financial data. Relay pull therefore exposes this event only when the device token has both `sales.view` and `customers.view`; users with only one permission do not receive this revision event.
+
 ## Important rollout constraints
 
 1. Deploy the function and set secrets before enabling Android direct relay calls.
