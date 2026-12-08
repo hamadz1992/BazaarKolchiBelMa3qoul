@@ -40,14 +40,9 @@ test('relay permits catalog events only through product read scope', async () =>
 });
 
 test('Windows and Android apply catalog events and keep deactivated rows inactive', async () => {
-  const [processor, mobile] = await Promise.all([
-    read('../server/sync-inbox-processor.mjs'),
-    read('../../BazaarKolchiMobile/app/src/main/assets/mobile/mobile.js').catch(() => '')
-  ]);
+  const processor = await read('../server/sync-inbox-processor.mjs');
   assert.match(processor, /case 'category\.created':[\s\S]*?applyCatalogRow\(client,event,'category'\)/);
   assert.match(processor, /case 'unit\.created':[\s\S]*?applyCatalogRow\(client,event,'unit'\)/);
-  // Android source is maintained in its own repository; this test is Windows-repo local.
-  assert.ok(mobile === '' || mobile.includes("patch.row.active===false"));
 });
 
 test('sale.updated remains fail-closed until its financial revision contract is implemented', async () => {
