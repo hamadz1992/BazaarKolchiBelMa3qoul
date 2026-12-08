@@ -34,6 +34,16 @@ export async function createMobileBootstrapSnapshot({ can, onSnapshotReady = nul
       error.statusCode = 503;
       throw error;
     }
+    if (requireBarrier) {
+      const mappingStatus=await client.query(
+        "SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='sync_outbox' AND column_name='relay_sequence') AS enabled"
+      );
+      if(!mappingStatus.rows[0]?.enabled){
+        const error=new Error('The local outbox-to-relay sequence mapping migration is not installed.');
+        error.statusCode=503;
+        throw error;
+      }
+    }
     if (barrierStatus.rows[0]?.enabled) {
       const preflightIdentity = await client.query(
         'SELECT store_id,last_sequence FROM store_sync_identity WHERE singleton=TRUE LIMIT 1'
