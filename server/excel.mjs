@@ -1,5 +1,7 @@
 import zlib from 'node:zlib';
 import { withTransaction } from './db.mjs';
+import { createLocalSyncContext, createOperationId } from './sync-identity.mjs';
+import { enqueueLocalSyncEventTx } from './sync-outbox-events.mjs';
 
 function u16(b, o) {
   return b[o] | (b[o + 1] << 8);
@@ -463,6 +465,9 @@ export async function importXlsx(buffer, userId) {
   }
 
   const invalid = new Set(errors.map(e => e.row));
+  const syncContext = await createLocalSyncContext();
+  const emit = (client, event) => enqueueLocalSyncEventTx(client,
+    { ...syncContext, operationId: createOperationId() }, event);
 
   return withTransaction(async c => {
     let created = 0;
@@ -503,29 +508,37 @@ export async function importXlsx(buffer, userId) {
         }
       }
 
-      const cat = category
-        ? (
-            await c.query(
-              `INSERT INTO categories(name)
-               VALUES($1)
-               ON CONFLICT(name) DO UPDATE SET active=true
-               RETURNING id`,
-              [category]
-            )
-          ).rows[0].id
-        : null;
+      let cat = null;
+      if (category) {
+        const prior = (await c.query('SELECT id FROM categories WHERE name=$1 LIMIT 1', [category])).rows[0];
+        const categoryRow = (await c.query(
+          `INSERT INTO categories(name,active) VALUES($1,true)
+           ON CONFLICT(name) DO UPDATE SET active=true
+           RETURNING id,name,active`, [category]
+        )).rows[0];
+        cat = categoryRow.id;
+        await emit(c, {
+          entityType: 'category', entityId: categoryRow.id,
+          eventType: prior ? 'category.updated' : 'category.created',
+          payload: { category: categoryRow }, userId
+        });
+      }
 
-      const unt = unit
-        ? (
-            await c.query(
-              `INSERT INTO units(name,symbol)
-               VALUES($1,$2)
-               ON CONFLICT(name) DO UPDATE SET active=true
-               RETURNING id`,
-              [unit, unit]
-            )
-          ).rows[0].id
-        : null;
+      let unt = null;
+      if (unit) {
+        const prior = (await c.query('SELECT id FROM units WHERE name=$1 LIMIT 1', [unit])).rows[0];
+        const unitRow = (await c.query(
+          `INSERT INTO units(name,symbol,active) VALUES($1,$2,true)
+           ON CONFLICT(name) DO UPDATE SET active=true
+           RETURNING id,name,symbol,active`, [unit, unit]
+        )).rows[0];
+        unt = unitRow.id;
+        await emit(c, {
+          entityType: 'unit', entityId: unitRow.id,
+          eventType: prior ? 'unit.updated' : 'unit.created',
+          payload: { unit: unitRow }, userId
+        });
+      }
 
       let result;
       let oldStock = null;
@@ -550,7 +563,7 @@ export async function importXlsx(buffer, userId) {
                  current_stock=$6,minimum_stock=$7,
                  active=true,
                  updated_at=now()
-             WHERE id=$9 RETURNING id,current_stock,barcode,active`,
+             WHERE id=$9 RETURNING id,current_stock,barcode,active,category_id,unit_id,name,purchase_price,sale_price,minimum_stock,created_at,updated_at`,
             [name,cat,unt,purchase,price,stock,min,barcode,old.rows[0].id]
           );
           barcode = result.rows[0].barcode;
@@ -571,7 +584,7 @@ export async function importXlsx(buffer, userId) {
              active
            )
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,true)
-           RETURNING id,current_stock`,
+           RETURNING id,current_stock,barcode,active,category_id,unit_id,name,purchase_price,sale_price,minimum_stock,created_at,updated_at`,
           [
             barcode,
             name,
@@ -604,27 +617,48 @@ export async function importXlsx(buffer, userId) {
         await c.query(`INSERT INTO product_barcodes(product_id,barcode) VALUES($1,$2) ON CONFLICT(barcode) DO NOTHING`, [productId, code]);
       }
 
+      let movement = null;
       if (oldStock !== null) {
         const diff = stock - oldStock;
-
         if (diff) {
-          await c.query(
+          movement = (await c.query(
             `INSERT INTO stock_movements(
-               product_id,
-               type,
-               quantity,
-               note,
-               user_id
-             )
-             VALUES($1,$2,$3,'استيراد Excel',$4)`,
-            [
-              result.rows[0].id,
-              diff > 0 ? 'IMPORT_IN' : 'IMPORT_OUT',
-              diff,
-              userId
-            ]
-          );
+               product_id,type,quantity,note,user_id
+             ) VALUES($1,$2,$3,'استيراد Excel',$4) RETURNING *`,
+            [productId,diff > 0 ? 'IMPORT_IN' : 'IMPORT_OUT',diff,userId]
+          )).rows[0];
         }
+      } else if (stock !== 0) {
+        movement = (await c.query(
+          `INSERT INTO stock_movements(product_id,type,quantity,note,user_id)
+           VALUES($1,'OPENING',$2,'رصيد افتتاحي من Excel',$3) RETURNING *`,
+          [productId,stock,userId]
+        )).rows[0];
+      }
+
+      const productRow = (await c.query(
+        `SELECT p.*,c.name AS category,u.name AS unit
+         FROM products p
+         LEFT JOIN categories c ON c.id=p.category_id
+         LEFT JOIN units u ON u.id=p.unit_id
+         WHERE p.id=$1`, [productId]
+      )).rows[0];
+      const aliases = (await c.query(
+        'SELECT barcode FROM product_barcodes WHERE product_id=$1 ORDER BY barcode', [productId]
+      )).rows.map(x => x.barcode);
+      await emit(c, {
+        entityType: 'product', entityId: productId,
+        eventType: oldStock === null ? 'product.created' : 'product.updated',
+        payload: { product: productRow, barcodes: [productRow.barcode,...aliases].filter(Boolean) },
+        userId
+      });
+      if (movement) {
+        await emit(c, {
+          entityType: 'inventory_adjustment', entityId: movement.id,
+          eventType: 'stock.adjusted',
+          payload: { productId, quantity: Number(movement.quantity), movement },
+          userId
+        });
       }
     }
 
