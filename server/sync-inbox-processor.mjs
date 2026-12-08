@@ -150,9 +150,9 @@ async function applySaleCreated(client,event) {
   for(const item of items) {
     const direct=item.itemType==='direct_amount'||item.item_type==='direct_amount'||!item.productId;
     await client.query(`
-      INSERT INTO sale_items(sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
-    `,[sale.id,direct?null:item.productId,item.name||item.product_name||'عنصر',item.barcode||null,
+      INSERT INTO sale_items(id,sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+    `,[item.saleItemId||item.sale_item_id||null,sale.id,direct?null:item.productId||item.product_id||null,item.name||item.product_name||'عنصر',item.barcode||null,
       item.unitPrice??item.unit_price??0,item.purchasePrice??item.purchase_price??0,item.quantity,
       item.lineTotal??item.line_total??0,direct?'direct_amount':'product']);
     if(!direct) {
