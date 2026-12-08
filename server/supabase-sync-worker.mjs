@@ -1,4 +1,4 @@
-import { query, withTransaction } from './db.mjs';
+import { query, withTransaction, pool } from './db.mjs';
 import { getWindowsDeviceId } from './sync-identity.mjs';
 import { processSyncInbox } from './sync-inbox-processor.mjs';
 import { createMobileBootstrapSnapshot } from './mobile-bootstrap-snapshot.mjs';
@@ -14,6 +14,32 @@ function relayConfig() {
   const key = String(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!url || !key) return null;
   return { url, key };
+}
+
+
+async function acquireWorkerLock(storeId) {
+  const client=await pool.connect();
+  const key='bazaar-supabase-sync-worker:'+String(storeId);
+  try{
+    const result=await client.query('SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',[key]);
+    if(!result.rows[0]?.locked){client.release();return null;}
+    return {client,key};
+  }catch(error){
+    client.release(true);
+    throw error;
+  }
+}
+
+async function releaseWorkerLock(lock) {
+  if(!lock?.client)return;
+  try{
+    const result=await lock.client.query('SELECT pg_advisory_unlock(hashtextextended($1,0)) AS unlocked',[lock.key]);
+    if(!result.rows[0]?.unlocked)throw new Error('Worker advisory lock release was not confirmed.');
+    lock.client.release();
+  }catch(error){
+    lock.client.release(true);
+    throw error;
+  }
 }
 
 function sameEvent(remote, local) {
@@ -197,10 +223,13 @@ export async function createCoordinatedMobileBootstrapSnapshot({can}) {
   if(!config||running)return createMobileBootstrapSnapshot({can});
   running=true;
   let barrier=null;
+  let workerLock=null;
   try{
     const identityBefore=await query('SELECT store_id,last_sequence FROM store_sync_identity WHERE singleton=TRUE');
     const storeId=identityBefore.rows[0]?.store_id;
     if(!storeId)throw new Error('Local store sync identity is missing.');
+    workerLock=await acquireWorkerLock(storeId);
+    if(!workerLock)throw new Error('Another Windows process currently owns the Supabase sync worker lock.');
     const localSequenceBefore=String(identityBefore.rows[0]?.last_sequence||'0');
     const begun=await relayRequest(config,'rpc/begin_mobile_bootstrap',{method:'POST',body:JSON.stringify({p_store_id:storeId})});
     if(!Array.isArray(begun)||begun.length!==1||!begun[0].bootstrap_token)throw new Error('Relay did not establish a bootstrap barrier.');
@@ -236,14 +265,23 @@ export async function createCoordinatedMobileBootstrapSnapshot({can}) {
     }
     console.warn('[sync-relay] coordinated bootstrap unavailable; serving a non-cursor snapshot:',error?.message||error);
     return createMobileBootstrapSnapshot({can});
-  }finally{running=false;}
+  }finally{
+    try{await releaseWorkerLock(workerLock);}catch(error){console.error('[sync-relay] bootstrap worker lock release failed:',error?.message||error);}
+    running=false;
+  }
 }
 
 async function runBatch() {
   const config=relayConfig();
   if(!config||running)return;
   running=true;
+  let workerLock=null;
   try{
+    const identity=await query('SELECT store_id FROM store_sync_identity WHERE singleton=TRUE');
+    const storeId=identity.rows[0]?.store_id;
+    if(!storeId)return;
+    workerLock=await acquireWorkerLock(storeId);
+    if(!workerLock)return;
     let inboundBlocked=false;
     try{
       await receiveBatch(config);
@@ -293,6 +331,7 @@ async function runBatch() {
   }catch(error){
     console.error('[sync-relay] worker error:',error?.message||error);
   }finally{
+    try{await releaseWorkerLock(workerLock);}catch(error){console.error('[sync-relay] worker lock release failed:',error?.message||error);}
     running=false;
   }
 }
