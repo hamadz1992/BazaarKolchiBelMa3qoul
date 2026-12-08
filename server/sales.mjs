@@ -426,12 +426,6 @@ export async function updateSale(id,payload) {
 
     const newItems=(await client.query(`SELECT * FROM sale_items WHERE sale_id=$1 ORDER BY id`,[id])).rows;
     const updated=(await client.query(`SELECT * FROM sales WHERE id=$1`,[id])).rows[0];
-    await client.query(`INSERT INTO sale_revisions(sale_id,revision_no,changed_by,reason,old_payload,new_payload) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb)`,[
-      id, nextRevisionNo, payload.userId||existing.user_id, payload.reason||'تعديل الفاتورة',
-      JSON.stringify({...existing,items:oldItems}), JSON.stringify({...updated,items:newItems})
-    ]);
-
-
     await applyCustomerSettlementTx(client,{customerId,isDefaultCustomer,settlement,invoiceNumber:existing.invoice_number,saleId:id,userId:payload.userId||existing.user_id,paymentMethod});
     if(oldCustomerId&&oldCustomerId!==customerId) await rebalanceCustomerPaymentsTx(client,oldCustomerId);
     if(customerId) await rebalanceCustomerPaymentsTx(client,customerId);
@@ -461,6 +455,22 @@ export async function updateSale(id,payload) {
     const afterPayments=(await client.query(
       `SELECT * FROM payments WHERE sale_id=$1 ORDER BY id`, [id]
     )).rows;
+    const beforeRevisionSnapshot={
+      sale:existing,items:oldItems,payments:beforePayments,
+      generatedCustomerPayments:beforeGeneratedCustomerPayments,
+      paymentAllocations:beforePaymentAllocations,
+      customerLedger:{customerIds:affectedCustomerIds,payments:beforeCustomerLedgerPayments,allocations:beforeCustomerLedgerAllocations}
+    };
+    const afterRevisionSnapshot={
+      sale:updated,items:newItems,payments:afterPayments,
+      generatedCustomerPayments:afterGeneratedCustomerPayments,
+      paymentAllocations:afterPaymentAllocations,
+      customerLedger:{customerIds:affectedCustomerIds,payments:afterCustomerLedgerPayments,allocations:afterCustomerLedgerAllocations}
+    };
+    await client.query(`INSERT INTO sale_revisions(sale_id,revision_no,changed_by,reason,old_payload,new_payload) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb)`,[
+      id,nextRevisionNo,payload.userId||existing.user_id,payload.reason||'تعديل الفاتورة',
+      JSON.stringify(beforeRevisionSnapshot),JSON.stringify(afterRevisionSnapshot)
+    ]);
     await enqueueSaleOutboxTx(client, payload.syncContext, {
       saleId: id,
       eventType: 'sale.updated',
@@ -469,10 +479,8 @@ export async function updateSale(id,payload) {
       revision: {
         contractVersion: 1,
         revisionNo: nextRevisionNo,
-        before: { sale: existing, items: oldItems, payments: beforePayments, generatedCustomerPayments: beforeGeneratedCustomerPayments, paymentAllocations: beforePaymentAllocations,
-          customerLedger: { customerIds: affectedCustomerIds, payments: beforeCustomerLedgerPayments, allocations: beforeCustomerLedgerAllocations } },
-        after: { sale: updated, items: newItems, payments: afterPayments, generatedCustomerPayments: afterGeneratedCustomerPayments, paymentAllocations: afterPaymentAllocations,
-          customerLedger: { customerIds: affectedCustomerIds, payments: afterCustomerLedgerPayments, allocations: afterCustomerLedgerAllocations } }
+        before: beforeRevisionSnapshot,
+        after: afterRevisionSnapshot
       }
     });
 
