@@ -16,8 +16,10 @@ export function createMobileRelayToken({ userId, storeId, deviceId, permissions 
   }
 
   const now = Math.floor(Date.now() / 1000);
-  const ttl = Math.min(24 * 60 * 60, Math.max(5 * 60,
-    Number(process.env.SUPABASE_MOBILE_RELAY_TOKEN_TTL_SECONDS || 12 * 60 * 60)));
+  const configuredTtl = Number(process.env.SUPABASE_MOBILE_RELAY_TOKEN_TTL_SECONDS);
+  const requestedTtl = Number.isFinite(configuredTtl) && configuredTtl > 0
+    ? configuredTtl : 12 * 60 * 60;
+  const ttl = Math.min(24 * 60 * 60, Math.max(5 * 60, requestedTtl));
 
   const header = base64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = base64url(JSON.stringify({
