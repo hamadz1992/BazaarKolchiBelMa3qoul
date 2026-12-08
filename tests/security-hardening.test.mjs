@@ -80,10 +80,10 @@ test('admin password is bootstrap-only after the account exists', async () => {
 
 test('mobile bootstrap is permission-scoped', () => {
   const snapshot = fs.readFileSync(path.join(root, 'server', 'mobile-bootstrap-snapshot.mjs'), 'utf8');
-  assert.match(server, /getUserPermissions\\(u\\.id\\)/);
-  assert.match(server, /const can=code=>permissions\\.has\\(code\\)/);
-  assert.match(server, /getMobileChanges\\(\\{since,limit,can\\}\\)/);
-  assert.match(server, /createCoordinatedMobileBootstrapSnapshot\\(\\{can\\}\\)/);
+  assert.ok(server.includes('getUserPermissions(u.id)'));
+  assert.ok(server.includes('const can=code=>permissions.has(code);'));
+  assert.ok(server.includes('getMobileChanges({since,limit,can})'));
+  assert.ok(server.includes('createCoordinatedMobileBootstrapSnapshot({can})'));
   for (const permission of ['products.view', 'customers.view', 'sales.view', 'inventory.view', 'expenses.view']) {
     assert.ok(snapshot.includes(`can('${permission}')`), `snapshot missing permission gate: ${permission}`);
   }
@@ -110,7 +110,7 @@ test('financial records are cancellation-based and revision-audited', () => {
   assert.match(financialMigration, /expenses ADD COLUMN IF NOT EXISTS status/);
   assert.match(financialMigration, /CREATE TABLE IF NOT EXISTS sale_revisions/);
   assert.match(financialMigration, /sales_discount_not_over_subtotal/);
-  assert.match(expenses, /UPDATE expenses\\s+SET status\\s*=\\s*'cancelled'/s);
+  assert.match(expenses, /UPDATE expenses\s+SET status\s*=\s*'cancelled'/s);
   assert.match(expenses, /EXPENSE_CANCELLED/);
 });
 
