@@ -86,7 +86,9 @@ export async function createMobileBootstrapSnapshot({ can }) {
         FROM customers ORDER BY id LIMIT $1
       `) : [],
       can('sales.view') ? readRows(client, 'sales', `
-        SELECT * FROM sales ORDER BY created_at,id LIMIT $1
+        SELECT s.*,
+          COALESCE((SELECT json_agg(p ORDER BY p.id) FROM payments p WHERE p.sale_id=s.id),'[]'::json) AS payments
+        FROM sales s ORDER BY s.created_at,s.id LIMIT $1
       `) : [],
       can('sales.view') ? readRows(client, 'sale_items', `
         SELECT * FROM sale_items ORDER BY sale_id,id LIMIT $1
