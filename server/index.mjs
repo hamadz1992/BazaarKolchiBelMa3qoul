@@ -131,12 +131,39 @@ if(req.method==='POST'&&path==='/api/mobile/relay-token'){
     permissions:[...permissions]
   });
   const supabaseUrl=String(process.env.SUPABASE_URL||'').trim().replace(/\/$/,'');
-  const relayUrl=supabaseUrl.startsWith('https://')
-    ? `${supabaseUrl}/functions/v1/mobile-sync-relay`
-    : '';
+  const serviceKey=String(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
+  if(!supabaseUrl.startsWith('https://')||!serviceKey){
+    throw Object.assign(new Error('خدمة المزامنة السحابية غير مهيأة.'),{statusCode:503});
+  }
+  const registration=await fetch(`${supabaseUrl}/rest/v1/mobile_relay_devices?on_conflict=store_id,device_id`,{
+    method:'POST',
+    headers:{
+      apikey:serviceKey,
+      Authorization:`Bearer ${serviceKey}`,
+      'Content-Type':'application/json',
+      Prefer:'resolution=merge-duplicates,return=minimal'
+    },
+    body:JSON.stringify({
+      store_id:storeId,
+      device_id:deviceId,
+      user_id:u.id,
+      permissions:[...permissions],
+      refresh_token_hash:issued.refreshTokenHash,
+      refresh_expires_at:issued.refreshExpiresAt,
+      revoked_at:null
+    }),
+    signal:AbortSignal.timeout(12000)
+  });
+  if(!registration.ok){
+    const detail=(await registration.text()).slice(0,300);
+    console.error('[mobile-relay] device credential registration failed:',registration.status,detail);
+    throw Object.assign(new Error('تعذر تسجيل بيانات اعتماد الجهاز في خدمة المزامنة.'),{statusCode:503});
+  }
+  const relayUrl=`${supabaseUrl}/functions/v1/mobile-sync-relay`;
   return sendJson(res,200,{ok:true,data:{
     token:issued.token,
     expiresAt:issued.expiresAt,
+    refreshToken:issued.refreshToken,
     storeId,
     deviceId,
     relayUrl
