@@ -47,11 +47,11 @@ Apply `supabase/migrations/20261209000300_mobile_device_refresh.sql` after the e
 
 ## Current functional boundary
 
-The Windows token endpoint and the Edge Function implement the authenticated relay transport contract. Android has not yet been switched to this transport. Its existing generic IndexedDB queue is not a valid relay event envelope, so it must not be forwarded as-is.
+The Windows token endpoint, Edge Function, Android WebView adapter, and native WorkManager outbox now implement the typed relay transport for the supported event families. Android persists raw inbound relay envelopes before advancing the relay cursor and applies only event types with explicit local handlers. Unsupported, stock-conflicting, or financially incomplete events remain blocked/conflicted; they must not be skipped or force-applied. The native SharedPreferences outbox/inbox and WebView IndexedDB queue/cursor still need a single-source-of-truth reconciliation before production enablement.
 
 A new phone's first full business snapshot is served by the Windows API using a coordinated local PostgreSQL and Supabase Relay barrier. The Windows worker blocks new mobile appends, drains and applies all pre-barrier remote events, takes the local repeatable-read snapshot while holding the local write lock, flushes every local outbox event through the snapshot high-water with a server-only barrier token, then captures the final Relay sequence before releasing the local lock. See `docs/MOBILE_BOOTSTRAP_PROTOCOL.md`.
 
-Three migrations are required for this path: local PostgreSQL `036_mobile_bootstrap_write_barrier.sql` and `037_sync_outbox_relay_sequence.sql`, plus Supabase `202612080003_mobile_bootstrap_barrier.sql`. All are committed to the feature branch but none has been executed. Migration 037 stores the exact Relay sequence returned for every local outbox event; the bootstrap flow refuses to complete without a one-to-one mapping. Until both are applied and disposable integration tests pass, the endpoint must fall back to `relaySnapshot.complete=false`; do not seed a first relay cursor from an incomplete snapshot. The Supabase migration adds a 15-minute expiry so an abandoned barrier cannot permanently block mobile appends.
+The coordinated bootstrap path depends on local PostgreSQL migrations `036_mobile_bootstrap_write_barrier.sql` and `037_sync_outbox_relay_sequence.sql`, plus Supabase `202612080003_mobile_bootstrap_barrier.sql`. The linked Supabase project previously received the four relay migrations through `20261209000100_mobile_sync_relay.sql`; this does not prove the local PostgreSQL barrier migrations are installed or that end-to-end bootstrap has passed. Migration 037 stores the exact Relay sequence returned for every local outbox event; the bootstrap flow refuses to complete without a one-to-one mapping. Verify the local migration state and run disposable integration tests before using a first relay cursor; never seed it from an incomplete snapshot. The barrier has a 15-minute expiry so an abandoned barrier cannot permanently block mobile appends.
 
 ## Relay bootstrap barrier migration
 
@@ -63,9 +63,10 @@ The full customer ledger embedded in `sale.updated` is sensitive financial data.
 
 ## Important rollout constraints
 
-1. Deploy the function and set secrets before enabling Android direct relay calls.
-2. Configure the same signing secret on Windows. Do not add a secret to the Android project.
-3. A token contains a permission snapshot and remains valid until expiry; role changes/revocation can therefore take up to the token lifetime to take effect. Keep the lifetime short and refresh while the Windows API is reachable.
-4. This endpoint transports relay event envelopes only. Android must still construct complete, stable business snapshots and apply inbound events transactionally/idempotently. Do not send the current generic IndexedDB queue payload as an event without a typed event adapter.
-5. The Android client must persist `nextCursor` only after every returned event has been durably applied or durably recorded in its inbox. Never advance the cursor on a partial batch.
-6. Supabase remains a relay, not the business database or identity provider. No migration or production database change is included here.
+1. Apply `20261209000300_mobile_device_refresh.sql` in staging, run `supabase/tests/mobile_device_refresh_security.sql`, and deploy the updated Edge Function together. The refresh migration and function change are committed but not deployed.
+2. Configure the same signing secret on Windows and the Edge Function. Do not add a secret to the Android project.
+3. Access JWTs last 15 minutes by default. Device refresh credentials last 30 days by default (maximum 90 days), are stored only as hashes in Supabase, and are encrypted in Android Keystore. A two-minute deterministic replay window handles lost refresh responses. Device revocation and permission refresh still require explicit operational procedures.
+4. The native and WebView queues/cursors are not yet unified. Do not enable production sync until a single durable queue/inbox/cursor owner is selected and tested through app restart, reboot, and simultaneous worker/WebView activity.
+5. The Android client persists inbound envelopes before advancing `nextCursor`; event application is transactional per handled event. Unsupported or conflicting events stop ordered application and require reconciliation.
+6. Sales, payments, returns, and stock movements must be validated for financial and inventory invariants. No blind last-write-wins or duplicate business facts.
+7. Supabase remains a relay, not the business database or identity provider. The operational `app` mirror migration is still a foundation only; no operational tables or production business rows have been loaded.
