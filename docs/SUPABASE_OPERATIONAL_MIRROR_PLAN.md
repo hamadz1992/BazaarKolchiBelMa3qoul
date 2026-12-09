@@ -1,12 +1,16 @@
 # Supabase Operational Mirror — implementation plan
 
-## Goal
+## Goal and authority
 
-Create a cloud mirror of the shop's operational data while keeping the Windows PostgreSQL database authoritative. Android must keep a durable local database and continue core POS workflows offline. Supabase is the cloud availability/mirror layer and relay, not a new independent authority for financial truth.
+Create a cloud mirror of the shop's operational data while keeping the Windows PostgreSQL database authoritative. Android must retain a durable local database and operation queue and continue supported workflows offline. Supabase is the cloud mirror/relay, not an independent accounting authority.
+
+Current staffing scope: one local application user only. There is no employee-management requirement now. Do not create employee accounts, employee tables, or Supabase Auth identities for local staff in this phase. Preserve only the minimum local actor UUID attribution needed by existing business records; authentication remains separate from mirror data.
 
 ## Verified Windows baseline (2026-12-09)
 
-The operator ran `npm run db:audit` locally. The read-only audit reported PASS, FAIL=0, WARN=0, with these row counts:
+The operator ran `npm run db:audit`. The read-only audit reported PASS, FAIL=0, WARN=0 for its 13 critical tables. The broader local inventory contains 39 public tables, 48 declared foreign keys, 6 trigger events (4 trigger objects), and 3 sequences. A schema-only PostgreSQL 18 export was generated at `backups/bazaar_schema_only.sql`; it contains DDL only, not business rows.
+
+Critical-table audit counts:
 
 | Table | Rows |
 |---|---:|
@@ -24,50 +28,67 @@ The operator ran `npm run db:audit` locally. The read-only audit reported PASS, 
 | sale_revisions | 4 |
 | audit_logs | 99 |
 
-This audit checks 13 required tables only. It is not a complete inventory/count of every table in the database and does not prove that a cloud copy exists.
+The audit covers 13 required tables, not all 39. The full table inventory and schema findings are documented in `docs/SUPABASE_SOURCE_SCHEMA_REVIEW.md`. The backup archive was readable by `pg_restore --list`; a full isolated restore test is still required.
 
 ## Current cloud state
 
-The four migrations under `supabase/migrations/` have been applied to the linked Supabase project. They create the relay event log, per-store relay sequence allocator, mobile bootstrap barrier, and privilege hardening. They do not create the operational mirror or upload business rows.
+The four migrations already applied to the linked Supabase project create relay metadata/event structures, per-store sequence allocation, a mobile bootstrap barrier, and privilege hardening. They do not create the operational mirror and do not upload business rows. The Edge Function and end-to-end Android cloud sync are not yet production-ready.
 
-## Data-domain inventory to map
+## Operational mirror allow-list
 
-The source schema is assembled by `database/migrations/001_initial_schema.sql` through `037_sync_outbox_relay_sequence.sql`. The mirror design must explicitly map, at minimum:
+Mirror only approved operational data, preserving source UUIDs and foreign-key relationships:
 
 - Catalog: categories, units, products, product_barcodes.
 - Customer ledger: customers, customer_payments, customer_payment_allocations.
 - Sales and finance: sales, sale_items, payments, sale_revisions, returns, return_items, expenses.
 - Inventory: stock_movements.
-- Supplier ledger: suppliers, supplier_debts, supplier_payments.
-- Cash and store configuration: cash_sessions, cash_movements, store_settings, print_settings, and any current store-level settings.
-- Audit history: audit_logs, subject to a documented retention/privacy policy.
+- Suppliers: suppliers, supplier_debts, supplier_payments.
+- Cash: cash_sessions, cash_movements.
+- Store configuration: store_settings, print_settings.
+- Actor attribution: only a minimized projection needed to resolve existing local user references; no employee directory or cloud login accounts.
+- Audit history: audit_logs only after retention, minimization, and privacy rules are approved.
 
-Do not blindly copy every local infrastructure table. The following require separate treatment and must not be copied as operational mirror rows: password hashes, auth_sessions, login-attempt records, local sync_outbox/inbox/cursors, store installation identity, and device push tokens. User/role metadata needs a deliberate identity mapping; never reuse local password hashes as Supabase Auth credentials.
+Never copy local authentication/session secrets or local transport bookkeeping as operational data. Explicit exclusions include password hashes, auth_sessions/token_hash, auth_login_attempts/client IP telemetry, sync_outbox/inbox/cursors/events, store_sync_identity, mobile_push_tokens, schema_migrations, and migration_runs. Roles and permissions are not a cloud authorization source.
 
 ## Required architecture
 
-1. Put mirror tables in a dedicated non-public schema (planned name: `app`) to keep them separate from `public.sync_events` and the relay RPC.
-2. Enable RLS and deny direct anon/authenticated access by default. Access must go through authenticated server-side APIs or narrowly scoped policies; never expose a service-role key to Android.
-3. Keep Windows PostgreSQL as the primary writer for business records. A Windows worker publishes committed, idempotent changes to the mirror and relay.
-4. Android writes to a durable local queue with stable device and operation IDs. Cloud-available operations must remain safe when Windows is offline; financial operations require an explicit canonicalization/conflict policy before they can be accepted as final.
-5. Sales, payments, returns, allocations, and stock movements are append-only business facts. Corrections use explicit revisions/compensating events; do not use blind last-write-wins.
-6. Build a versioned initial snapshot protocol with a consistent high-water mark, chunked import, resumable checkpoints, and per-table counts/checksums.
-7. Treat cloud-to-Windows reconciliation as a separate authenticated inbox process. Do not let a cloud mirror write directly into local financial tables without validation and transactional idempotency.
-8. Implement device credential renewal that works when Windows is offline; the existing relay JWT lifetime is capped at 24 hours and is not sufficient for indefinite background sync by itself.
+1. Keep mirror tables in a dedicated non-public schema, planned name `app`, separate from `public.sync_events` and relay RPC objects.
+2. Enable and FORCE RLS on every exposed mirror table. Default to no direct `anon` or `authenticated` table access. Revoke default schema/table/sequence privileges from PUBLIC/anon/authenticated and grant only the minimum required to reviewed server-side functions.
+3. Never ship Supabase service-role credentials or relay signing secrets in Android.
+4. Keep Windows PostgreSQL as the canonical writer for business and financial records. A Windows worker publishes committed, idempotent changes to the cloud mirror.
+5. Android writes first to durable local storage and a durable operation queue. An operation must carry stable store_id, device_id, operation_id, entity identity, schema version, and applicable aggregate version.
+6. Define cloud acceptance and canonicalization states explicitly. A locally queued or cloud-relayed financial operation must not be displayed as canonically accepted until the Windows authority or an approved durable offline authorization protocol confirms it.
+7. Treat sales, payments, returns, allocations, stock movements, supplier payments/debts, and cash movements as append-only business facts or explicitly revisioned records. Corrections use compensating/revision events; never blind last-write-wins.
+8. Use uniqueness/idempotency constraints at the server boundary. Replayed operations must return the original outcome and must not create duplicate sales, payments, returns, or stock movements.
+9. Build a versioned initial snapshot protocol with a consistent high-water mark, chunked import, resumable checkpoints, row counts, deterministic checksums, and FK dependency order.
+10. Cloud-to-Windows changes enter an authenticated inbox and pass business validation plus transactional idempotency. Never write cloud payloads directly into local financial tables.
+11. Android credential renewal must continue while Windows is offline. The current relay JWT maximum lifetime of 24 hours is not a durable background-sync renewal strategy; design and test a separate revocable device credential lifecycle before enabling long-lived operation.
 
-## Data migration safety gates
+## Source schema rules to preserve
 
-- Create an encrypted, restorable backup of Windows PostgreSQL before any export/import.
-- Use a staging schema/project first; never import into the production mirror on the first attempt.
-- Export only an allow-listed set of columns/tables. Exclude secrets and authentication/session data.
-- Use deterministic IDs and preserve foreign-key relationships.
-- Make imports resumable and idempotent; never truncate destination tables as a retry strategy.
-- Compare row counts for every included table, FK orphans, financial totals, inventory totals, invoice/payment/return invariants, and checksums before cutover.
-- Verify a second dry run produces zero inserts/updates.
-- Production import requires an explicit final confirmation after the staging report is reviewed.
+- Financial amounts use numeric(14,2); quantities use numeric(14,3).
+- Timestamps use timestamp with time zone; identifiers are UUID except documented bigint sequence-backed identifiers such as product_barcodes.id.
+- Preserve JSONB revision/settings payload semantics.
+- Preserve all required primary/unique/check constraints and FK delete actions after explicit review.
+- Preserve cross-table product/barcode uniqueness behavior in the cloud through a concurrency-safe database constraint/trigger or equivalent transactional implementation.
+- Preserve business invariants for sales totals/discounts, returns, payments/allocations, inventory ledger, cash sessions, and supplier ledger.
+- Review the duplicate sale_items line_total nonnegative check and equivalent/redundant indexes before generating mirror DDL. Do not alter the Windows source schema as part of mirror work.
 
-## Release gates
+## Snapshot and import safety gates
 
-Do not claim the cloud mirror is live until schema migrations, staging import, reconciliation, RLS review, Edge Function deployment, Windows worker tests, Android durable offline queue, credential renewal, Windows-offline tests, multi-device tests, and restore tests all pass.
+- Create an encrypted backup and prove it can be restored into an isolated database before any production export/import.
+- Generate mirror DDL from the complete current schema, not from the initial migration alone.
+- Use a staging-only schema/project first.
+- Export only an approved table/column allow-list; exclude sensitive columns even when a table is allowed.
+- Use deterministic IDs and preserve FK relationships; import parents before children.
+- Coordinate a consistent snapshot and record snapshot_id, schema_version, source high-water mark, counts, chunk checkpoints, and checksums.
+- Make imports resumable and idempotent. Never TRUNCATE destination tables as a retry strategy.
+- Compare per-table counts, FK orphans, unique constraints, financial totals, invoice/payment/return invariants, inventory ledger totals, and checksums.
+- Run a second dry run and require zero inserts/updates/deletes.
+- Production import requires explicit final approval after the staging report is reviewed.
 
-Do not build an APK as part of this work unless separately requested.
+## Required release gates
+
+Before calling the mirror live, pass: schema/constraint/index/trigger review; staging DDL; RLS and cross-store isolation tests; duplicate replay and out-of-order event tests; worker restart and chunk retry tests; interrupted bootstrap recovery; financial and inventory reconciliation; Edge Function deployment review; Windows worker integration; Android durable queue and offline credential renewal; Windows-offline and multi-device tests; backup restore test.
+
+No APK build is included. No production data upload or destructive Windows schema/data change is authorized by this plan.
