@@ -1,2 +1,4 @@
+project_id = "sfkexloenuyjkofkrktl"
+
 [functions.mobile-sync-relay]
 verify_jwt = false
