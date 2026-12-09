@@ -6,6 +6,8 @@ on:
       - feature/supabase-relay-api
     paths:
       - "database/**"
+      - "supabase/**"
+      - "supabase/**"
       - "server/**"
       - "scripts/**"
       - "tests/**"
