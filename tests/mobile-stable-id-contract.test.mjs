@@ -24,3 +24,21 @@ test('cloud product create records its opening stock movement idempotently witho
   assert.match(processor, /INSERT INTO stock_movements\(id,product_id,type,quantity,note,created_at\)/);
   assert.match(processor, /Opening stock movement ID already exists with different data/);
 });
+
+test('Windows consumes cloud sales, customer payments and returns through transactional inbox handlers', async () => {
+  const processor = await readFile(new URL('../server/sync-inbox-processor.mjs', import.meta.url), 'utf8');
+  const worker = await readFile(new URL('../server/supabase-sync-worker.mjs', import.meta.url), 'utf8');
+  assert.match(processor, /case 'sale\.created': return applySaleCreated\(client,event\)/);
+  assert.match(processor, /case 'customer_payment\.created':[\s\S]*?return applyCustomerPayment\(client,event\)/);
+  assert.match(processor, /case 'return\.created': return applyReturnCreated\(client,event\)/);
+  assert.match(processor, /ON CONFLICT\(id\) DO NOTHING RETURNING id/);
+  assert.match(processor, /Sale payment snapshot is invalid/);
+  assert.match(processor, /Return quantity exceeds the remaining sold quantity/);
+  assert.match(worker, /await receiveBatch\(config\);[\s\S]*?await processSyncInbox\(BATCH_SIZE\)/);
+});
+
+test('Windows inbound relay failures block later events rather than skipping financial history', async () => {
+  const processor = await readFile(new URL('../server/sync-inbox-processor.mjs', import.meta.url), 'utf8');
+  assert.match(processor, /ORDER BY sequence LIMIT 1/);
+  assert.match(processor, /if\(isConflict\)conflicts\+\+; else failed\+\+;[\s\S]*?break;/);
+});
