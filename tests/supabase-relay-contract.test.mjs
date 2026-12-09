@@ -52,7 +52,8 @@ test('Supabase setup documentation forbids uploading the operational database', 
   assert.match(docs, /Windows PostgreSQL remains authoritative/);
   assert.match(docs, /Do not import a Windows PostgreSQL dump/);
   assert.match(docs, /SUPABASE_MOBILE_RELAY_JWT_SECRET/);
-  assert.match(docs, /token is currently short-lived/);
+  assert.match(docs, /short-lived access JWT/);
+  assert.match(docs, /rotating refresh token/);
 });
 
 test('device refresh credentials are hashed, single-use, scoped, and server-role only', async () => {
