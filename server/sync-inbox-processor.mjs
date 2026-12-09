@@ -791,7 +791,11 @@ export async function processSyncInbox(batchSize=25, requestedStoreId=null) {
       if(didApply) applied++;
     } catch(error) {
       const message=String(error?.message||error).slice(0,2000);
-      const isConflict=error?.syncConflict===true || Number(error?.statusCode)===409 || error?.code==='23505' || error?.code==='23503';
+      const sqlState=String(error?.code||'');
+      // Data/constraint violations are permanent payload conflicts, not
+      // transient infrastructure failures that should retry forever.
+      const isConflict=error?.syncConflict===true || Number(error?.statusCode)===409 ||
+        sqlState.startsWith('22') || sqlState.startsWith('23');
       await query(`
         UPDATE sync_inbox SET status=$2::varchar,attempts=attempts+1,last_error=$3,
           next_attempt_at=CASE WHEN $2::varchar='failed'
