@@ -178,6 +178,21 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
     assert.equal(stock, 0);
   });
 
+  test('fractional duplicate cart lines reconcile at PostgreSQL three-decimal stock precision', async () => {
+    await query('UPDATE products SET current_stock=0.3, updated_at=now() WHERE id=$1',[productId]);
+    const sale=await createSale({
+      invoiceNumber:`${tag}-FRACTIONAL-DUPLICATE-LINES`,
+      items:[
+        {productId,quantity:0.1,price:100,itemType:'product'},
+        {productId,quantity:0.2,price:100,itemType:'product'}
+      ],
+      paid:30,discount:0,paymentMethod:'cash',userId:null
+    });
+    saleIds.push(sale.id);
+    assert.equal(Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock),0);
+    assert.equal(Number((await query('SELECT SUM(quantity) AS q FROM sale_items WHERE sale_id=$1',[sale.id])).rows[0].q),0.3);
+  });
+
   test('duplicate cart lines cannot oversell a product with one unit in stock', async () => {
     await query('UPDATE products SET current_stock=1, updated_at=now() WHERE id=$1', [productId]);
     const invoiceNumber = `${tag}-DUPLICATE-LINES`;
