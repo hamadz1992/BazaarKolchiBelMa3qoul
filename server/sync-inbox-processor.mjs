@@ -653,23 +653,50 @@ async function applyReturnCreated(client,event) {
   const payload=event.payload||{};
   const ret=payload.return;
   const saleId=payload.saleId||ret?.sale_id;
-  const items=payload.items;
-  if(!ret?.id||!saleId||!Array.isArray(items)||!items.length)
+  const rawItems=payload.items;
+  if(!ret?.id||!saleId||!Array.isArray(rawItems)||!rawItems.length)
     throw conflict('Return event is missing its stable return and item snapshots.');
+  const groupedItems=new Map();
+  for(const item of rawItems){
+    if(!item?.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)
+      throw conflict('Return item payload is invalid.');
+    const key=String(item.saleItemId);
+    const prior=groupedItems.get(key);
+    if(prior&&String(prior.productId)!==String(item.productId))
+      throw conflict('Duplicate return item ID references different products.');
+    if(prior){
+      if(Number(prior.unitPrice)!==Number(item.unitPrice))
+        throw conflict('Duplicate return item rows disagree on unit price.');
+      prior.quantity+=Number(item.quantity);
+      prior.lineTotal+=Number(item.lineTotal);
+      prior.refundTotal+=Number(item.refundTotal);
+    }else groupedItems.set(key,{...item,quantity:Number(item.quantity),lineTotal:Number(item.lineTotal),refundTotal:Number(item.refundTotal)});
+  }
+  const items=[...groupedItems.values()];
   const sale=(await client.query('SELECT * FROM sales WHERE id=$1 FOR UPDATE',[saleId])).rows[0];
   if(!sale) throw conflict('Return references a sale that has not arrived.');
+  if(sale.status==='cancelled')throw conflict('Cannot apply a return to a cancelled sale.');
   const existing=(await client.query('SELECT id FROM returns WHERE id=$1 FOR UPDATE',[ret.id])).rows[0];
   if(existing) return;
+  let returnRefundCents=0;
   for(const item of items) {
     if(!item.saleItemId||!item.productId||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0)
       throw conflict('Return item payload is invalid.');
     const sold=(await client.query('SELECT id,product_id,quantity,unit_price,item_type FROM sale_items WHERE id=$1 AND sale_id=$2 FOR UPDATE',[item.saleItemId,saleId])).rows[0];
     if(!sold||sold.item_type!=='product'||String(sold.product_id)!==String(item.productId))
       throw conflict('Return item does not match the original sale item.');
+    if(Number(sold.unit_price)!==Number(item.unitPrice))
+      throw conflict('Return item unit price does not match the original sale.');
     const prior=(await client.query('SELECT COALESCE(SUM(quantity),0) AS quantity FROM return_items WHERE sale_item_id=$1',[item.saleItemId])).rows[0];
     if(Number(prior.quantity)+Number(item.quantity)>Number(sold.quantity))
       throw conflict('Return quantity exceeds the remaining sold quantity.');
+    if(!Number.isFinite(Number(item.lineTotal))||!Number.isFinite(Number(item.refundTotal))||
+      Number(item.lineTotal)<0||Number(item.refundTotal)<0)
+      throw conflict('Return item financial amounts are invalid.');
+    returnRefundCents+=Math.round(Number(item.refundTotal)*100);
   }
+  if(!Number.isFinite(Number(ret.total))||Math.round(Number(ret.total)*100)!==returnRefundCents)
+    throw conflict('Return total does not reconcile with the return item refunds.');
   await client.query(
     'INSERT INTO returns(id,sale_id,customer_id,user_id,reason,total) VALUES($1,$2,$3,NULL,$4,$5)',
     [ret.id,saleId,sale.customer_id||null,ret.reason||null,Number(ret.total||0)]
