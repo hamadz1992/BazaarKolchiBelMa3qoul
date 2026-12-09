@@ -44,3 +44,22 @@ test('mobile relay token refuses to sign when the shared secret is too short', (
     else process.env.SUPABASE_MOBILE_RELAY_JWT_SECRET = previous;
   }
 });
+
+test('mobile relay credentials include a random refresh secret and only expose its digest for registration', () => {
+  const previous = process.env.SUPABASE_MOBILE_RELAY_JWT_SECRET;
+  process.env.SUPABASE_MOBILE_RELAY_JWT_SECRET = 'test-secret-with-at-least-thirty-two-bytes';
+  try {
+    const first = createMobileRelayToken({ userId:'u',storeId:'s',deviceId:'android-device-123',permissions:[] });
+    const second = createMobileRelayToken({ userId:'u',storeId:'s',deviceId:'android-device-123',permissions:[] });
+    assert.equal(first.refreshToken.length, 43);
+    assert.notEqual(first.refreshToken, second.refreshToken);
+    assert.equal(first.refreshTokenHash, crypto.createHash('sha256').update(first.refreshToken).digest('hex'));
+    assert.equal(first.refreshTokenHash.length, 64);
+    assert.ok(Date.parse(first.refreshExpiresAt) > Date.now());
+    const access = JSON.parse(Buffer.from(first.token.split('.')[1], 'base64url').toString('utf8'));
+    assert.ok(access.exp - access.iat <= 60 * 60);
+  } finally {
+    if (previous === undefined) delete process.env.SUPABASE_MOBILE_RELAY_JWT_SECRET;
+    else process.env.SUPABASE_MOBILE_RELAY_JWT_SECRET = previous;
+  }
+});
