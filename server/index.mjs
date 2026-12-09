@@ -149,6 +149,8 @@ if(req.method==='POST'&&path==='/api/mobile/relay-token'){
       user_id:u.id,
       permissions:[...permissions],
       refresh_token_hash:issued.refreshTokenHash,
+      previous_refresh_token_hash:null,
+      previous_refresh_valid_until:null,
       refresh_expires_at:issued.refreshExpiresAt,
       revoked_at:null
     }),
