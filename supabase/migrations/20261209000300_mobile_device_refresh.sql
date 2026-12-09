@@ -61,6 +61,8 @@ BEGIN
     INTO v_user_id,v_permissions;
 
   IF FOUND THEN
+    user_id := v_user_id;
+    permissions := v_permissions;
     RETURN NEXT;
     RETURN;
   END IF;
@@ -77,7 +79,11 @@ BEGIN
     AND device.revoked_at IS NULL
     AND device.refresh_expires_at>NOW();
 
-  IF FOUND THEN RETURN NEXT; END IF;
+  IF FOUND THEN
+    user_id := v_user_id;
+    permissions := v_permissions;
+    RETURN NEXT;
+  END IF;
 END;
 $$;
 
