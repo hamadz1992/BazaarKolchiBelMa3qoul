@@ -131,7 +131,7 @@ export async function createSale(payload, client = null) {
       }
       requestedProductQuantities.set(
         productId,
-        (requestedProductQuantities.get(productId) || 0) + quantity
+        (requestedProductQuantities.get(productId) || 0) + Math.round(quantity * 1000)
       );
     }
 
@@ -147,7 +147,7 @@ export async function createSale(payload, client = null) {
         error.statusCode = 404;
         throw error;
       }
-      if (Number(product.current_stock) < requestedQuantity) {
+      if (Math.round(Number(product.current_stock) * 1000) < requestedQuantity) {
         const error = new Error(`المخزون غير كافٍ للمنتج: ${product.name}`);
         error.statusCode = 409;
         throw error;
@@ -415,20 +415,20 @@ export async function updateSale(id,payload) {
     for(const item of oldItems){
       if(item.item_type!=='product'||!item.product_id)continue;
       const key=String(item.product_id);
-      oldQuantities.set(key,(oldQuantities.get(key)||0)+Number(item.quantity));
+      oldQuantities.set(key,(oldQuantities.get(key)||0)+Math.round(Number(item.quantity)*1000));
     }
     for(const raw of payload.items){
       if(raw.itemType==='direct_amount'||raw.isDirectAmount===true)continue;
       const key=String(raw.productId||raw.id||'').trim(), quantity=Number(raw.quantity);
       if(!key||!Number.isFinite(quantity)||quantity<=0)throw Object.assign(new Error('عنصر فاتورة غير صالح.'),{statusCode:400});
-      requestedQuantities.set(key,(requestedQuantities.get(key)||0)+quantity);
+      requestedQuantities.set(key,(requestedQuantities.get(key)||0)+Math.round(quantity*1000));
     }
     const productIds=[...new Set([...oldQuantities.keys(),...requestedQuantities.keys()])].sort((a,b)=>a.localeCompare(b));
     const lockedProducts=new Map();
     for(const productId of productIds){
       const pr=(await client.query(`SELECT id,barcode,name,sale_price,purchase_price,current_stock,active FROM products WHERE id=$1 FOR UPDATE`,[productId])).rows[0];
       if(!pr)throw Object.assign(new Error('المنتج غير موجود.'),{statusCode:404});
-      const available=Number(pr.current_stock)+(oldQuantities.get(productId)||0);
+      const available=Math.round(Number(pr.current_stock)*1000)+(oldQuantities.get(productId)||0);
       if(requestedQuantities.has(productId)&&pr.active!==true)throw Object.assign(new Error(`المنتج غير موجود أو غير نشط: ${pr.name}`),{statusCode:404});
       if(available<(requestedQuantities.get(productId)||0))throw Object.assign(new Error(`المخزون غير كافٍ للمنتج: ${pr.name}`),{statusCode:409});
       lockedProducts.set(productId,pr);
