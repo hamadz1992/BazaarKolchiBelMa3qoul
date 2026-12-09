@@ -4,9 +4,9 @@ on:
   push:
     branches:
       - feature/supabase-relay-api
+      - feature/supabase-operational-mirror
     paths:
       - "database/**"
-      - "supabase/**"
       - "supabase/**"
       - "server/**"
       - "scripts/**"
@@ -17,6 +17,7 @@ on:
   pull_request:
     branches:
       - feature/supabase-relay-api
+      - feature/supabase-operational-mirror
     paths:
       - "database/**"
       - "server/**"
@@ -158,6 +159,55 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run sync integration tests in isolated *_test database
         run: npm run test:sync
+
+
+  supabase-relay-schema:
+    name: Supabase relay and mirror migration security
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: bazaar_supabase_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bazaar_supabase_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGDATABASE: bazaar_supabase_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create Supabase roles and required extension
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE anon NOLOGIN;"
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE authenticated NOLOGIN;"
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE service_role NOLOGIN BYPASSRLS;"
+          psql -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;"
+      - name: Apply relay and isolated mirror migrations in order
+        run: |
+          for migration in \
+            supabase/migrations/202612080001_sync_events.sql \
+            supabase/migrations/202612080002_relay_sequence_rpc.sql \
+            supabase/migrations/202612080003_mobile_bootstrap_barrier.sql \
+            supabase/migrations/20261209000100_mobile_sync_relay.sql \
+            supabase/migrations/20261209000200_app_mirror_foundation.sql \
+            supabase/migrations/20261209000300_mobile_device_refresh.sql
+          do
+            psql -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Verify default-deny mirror and device refresh security
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/app_mirror_security.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/mobile_device_refresh_security.sql
 
   static-and-security:
     name: Unit, security and application checks
