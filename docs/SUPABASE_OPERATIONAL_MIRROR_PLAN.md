@@ -62,7 +62,7 @@ Never copy local authentication/session secrets or local transport bookkeeping a
 8. Use uniqueness/idempotency constraints at the server boundary. Replayed operations must return the original outcome and must not create duplicate sales, payments, returns, or stock movements.
 9. Build a versioned initial snapshot protocol with a consistent high-water mark, chunked import, resumable checkpoints, row counts, deterministic checksums, and FK dependency order.
 10. Cloud-to-Windows changes enter an authenticated inbox and pass business validation plus transactional idempotency. Never write cloud payloads directly into local financial tables.
-11. Android credential renewal must continue while Windows is offline. The current relay JWT maximum lifetime of 24 hours is not a durable background-sync renewal strategy; design and test a separate revocable device credential lifecycle before enabling long-lived operation.
+11. Android credential renewal must continue while Windows is offline. The feature branch now implements 15-minute access JWTs, a device-scoped 30-day rotating refresh secret, SHA-256-only server storage, an atomic Supabase rotation RPC, a two-minute idempotent retry window, and native Android Keystore refresh. This is code-complete for credential renewal but is not deployed to Supabase; staging verification and device-revocation operations remain release gates.
 
 ## Source schema rules to preserve
 
@@ -98,5 +98,9 @@ No APK build is included. No production data upload or destructive Windows schem
 
 - Added `supabase/migrations/20261209000200_app_mirror_foundation.sql`: creates the isolated `app` schema, revokes direct client-role access, sets default privileges to deny, and creates server-side bootstrap-run metadata with RLS and FORCE RLS.
 - Added `supabase/tests/app_mirror_security.sql`: staging assertions for schema/table grants, RLS/FORCE RLS, no permissive policies, and the server role's required metadata privileges.
-- These are repository changes only. The migration has not been pushed to the linked Supabase project and the test has not been run against staging.
+- Added `supabase/migrations/20261209000300_mobile_device_refresh.sql`: a default-deny device credential registry and atomic refresh-token rotation RPC. Raw refresh secrets are never stored in Supabase.
+- Added `supabase/tests/mobile_device_refresh_security.sql`: checks client-role isolation and exercises first rotation, idempotent replay after a lost response, wrong-next-token rejection, expiry, and revocation.
+- Updated the Windows token issuer and Edge Function to provision and rotate credentials. Android now encrypts access/refresh credentials with Android Keystore and can refresh natively through WebView or WorkManager while Windows is offline.
+- GitHub Actions has successfully applied all relay and mirror foundation migrations to disposable PostgreSQL 16, run both SQL security suites, run Windows unit/security/financial/sync integration suites, and build the Windows frontend. Android Node contract tests and Android unit tests also passed without assembling an APK.
+- These are repository/CI results only. The new refresh migration and updated Edge Function have not been deployed to the linked Supabase project.
 - The operational business tables are deliberately not generated yet: final per-column DDL must be reconciled against the complete schema-only export and reviewed for every FK action, partial unique index, trigger invariant, and sensitive column.
