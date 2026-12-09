@@ -92,3 +92,11 @@ Never copy local authentication/session secrets or local transport bookkeeping a
 Before calling the mirror live, pass: schema/constraint/index/trigger review; staging DDL; RLS and cross-store isolation tests; duplicate replay and out-of-order event tests; worker restart and chunk retry tests; interrupted bootstrap recovery; financial and inventory reconciliation; Edge Function deployment review; Windows worker integration; Android durable queue and offline credential renewal; Windows-offline and multi-device tests; backup restore test.
 
 No APK build is included. No production data upload or destructive Windows schema/data change is authorized by this plan.
+
+
+## Repository implementation progress
+
+- Added `supabase/migrations/20261209000200_app_mirror_foundation.sql`: creates the isolated `app` schema, revokes direct client-role access, sets default privileges to deny, and creates server-side bootstrap-run metadata with RLS and FORCE RLS.
+- Added `supabase/tests/app_mirror_security.sql`: staging assertions for schema/table grants, RLS/FORCE RLS, no permissive policies, and the server role's required metadata privileges.
+- These are repository changes only. The migration has not been pushed to the linked Supabase project and the test has not been run against staging.
+- The operational business tables are deliberately not generated yet: final per-column DDL must be reconciled against the complete schema-only export and reviewed for every FK action, partial unique index, trigger invariant, and sensitive column.
