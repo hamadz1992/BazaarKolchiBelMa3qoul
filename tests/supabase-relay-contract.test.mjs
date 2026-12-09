@@ -62,7 +62,7 @@ test('device refresh credentials are hashed, single-use, scoped, and server-role
   const server = await read('../server/index.mjs');
   assert.match(migration, /refresh_token_hash VARCHAR\(64\)/);
   assert.match(migration, /PRIMARY KEY \(store_id, device_id\)/);
-  assert.match(migration, /refresh_token_hash=p_current_hash/);
+  assert.match(migration, /refresh_token_hash\\s*=\\s*p_current_hash/);
   assert.match(migration, /previous_refresh_valid_until>NOW\(\)/);
   assert.match(migration, /INTERVAL '2 minutes'/);
   assert.match(edge, /deriveNextRefreshToken/);
