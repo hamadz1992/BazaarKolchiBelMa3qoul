@@ -79,10 +79,11 @@ export async function listCustomers(search='',status='active'){const active=stat
 export async function createCustomer(d, client = null, syncContext = null) {
   const work = async c => {
     const result = await c.query(
-      `INSERT INTO customers(name,phone,address,note,is_default,active)
-       VALUES($1,$2,$3,$4,false,true)
+      `INSERT INTO customers(id,name,phone,address,note,is_default,active)
+       VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5,false,true)
        RETURNING *`,
       [
+        d.id || null,
         String(d.name || '').trim(),
         d.phone || null,
         d.address || null,
