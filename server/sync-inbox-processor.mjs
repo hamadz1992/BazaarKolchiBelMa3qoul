@@ -759,20 +759,25 @@ async function dispatch(client,event) {
   }
 }
 
-export async function processSyncInbox(batchSize=25) {
+export async function processSyncInbox(batchSize=25, requestedStoreId=null) {
   const limit=Math.min(100,Math.max(1,Number(batchSize)||25));
+  const identity=requestedStoreId
+    ? {rows:[{store_id:String(requestedStoreId)}]}
+    : await query('SELECT store_id FROM store_sync_identity WHERE singleton=TRUE LIMIT 1');
+  const storeId=identity.rows[0]?.store_id;
+  if(!storeId)throw new Error('Store sync identity is missing; refusing to process an unscoped inbox.');
   const blocker=(await query(`
     SELECT sequence,status FROM sync_inbox
-    WHERE status IN ('conflict','failed')
+    WHERE store_id=$1 AND status IN ('conflict','failed')
     ORDER BY sequence LIMIT 1
-  `)).rows[0]||null;
+  `,[storeId])).rows[0]||null;
   const rows=(await query(`
     SELECT id FROM sync_inbox
-    WHERE status IN ('received','failed') AND next_attempt_at<=now()
+    WHERE store_id=$3 AND status IN ('received','failed') AND next_attempt_at<=now()
       AND ($2::bigint IS NULL OR sequence<=$2::bigint)
     ORDER BY sequence
     LIMIT $1
-  `,[limit,blocker?.sequence??null])).rows;
+  `,[limit,blocker?.sequence??null,storeId])).rows;
   let applied=0,conflicts=0,failed=0;
   for(const row of rows) {
     try {
