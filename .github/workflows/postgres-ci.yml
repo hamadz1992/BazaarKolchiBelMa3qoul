@@ -208,6 +208,12 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -f supabase/tests/app_mirror_security.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/mobile_device_refresh_security.sql
+      - name: Set up Deno for Edge Function type checking
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check mobile relay Edge Function
+        run: deno check supabase/functions/mobile-sync-relay/index.ts
 
   static-and-security:
     name: Unit, security and application checks
