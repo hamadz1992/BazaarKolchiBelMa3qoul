@@ -63,6 +63,9 @@ test('device refresh credentials are hashed, single-use, scoped, and server-role
   assert.match(migration, /refresh_token_hash VARCHAR\(64\)/);
   assert.match(migration, /PRIMARY KEY \(store_id, device_id\)/);
   assert.match(migration, /refresh_token_hash=p_current_hash/);
+  assert.match(migration, /previous_refresh_valid_until>NOW\(\)/);
+  assert.match(migration, /INTERVAL '2 minutes'/);
+  assert.match(edge, /deriveNextRefreshToken/);
   assert.match(migration, /revoked_at IS NULL/);
   assert.match(migration, /refresh_expires_at>NOW\(\)/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.rotate_mobile_relay_refresh_token[\s\S]*TO service_role/);
