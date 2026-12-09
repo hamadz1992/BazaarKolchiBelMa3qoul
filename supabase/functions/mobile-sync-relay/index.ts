@@ -22,6 +22,13 @@ function decodeBase64Url(value: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
+
+function asArrayBuffer(value: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(value.byteLength);
+  new Uint8Array(buffer).set(value);
+  return buffer;
+}
+
 function decodeJsonPart(value: string): Record<string, unknown> {
   return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
 }
@@ -116,7 +123,7 @@ async function verifyToken(token: string) {
     "raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
   );
   const valid = await crypto.subtle.verify(
-    "HMAC", key, decodeBase64Url(parts[2]), encoder.encode(parts[0] + "." + parts[1])
+    "HMAC", key, asArrayBuffer(decodeBase64Url(parts[2])), encoder.encode(parts[0] + "." + parts[1])
   );
   const now = Math.floor(Date.now() / 1000);
   if (!valid || claims.iss !== ISSUER || claims.aud !== AUDIENCE ||
