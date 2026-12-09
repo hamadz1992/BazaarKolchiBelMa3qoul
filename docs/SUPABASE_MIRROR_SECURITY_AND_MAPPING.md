@@ -18,7 +18,7 @@ Status: design contract only. This document does not create operational tables, 
 - Default to no direct `anon` or `authenticated` table access. Revoke default schema/table/sequence privileges from PUBLIC, anon, and authenticated; grant only minimum required privileges to reviewed server-side functions.
 - Every query/RPC must be store-scoped. A caller must not read or mutate another store by changing a store_id parameter.
 - Never ship a service-role key or relay signing secret in Android.
-- CORS is not authorization. Device credentials require issuer/audience validation, expiry, store/device binding, revocation/rotation, and a renewal path that works while Windows is offline.
+- CORS is not authorization. The feature branch implements issuer/audience validation, 15-minute access expiry, store/device binding, a hashed single-use 30-day refresh secret, atomic rotation, a two-minute idempotent replay window, and Android Keystore storage/renewal while Windows is offline. Device revocation and deployment remain operational release gates.
 - RLS tests must cover unauthenticated, authenticated, cross-store, and service-role execution contexts.
 
 ## Initial operational allow-list
@@ -107,7 +107,7 @@ These are review candidates, not authorization to drop source indexes. The uniqu
 - Trigger behavior includes updated_at maintenance for expenses/sales and cross-table barcode uniqueness enforcement for products/product_barcodes.
 - Four functions were observed: two barcode uniqueness functions, sync outbox enqueue, and updated_at maintenance.
 - The local audit covered 13 critical tables and reported zero failures/warnings.
-- The relay JWT maximum lifetime of 24 hours is not a durable credential renewal strategy for Android background sync while Windows is offline.
+- The code now uses 15-minute access JWTs and 30-day device refresh credentials, but the new refresh migration and Edge Function are not deployed. Until staging tests pass, offline renewal is not active in the linked Supabase project.
 
 ## Non-goals
 
@@ -117,6 +117,10 @@ These are review candidates, not authorization to drop source indexes. The uniqu
 - No destructive schema/data changes to the Windows source database.
 - No claim that a full operational mirror or Android cloud sync is currently live.
 
+
+## Device refresh implementation (committed, not deployed)
+
+The feature branch adds `public.mobile_relay_devices` with client-denied RLS, a SHA-256 refresh-token digest, fixed store/device/user/permission scope, expiry, and revocation state. A SECURITY DEFINER RPC rotates the digest atomically and allows a two-minute idempotent replay only when the deterministic next digest matches. The Edge Function derives the next secret using the server-only signing secret; Android stores the raw secret only in device-bound Keystore ciphertext. The Windows API provisions the digest on authenticated token issuance. Disposable PostgreSQL CI has applied the migration and exercised rotation, lost-response replay, wrong-digest rejection, expiry, revocation, and grants. The linked Supabase project has not received this migration or Edge Function update.
 
 ## Initial repository foundation (not deployed)
 
