@@ -20,6 +20,9 @@ const customerId = crypto.randomUUID();
 const priorSaleId = crypto.randomUUID();
 const generatedPaymentId = crypto.randomUUID();
 const stockMovementId = crypto.randomUUID();
+const duplicateLineSaleId = crypto.randomUUID();
+const duplicateLineSaleItemId1 = crypto.randomUUID();
+const duplicateLineSaleItemId2 = crypto.randomUUID();
 const revisionCustomerId = crypto.randomUUID();
 const revisionPriorSaleId = crypto.randomUUID();
 const revisionSaleId = crypto.randomUUID();
@@ -53,10 +56,10 @@ async function cleanup() {
     await query('DELETE FROM customer_payments WHERE id=$1', [generatedPaymentId]);
     await query('DELETE FROM return_items WHERE return_id=$1', [returnId]);
     await query('DELETE FROM returns WHERE id=$1', [returnId]);
-    await query('DELETE FROM stock_movements WHERE id=$1 OR reference_id IN ($2,$3)', [stockMovementId,saleId,returnId]);
-    await query('DELETE FROM payments WHERE sale_id=$1', [saleId]);
-    await query('DELETE FROM sale_items WHERE sale_id=$1', [saleId]);
-    await query('DELETE FROM sales WHERE id IN ($1,$2)', [saleId,priorSaleId]);
+    await query('DELETE FROM stock_movements WHERE id=$1 OR reference_id IN ($2,$3,$4)', [stockMovementId,saleId,returnId,duplicateLineSaleId]);
+    await query('DELETE FROM payments WHERE sale_id=ANY($1::uuid[])', [[saleId,duplicateLineSaleId]]);
+    await query('DELETE FROM sale_items WHERE sale_id=ANY($1::uuid[])', [[saleId,duplicateLineSaleId]]);
+    await query('DELETE FROM sales WHERE id IN ($1,$2,$3)', [saleId,priorSaleId,duplicateLineSaleId]);
     await query('DELETE FROM sale_revisions WHERE sale_id=$1', [revisionSaleId]);
     await query('DELETE FROM customer_payment_allocations WHERE customer_payment_id=ANY($1::uuid[])', [[revisionOldCustomerPaymentId,revisionNewCustomerPaymentId]]);
     await query('DELETE FROM customer_payments WHERE id=ANY($1::uuid[])', [[revisionOldCustomerPaymentId,revisionNewCustomerPaymentId]]);
@@ -265,6 +268,42 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     [storeId]
   )).rows.map(row => row.status);
   assert.deepEqual(finalStatuses, ['applied', 'applied', 'conflict']);
+
+  // A remote sale containing duplicate lines for the same SKU must validate
+  // total demand before inserting the invoice or decrementing any stock.
+  await query('DELETE FROM sync_inbox WHERE store_id=$1',[storeId]);
+  await query('UPDATE products SET current_stock=1 WHERE id=$1',[productId]);
+  await enqueue(1,tag+'-duplicate-line-sale','sale.created','sale',duplicateLineSaleId,{
+    sale:{
+      id:duplicateLineSaleId,
+      invoice_number:tag+'-duplicate-line-invoice',
+      customer_id:null,
+      created_at:new Date().toISOString(),
+      payment_method:'cash',
+      subtotal:200,
+      discount:0,
+      total:200,
+      paid:200,
+      change_amount:0,
+      status:'completed'
+    },
+    payments:[],
+    generatedCustomerPayments:[],
+    paymentAllocations:[],
+    items:[
+      {saleItemId:duplicateLineSaleItemId1,productId,name:'duplicate-line product',barcode:tag+'-barcode',unitPrice:100,purchasePrice:10,quantity:1,lineTotal:100,itemType:'product'},
+      {saleItemId:duplicateLineSaleItemId2,productId,name:'duplicate-line product',barcode:tag+'-barcode',unitPrice:100,purchasePrice:10,quantity:1,lineTotal:100,itemType:'product'}
+    ]
+  });
+  const duplicateLineResult=await processSyncInbox(10);
+  assert.deepEqual(duplicateLineResult,{applied:0,conflicts:1,failed:0});
+  assert.equal(Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock),1,
+    'rejected inbound sale must leave stock unchanged');
+  assert.equal(Number((await query('SELECT COUNT(*) AS n FROM sales WHERE id=$1',[duplicateLineSaleId])).rows[0].n),0,
+    'rejected inbound sale must not persist invoice');
+  assert.equal(Number((await query('SELECT COUNT(*) AS n FROM sale_items WHERE sale_id=$1',[duplicateLineSaleId])).rows[0].n),0,
+    'rejected inbound sale must not persist line items');
+  assert.equal((await query('SELECT status FROM sync_inbox WHERE store_id=$1',[storeId])).rows[0].status,'conflict');
 });
 
 
