@@ -50,7 +50,7 @@ test('Edge Function and Windows worker use the same protected relay RPC contract
 test('Supabase setup documentation forbids uploading the operational database', async () => {
   const docs = await read('../supabase/README.md');
   assert.match(docs, /Windows PostgreSQL database remains the authoritative primary/);
-  assert.match(docs, /do not use a plain `pg_dump \\| psql` import/);
+  assert.match(docs, /do not use a plain `pg_dump \| psql` import/);
   assert.match(docs, /SUPABASE_MOBILE_RELAY_JWT_SECRET/);
   assert.match(docs, /short-lived access JWT/);
   assert.match(docs, /rotating refresh token/);
