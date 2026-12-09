@@ -26,6 +26,71 @@ function decodeJsonPart(value: string): Record<string, unknown> {
   return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
 }
 
+function encodeBase64Url(value: Uint8Array): string {
+  let binary = "";
+  for (let offset = 0; offset < value.length; offset += 0x8000) {
+    binary += String.fromCharCode(...value.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function createAccessCredential(userId: string, storeId: string, deviceId: string, permissions: string[]) {
+  const secret = Deno.env.get("SUPABASE_MOBILE_RELAY_JWT_SECRET") || "";
+  if (encoder.encode(secret).length < 32) throw new Error("Relay signer is not configured.");
+  const now = Math.floor(Date.now() / 1000);
+  const configured = Number(Deno.env.get("SUPABASE_MOBILE_RELAY_TOKEN_TTL_SECONDS") || 900);
+  const ttl = Math.min(3600, Math.max(300, Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : 900));
+  const header = encodeBase64Url(encoder.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
+  const payload = encodeBase64Url(encoder.encode(JSON.stringify({
+    iss: ISSUER, aud: AUDIENCE, sub: userId, store_id: storeId, device_id: deviceId,
+    permissions: [...new Set(permissions)].sort(), iat: now, nbf: now - 5, exp: now + ttl
+  })));
+  const unsigned = header + "." + payload;
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(unsigned)));
+  return { token: unsigned + "." + encodeBase64Url(signature), expiresAt: new Date((now + ttl) * 1000).toISOString() };
+}
+
+async function rotateDeviceCredential(body: Record<string, unknown>) {
+  const storeId = String(body.storeId || "");
+  const deviceId = String(body.deviceId || "");
+  const refreshToken = String(body.refreshToken || "");
+  if (!/^[0-9a-f-]{36}$/i.test(storeId) ||
+      !/^[A-Za-z0-9._:-]{8,120}$/.test(deviceId) ||
+      !/^[A-Za-z0-9_-]{40,64}$/.test(refreshToken)) {
+    return response(401, { error: "Invalid or expired refresh credential." });
+  }
+  const nextRefreshToken = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const [currentHash, nextHash] = await Promise.all([
+    sha256Hex(refreshToken), sha256Hex(nextRefreshToken)
+  ]);
+  const rotated = await relayFetch("rpc/rotate_mobile_relay_refresh_token", {
+    method: "POST",
+    body: JSON.stringify({
+      p_store_id: storeId, p_device_id: deviceId,
+      p_current_hash: currentHash, p_next_hash: nextHash
+    })
+  });
+  if (!Array.isArray(rotated) || rotated.length !== 1 ||
+      typeof rotated[0].user_id !== "string" || !Array.isArray(rotated[0].permissions) ||
+      rotated[0].permissions.some((permission: unknown) => typeof permission !== "string")) {
+    return response(401, { error: "Invalid or expired refresh credential." });
+  }
+  const access = await createAccessCredential(rotated[0].user_id, storeId, deviceId, rotated[0].permissions);
+  const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").replace(/\\/$/, "");
+  if (!supabaseUrl.startsWith("https://")) throw new Error("Relay URL is not configured.");
+  return response(200, {
+    ...access, refreshToken: nextRefreshToken, storeId, deviceId,
+    relayUrl: supabaseUrl + "/functions/v1/mobile-sync-relay"
+  });
+}
+
 async function verifyToken(token: string) {
   const secret = Deno.env.get("SUPABASE_MOBILE_RELAY_JWT_SECRET") || "";
   if (encoder.encode(secret).length < 32) throw new Error("Relay verifier is not configured.");
@@ -127,15 +192,18 @@ Deno.serve(async (request: Request) => {
 
   let authenticated = false;
   try {
-    const auth = request.headers.get("Authorization") || "";
-    if (!auth.startsWith("Bearer ")) return response(401, { error: "Authentication required." });
-    const claims = await verifyToken(auth.slice(7).trim());
-    authenticated = true;
     const declaredLength = Number(request.headers.get("content-length") || 0);
     if (declaredLength > MAX_BODY_BYTES) return response(413, { error: "Request too large." });
     const raw = await request.text();
     if (encoder.encode(raw).length > MAX_BODY_BYTES) return response(413, { error: "Request too large." });
     const body = JSON.parse(raw || "{}");
+    // Refresh is authenticated by a one-time device secret, not an expired
+    // access JWT, so it remains available while the Windows server is offline.
+    if (body.action === "refresh") return await rotateDeviceCredential(body);
+    const auth = request.headers.get("Authorization") || "";
+    if (!auth.startsWith("Bearer ")) return response(401, { error: "Authentication required." });
+    const claims = await verifyToken(auth.slice(7).trim());
+    authenticated = true;
     if (body.action === "pull") {
       const after = Number(body.after ?? 0);
       const limit = Math.min(MAX_BATCH, Math.max(1, Number(body.limit) || 100));
