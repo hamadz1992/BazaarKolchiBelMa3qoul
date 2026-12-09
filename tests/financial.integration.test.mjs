@@ -195,6 +195,39 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
       'rejected duplicate-line sale must not persist its invoice'
     );
   });
+  
+  test('editing an invoice with duplicate SKU lines cannot oversell restored stock', async () => {
+    await query('UPDATE products SET current_stock=1, updated_at=now() WHERE id=$1', [productId]);
+    const sale = await createSale({
+      invoiceNumber: `${tag}-EDIT-DUPLICATE-LINES`,
+      items: [{ productId, quantity: 1, price: 100, itemType: 'product' }],
+      paid: 100,
+      discount: 0,
+      paymentMethod: 'cash',
+      userId: null,
+    });
+    saleIds.push(sale.id);
+    assert.equal(Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock),0);
+    await assert.rejects(
+      updateSale(sale.id, {
+        items: [
+          { productId, quantity: 1, price: 100, itemType: 'product' },
+          { productId, quantity: 1, price: 100, itemType: 'product' },
+        ],
+        paid: 200,
+        discount: 0,
+        paymentMethod: 'cash',
+        userId: null,
+      }),
+      error => error.statusCode === 409
+    );
+    assert.equal(Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock),0,
+      'rejected invoice edit must roll back the restored stock');
+    assert.equal(Number((await query('SELECT total FROM sales WHERE id=$1',[sale.id])).rows[0].total),100,
+      'rejected invoice edit must retain the original invoice total');
+    assert.equal(Number((await query('SELECT COUNT(*) AS n FROM sale_items WHERE sale_id=$1',[sale.id])).rows[0].n),1,
+      'rejected invoice edit must retain the original invoice item');
+  });
 
   test.after(async () => {
     await cleanup();
