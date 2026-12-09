@@ -116,6 +116,44 @@ export async function createSale(payload, client = null) {
       String((await client.query("SELECT nextval('invoice_number_seq') AS n")).rows[0].n).padStart(6, '0');
     let subtotal = 0;
     const normalized = [];
+    const requestedProductQuantities = new Map();
+
+    // Pre-aggregate duplicate cart lines and lock products in a deterministic
+    // order. Per-line stock checks alone can permit a cart to oversell one SKU.
+    for (const raw of payload.items) {
+      if (raw.itemType === 'direct_amount' || raw.isDirectAmount === true) continue;
+      const productId = String(raw.productId || raw.id || '').trim();
+      const quantity = Number(raw.quantity);
+      if (!productId || !Number.isFinite(quantity) || quantity <= 0) {
+        const error = new Error('عنصر فاتورة غير صالح.');
+        error.statusCode = 400;
+        throw error;
+      }
+      requestedProductQuantities.set(
+        productId,
+        (requestedProductQuantities.get(productId) || 0) + quantity
+      );
+    }
+
+    const lockedProducts = new Map();
+    for (const [productId, requestedQuantity] of [...requestedProductQuantities.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      const result = await client.query(
+        'SELECT id, barcode, name, sale_price, purchase_price, current_stock FROM products WHERE id = $1 AND active = true FOR UPDATE',
+        [productId]
+      );
+      const product = result.rows[0];
+      if (!product) {
+        const error = new Error('المنتج غير موجود.');
+        error.statusCode = 404;
+        throw error;
+      }
+      if (Number(product.current_stock) < requestedQuantity) {
+        const error = new Error(`المخزون غير كافٍ للمنتج: ${product.name}`);
+        error.statusCode = 409;
+        throw error;
+      }
+      lockedProducts.set(productId, product);
+    }
 
     for (const raw of payload.items) {
       const quantity = Number(raw.quantity);
@@ -135,24 +173,10 @@ export async function createSale(payload, client = null) {
         continue;
       }
 
-      const product = await client.query(`
-        SELECT id, barcode, name, sale_price, purchase_price, current_stock
-        FROM products WHERE id = $1 AND active = true FOR UPDATE`, [raw.productId || raw.id]);
-      if (!product.rows[0]) {
-        const error = new Error(`المنتج غير موجود: ${raw.name || raw.id}`);
-        error.statusCode = 404;
-        throw error;
-      }
-      const p = product.rows[0];
+      const p = lockedProducts.get(String(raw.productId || raw.id));
       // The database is authoritative for regular product pricing.
       // Frontend-supplied price is ignored for normal products.
       const authoritativeUnitPrice = money(p.sale_price);
-      if (Number(p.current_stock) < quantity) {
-        const error = new Error(`المخزون غير كافٍ للمنتج: ${p.name}`);
-        error.statusCode = 409;
-        throw error;
-      }
-
       const lineTotal = money(authoritativeUnitPrice * quantity);
       subtotal += lineTotal;
       normalized.push({ productId: p.id, name: p.name, barcode: p.barcode, unitPrice: authoritativeUnitPrice, purchasePrice: Number(p.purchase_price), quantity, lineTotal, itemType: 'product' });
