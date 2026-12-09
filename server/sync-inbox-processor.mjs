@@ -187,11 +187,23 @@ async function applySaleCreated(client,event) {
     const customer=await client.query('SELECT id FROM customers WHERE id=$1',[sale.customer_id]);
     if(!customer.rows[0]) throw conflict('Sale references a customer that has not arrived.');
   }
+  const requestedProductQuantities=new Map();
   for(const item of items) {
-    if(item.itemType==='direct_amount'||item.item_type==='direct_amount'||!item.productId) continue;
-    const product=await client.query('SELECT current_stock FROM products WHERE id=$1 FOR UPDATE',[item.productId]);
+    const direct=item.itemType==='direct_amount'||item.item_type==='direct_amount';
+    const productId=item.productId||item.product_id;
+    if(direct||!productId) continue;
+    const quantity=Number(item.quantity);
+    if(!Number.isFinite(quantity)||quantity<=0)
+      throw conflict('Sale item quantity must be a finite positive number.');
+    const key=String(productId);
+    requestedProductQuantities.set(key,(requestedProductQuantities.get(key)||0)+quantity);
+  }
+  // Lock every SKU once in deterministic order and validate aggregate demand,
+  // not each duplicate line independently.
+  for(const [productId,requestedQuantity] of [...requestedProductQuantities.entries()].sort(([a],[b])=>a.localeCompare(b))) {
+    const product=await client.query('SELECT current_stock FROM products WHERE id=$1 FOR UPDATE',[productId]);
     if(!product.rows[0]) throw conflict('Sale references a product that has not arrived.');
-    if(Number(product.rows[0].current_stock)<Number(item.quantity))
+    if(Number(product.rows[0].current_stock)<requestedQuantity)
       throw conflict('Stock conflict: sale rejected because local stock is insufficient.');
   }
   await client.query(`
@@ -200,15 +212,16 @@ async function applySaleCreated(client,event) {
   `,[sale.id,sale.invoice_number,sale.customer_id||null,sale.created_at||null,sale.payment_method||'cash',
     sale.subtotal,sale.discount,sale.total,sale.paid,sale.change_amount||0,sale.status||'completed']);
   for(const item of items) {
-    const direct=item.itemType==='direct_amount'||item.item_type==='direct_amount'||!item.productId;
+    const direct=item.itemType==='direct_amount'||item.item_type==='direct_amount'||!(item.productId||item.product_id);
+    const productId=item.productId||item.product_id||null;
     await client.query(`
       INSERT INTO sale_items(id,sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-    `,[item.saleItemId||item.sale_item_id||null,sale.id,direct?null:item.productId||item.product_id||null,item.name||item.product_name||'عنصر',item.barcode||null,
+    `,[item.saleItemId||item.sale_item_id||null,sale.id,direct?null:productId,item.name||item.product_name||'عنصر',item.barcode||null,
       item.unitPrice??item.unit_price??0,item.purchasePrice??item.purchase_price??0,item.quantity,
       item.lineTotal??item.line_total??0,direct?'direct_amount':'product']);
     if(!direct) {
-      await client.query('UPDATE products SET current_stock=current_stock-$1,updated_at=now() WHERE id=$2',[item.quantity,item.productId]);
+      await client.query('UPDATE products SET current_stock=current_stock-$1,updated_at=now() WHERE id=$2',[item.quantity,productId]);
       await client.query(`
         INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note)
         VALUES($1,'SALE',$2,'sale',$3,'مزامنة بيع')
