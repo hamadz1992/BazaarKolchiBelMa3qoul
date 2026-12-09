@@ -54,3 +54,18 @@ test('Supabase setup documentation forbids uploading the operational database', 
   assert.match(docs, /SUPABASE_MOBILE_RELAY_JWT_SECRET/);
   assert.match(docs, /token is currently short-lived/);
 });
+
+test('device refresh credentials are hashed, single-use, scoped, and server-role only', async () => {
+  const migration = await read('../supabase/migrations/20261209000300_mobile_device_refresh.sql');
+  const edge = await read('../supabase/functions/mobile-sync-relay/index.ts');
+  const server = await read('../server/index.mjs');
+  assert.match(migration, /refresh_token_hash VARCHAR\(64\)/);
+  assert.match(migration, /PRIMARY KEY \(store_id, device_id\)/);
+  assert.match(migration, /refresh_token_hash=p_current_hash/);
+  assert.match(migration, /revoked_at IS NULL/);
+  assert.match(migration, /refresh_expires_at>NOW\(\)/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.rotate_mobile_relay_refresh_token[\s\S]*TO service_role/);
+  assert.match(server, /refresh_token_hash:issued\.refreshTokenHash/);
+  assert.match(edge, /rotate_mobile_relay_refresh_token/);
+  assert.match(edge, /action === "refresh"/);
+});
