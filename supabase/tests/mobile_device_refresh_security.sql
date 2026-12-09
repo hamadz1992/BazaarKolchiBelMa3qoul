@@ -53,8 +53,9 @@ BEGIN
     v_store,'ci-refresh-device',v_user_id,'["products.view"]'::jsonb,v_old,NOW()+INTERVAL '1 day'
   );
 
-  SELECT COUNT(*),MAX(user_id) INTO v_count,v_user
+  SELECT user_id INTO v_user
   FROM public.rotate_mobile_relay_refresh_token(v_store,'ci-refresh-device',v_old,v_next);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
   IF v_count<>1 OR v_user IS DISTINCT FROM v_user_id THEN
     RAISE EXCEPTION 'Initial refresh-token rotation failed';
   END IF;
