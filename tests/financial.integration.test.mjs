@@ -9,6 +9,7 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
 
   const { query, pool } = await import('../server/db.mjs');
   const { createSale, updateSale, cancelSale } = await import('../server/sales.mjs');
+  const { createProduct, updateProduct } = await import('../server/products.mjs');
   const { createReturn } = await import('../server/returns.mjs');
   const { addCustomerPayment, getCustomerBalanceTx } = await import('../server/customers.mjs');
 
@@ -59,6 +60,16 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
       VALUES($1,$2,10,100,10,0,true) RETURNING id
     `, [`${tag}-product`, `${tag}-barcode`])).rows[0];
     productId = p.id;
+    await assert.rejects(
+      createProduct({name:`${tag}-negative-opening-stock`,stock:-1,purchasePrice:1,salePrice:2},null),
+      error=>error.statusCode===400
+    );
+    await assert.rejects(
+      updateProduct(productId,{stock:-1},null),
+      error=>error.statusCode===400
+    );
+    assert.equal(Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock),10,
+      'invalid negative product stock must leave the existing balance unchanged');
     const c = (await query(`
       INSERT INTO customers(name,phone,is_default,active) VALUES($1,$2,false,true) RETURNING id
     `, [`${tag}-customer`, tag])).rows[0];
