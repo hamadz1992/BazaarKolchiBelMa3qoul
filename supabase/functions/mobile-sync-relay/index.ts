@@ -39,6 +39,16 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+async function deriveNextRefreshToken(refreshToken: string, storeId: string, deviceId: string): Promise<string> {
+  const secret = Deno.env.get("SUPABASE_MOBILE_RELAY_JWT_SECRET") || "";
+  if (encoder.encode(secret).length < 32) throw new Error("Relay refresh signer is not configured.");
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const message = "bazaar-mobile-relay-refresh:v1|" + storeId + "|" + deviceId + "|" + refreshToken;
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
+  return encodeBase64Url(digest);
+}
+
 async function createAccessCredential(userId: string, storeId: string, deviceId: string, permissions: string[]) {
   const secret = Deno.env.get("SUPABASE_MOBILE_RELAY_JWT_SECRET") || "";
   if (encoder.encode(secret).length < 32) throw new Error("Relay signer is not configured.");
@@ -66,7 +76,9 @@ async function rotateDeviceCredential(body: Record<string, unknown>) {
       !/^[A-Za-z0-9_-]{40,64}$/.test(refreshToken)) {
     return response(401, { error: "Invalid or expired refresh credential." });
   }
-  const nextRefreshToken = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  // Deterministic derivation makes a retried request return the same rotated
+  // secret during the database's short previous-token grace window.
+  const nextRefreshToken = await deriveNextRefreshToken(refreshToken, storeId, deviceId);
   const [currentHash, nextHash] = await Promise.all([
     sha256Hex(refreshToken), sha256Hex(nextRefreshToken)
   ]);
