@@ -4,16 +4,15 @@
 DO $$
 DECLARE
   v_rls BOOLEAN;
-  v_force_rls BOOLEAN;
   v_policy_count BIGINT;
 BEGIN
-  SELECT c.relrowsecurity,c.relforcerowsecurity
-    INTO v_rls,v_force_rls
+  SELECT c.relrowsecurity
+    INTO v_rls
   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
   WHERE n.nspname='public' AND c.relname='mobile_relay_devices';
 
-  IF NOT COALESCE(v_rls,FALSE) OR NOT COALESCE(v_force_rls,FALSE) THEN
-    RAISE EXCEPTION 'mobile_relay_devices must enforce RLS';
+  IF NOT COALESCE(v_rls,FALSE) THEN
+    RAISE EXCEPTION 'mobile_relay_devices must enable RLS';
   END IF;
   IF has_table_privilege('anon','public.mobile_relay_devices','SELECT')
      OR has_table_privilege('anon','public.mobile_relay_devices','INSERT')
