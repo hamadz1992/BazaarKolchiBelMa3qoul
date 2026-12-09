@@ -44,6 +44,14 @@ async function applyProduct(client, event) {
   `, [product.id,product.barcode||null,product.name,categoryId,unitId,
     Number(product.purchase_price||0),Number(product.sale_price||0),Number(product.current_stock||0),
     Number(product.minimum_stock||0),product.active!==false,product.created_at||null,product.updated_at||null]);
+  const opening=event.payload?.openingStockMovement;
+  if(event.event_type==='product.created'&&opening){
+    const movementId=String(opening.id||''),quantity=Number(opening.quantity);
+    if(!movementId||!Number.isFinite(quantity)||quantity<=0||Math.abs(quantity-Number(product.current_stock||0))>0.000001)throw conflict('Opening stock movement does not match the product opening balance.');
+    const existingMovement=(await client.query('SELECT product_id,type,quantity FROM stock_movements WHERE id=$1 FOR UPDATE',[movementId])).rows[0];
+    if(existingMovement){if(String(existingMovement.product_id)!==String(product.id)||String(existingMovement.type)!=='OPENING'||Number(existingMovement.quantity)!==quantity)throw conflict('Opening stock movement ID already exists with different data.')}
+    else await client.query("INSERT INTO stock_movements(id,product_id,type,quantity,note,created_at) VALUES($1,$2,'OPENING',$3,$4,COALESCE($5,now()))",[movementId,product.id,quantity,opening.note||'رصيد افتتاحي',opening.created_at||null]);
+  }
   const aliases = Array.isArray(event.payload.barcodes) ? event.payload.barcodes : [];
   await client.query('DELETE FROM product_barcodes WHERE product_id=$1', [product.id]);
   for (const code of aliases) {
