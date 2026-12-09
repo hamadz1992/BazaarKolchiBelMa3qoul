@@ -128,7 +128,7 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     }]
   });
 
-  const saleResult = await processSyncInbox(10);
+  const saleResult = await processSyncInbox(10,storeId);
   assert.deepEqual(saleResult, { applied: 1, conflicts: 0, failed: 0 });
 
   const copiedItem = (await query(
@@ -175,7 +175,7 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     }]
   });
 
-  const returnResult = await processSyncInbox(10);
+  const returnResult = await processSyncInbox(10,storeId);
   assert.deepEqual(returnResult, { applied: 1, conflicts: 0, failed: 0 });
 
   const returned = (await query(
@@ -210,7 +210,7 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
       {saleItemId,productId,quantity:0.6,unitPrice:100,lineTotal:60,refundTotal:60}
     ]
   });
-  const duplicateReturnResult=await processSyncInbox(10);
+  const duplicateReturnResult=await processSyncInbox(10,storeId);
   assert.deepEqual(duplicateReturnResult,{applied:0,conflicts:1,failed:0});
   stock=Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock);
   assert.equal(stock,3,'rejected duplicate inbound return must not increase stock');
@@ -225,7 +225,7 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
   await enqueue(3, tag + '-cancel-after-return', 'sale.cancelled', 'sale', saleId, {
     sale: { id: saleId, cancel_reason: 'sync test cancellation after return' }
   });
-  const cancellationResult = await processSyncInbox(10);
+  const cancellationResult = await processSyncInbox(10,storeId);
   assert.deepEqual(cancellationResult, { applied: 0, conflicts: 1, failed: 0 });
 
   stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
@@ -256,13 +256,13 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     }
   };
   await enqueue(4, tag + '-stock-adjustment-a', 'stock.adjusted', 'stock_movement', stockMovementId, adjustment);
-  const firstAdjustment = await processSyncInbox(10);
+  const firstAdjustment = await processSyncInbox(10,storeId);
   assert.deepEqual(firstAdjustment, { applied: 1, conflicts: 0, failed: 0 });
   stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
   assert.equal(stock, 5);
 
   await enqueue(5, tag + '-stock-adjustment-b', 'stock.adjusted', 'stock_movement', stockMovementId, adjustment);
-  const duplicateAdjustment = await processSyncInbox(10);
+  const duplicateAdjustment = await processSyncInbox(10,storeId);
   assert.deepEqual(duplicateAdjustment, { applied: 1, conflicts: 0, failed: 0 });
   stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
   assert.equal(stock, 5, 'duplicate movement ID must not change stock a second time');
@@ -281,7 +281,7 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
     movement: { ...adjustment.movement, quantity: 3 }
   };
   await enqueue(6, tag + '-stock-adjustment-tampered', 'stock.adjusted', 'stock_movement', stockMovementId, tamperedAdjustment);
-  const tamperedResult = await processSyncInbox(10);
+  const tamperedResult = await processSyncInbox(10,storeId);
   assert.deepEqual(tamperedResult, { applied: 0, conflicts: 1, failed: 0 });
   stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
   assert.equal(stock, 5, 'conflicting movement reuse must leave stock unchanged');
@@ -317,7 +317,7 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
       {saleItemId:duplicateLineSaleItemId2,productId,name:'duplicate-line product',barcode:tag+'-barcode',unitPrice:100,purchasePrice:10,quantity:1,lineTotal:100,itemType:'product'}
     ]
   });
-  const duplicateLineResult=await processSyncInbox(10);
+  const duplicateLineResult=await processSyncInbox(10,storeId);
   assert.deepEqual(duplicateLineResult,{applied:0,conflicts:1,failed:0});
   assert.equal(Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock),1,
     'rejected inbound sale must leave stock unchanged');
@@ -344,7 +344,7 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
       {saleItemId:duplicateLineSaleItemId2,productId,name:'fractional product',barcode:tag+'-barcode',unitPrice:100,purchasePrice:10,quantity:0.2,lineTotal:20,itemType:'product'}
     ]
   });
-  const fractionalResult=await processSyncInbox(10);
+  const fractionalResult=await processSyncInbox(10,storeId);
   assert.deepEqual(fractionalResult,{applied:1,conflicts:0,failed:0});
   assert.equal(Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock),0);
   assert.equal(Number((await query('SELECT SUM(quantity) AS q FROM sale_items WHERE sale_id=$1',[duplicateLineSaleId])).rows[0].q),0.3);
@@ -391,7 +391,7 @@ test('revisioned sale update atomically replaces items, payments and debt settle
       after:{sale:afterSale,items:afterItems,payments:afterPayments,generatedCustomerPayments:afterGenerated,paymentAllocations:afterAllocations,
         customerLedger:{customerIds:[revisionCustomerId],payments:afterGenerated,allocations:afterAllocations}}}});
 
-  const applied=await processSyncInbox(10);
+  const applied=await processSyncInbox(10,storeId);
   assert.deepEqual(applied,{applied:1,conflicts:0,failed:0});
   const stock=Number((await query('SELECT current_stock FROM products WHERE id=$1',[revisionProductId])).rows[0].current_stock);
   assert.equal(stock,7,'only the net difference between old and new sale quantities is applied');
@@ -431,7 +431,7 @@ test('revisioned sale update atomically replaces items, payments and debt settle
       after:{sale:{...currentSale,subtotal:'1100.00',total:'1100.00'},items:impossibleItems,payments:currentPayments,
         generatedCustomerPayments:currentGeneratedRows,paymentAllocations:currentAllocations,
         customerLedger:{customerIds:[revisionCustomerId],payments:currentGeneratedRows,allocations:currentAllocations}}}});
-  const rejected=await processSyncInbox(10);
+  const rejected=await processSyncInbox(10,storeId);
   assert.deepEqual(rejected,{applied:0,conflicts:1,failed:0});
   const retainedStock=Number((await query('SELECT current_stock FROM products WHERE id=$1',[revisionProductId])).rows[0].current_stock);
   assert.equal(retainedStock,7,'a negative-stock revision must make no partial writes');
@@ -448,7 +448,7 @@ test('revisioned sale update atomically replaces items, payments and debt settle
         generatedCustomerPayments:currentGeneratedRows,paymentAllocations:currentAllocations,
         customerLedger:{customerIds:[revisionCustomerId],payments:currentGeneratedRows,allocations:currentAllocations}}}
   });
-  const blocked=await processSyncInbox(10);
+  const blocked=await processSyncInbox(10,storeId);
   assert.deepEqual(blocked,{applied:0,conflicts:0,failed:0});
   const laterStatus=(await query('SELECT status FROM sync_inbox WHERE operation_id=$1',[revisionBlockedOperationId])).rows[0].status;
   assert.equal(laterStatus,'received','later events must not pass an earlier conflict');
