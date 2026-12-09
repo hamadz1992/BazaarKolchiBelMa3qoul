@@ -233,6 +233,28 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
     await cleanup();
   });
 
+test('duplicate return lines cannot return more than the sold quantity', async () => {
+  await query('UPDATE products SET current_stock=1, updated_at=now() WHERE id=$1', [productId]);
+  const sale=await createSale({
+    invoiceNumber:`${tag}-DUPLICATE-RETURN`,
+    items:[{productId,quantity:1,price:100,itemType:'product'}],
+    paid:100,discount:0,paymentMethod:'cash',userId:null
+  });
+  saleIds.push(sale.id);
+  const itemId=(await query('SELECT id FROM sale_items WHERE sale_id=$1 LIMIT 1',[sale.id])).rows[0].id;
+  await assert.rejects(
+    createReturn(sale.id,[
+      {saleItemId:itemId,quantity:0.6},
+      {saleItemId:itemId,quantity:0.6}
+    ],'duplicate line over-return',null),
+    error=>error.statusCode===409
+  );
+  assert.equal(Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock),0,
+    'rejected over-return must not add stock');
+  assert.equal(Number((await query('SELECT COUNT(*) AS n FROM returns WHERE sale_id=$1',[sale.id])).rows[0].n),0,
+    'rejected over-return must not persist a return');
+});
+
 test('returns allocate invoice discount and persist the actual refund amount', async () => {
   await query('UPDATE products SET current_stock=3, updated_at=now() WHERE id=$1', [productId]);
   const sale = await createSale({
