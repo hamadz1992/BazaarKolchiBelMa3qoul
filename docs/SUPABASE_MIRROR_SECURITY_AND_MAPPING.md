@@ -116,3 +116,12 @@ These are review candidates, not authorization to drop source indexes. The uniqu
 - No production data upload in this phase.
 - No destructive schema/data changes to the Windows source database.
 - No claim that a full operational mirror or Android cloud sync is currently live.
+
+
+## Initial repository foundation (not deployed)
+
+The branch now contains `supabase/migrations/20261209000200_app_mirror_foundation.sql`, which establishes the isolated `app` namespace and a minimal `app.mirror_bootstrap_runs` metadata table. The table stores snapshot identifiers, schema version, source high-water mark, per-table counts/checksums, status, and timestamps; it does not store operational row payloads.
+
+The companion `supabase/tests/app_mirror_security.sql` asserts that anon/authenticated have no schema or table access, RLS and FORCE RLS are enabled, no policies accidentally grant access, and service_role has only the required server-side metadata privileges.
+
+Neither file has been applied to Supabase or executed in staging yet. This is a committed migration/test scaffold, not a claim that the operational mirror is deployed. Do not add business tables until the complete source DDL is reconciled and reviewed.
