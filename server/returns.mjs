@@ -81,8 +81,21 @@ export async function createReturn(
 
     let total = 0;
     const normalized = [];
+    if(!Array.isArray(items)||items.length===0){
+      const e=new Error('يجب تحديد عناصر المرتجع.');e.statusCode=400;throw e;
+    }
+    const requestedBySaleItem=new Map();
+    for(const entry of items){
+      if(!entry||!entry.saleItemId){
+        const e=new Error('عنصر مرتجع غير صالح.');e.statusCode=400;throw e;
+      }
+      const key=String(entry.saleItemId);
+      const quantity=Number(entry.quantity);
+      requestedBySaleItem.set(key,(requestedBySaleItem.get(key)||0)+quantity);
+    }
 
-    for (const x of (items || [])) {
+    for (const [saleItemId, qty] of requestedBySaleItem) {
+      const x={saleItemId,quantity:qty};
       const si = await c.query(
         `SELECT * FROM sale_items
          WHERE id = $1 AND sale_id = $2
@@ -101,7 +114,6 @@ export async function createReturn(
       );
 
       const already = Number(returned.rows[0].q || 0);
-      const qty = Number(x.quantity);
 
       if (!Number.isFinite(qty) || qty <= 0 ||
           already + qty > Number(si.rows[0].quantity)) {
