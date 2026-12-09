@@ -29,7 +29,7 @@ Content-Type: application/json
 {"deviceId":"<stable-device-id>"}
 ```
 
-The Windows API derives the store from its local `store_sync_identity` row, reads the user's current Bazaar permissions, and signs a token bound to that store, user, device, and permission set. Default lifetime is 12 hours; maximum is 24 hours. The Windows computer must be reachable to issue or refresh the token.
+The Windows API derives the store from its local `store_sync_identity` row, reads the user's current Bazaar permissions, and signs a token bound to that store, user, device, and permission set. The access JWT defaults to 15 minutes (maximum 1 hour). The endpoint also provisions a random, device-scoped refresh token; Windows stores only its SHA-256 digest in Supabase.
 
 ## Edge Function
 
@@ -37,8 +37,13 @@ Deploy `supabase/functions/mobile-sync-relay/index.ts` as `mobile-sync-relay`. T
 
 - `{"action":"append","event":{...}}`: append one event via the existing idempotent `append_sync_event` RPC.
 - `{"action":"pull","after":123,"limit":100}`: fetch the next events for the token's store, excluding the same device, ordered by the relay's monotonic sequence.
+- `{"action":"refresh","storeId":"...","deviceId":"...","refreshToken":"..."}`: atomically rotate a single-use device refresh token and issue a new short-lived access JWT. This action does not require Windows or an unexpired access JWT. The refresh token is stored only in Android Keystore; Supabase stores only its SHA-256 hash.
 
-Both calls use `Authorization: Bearer <Bazaar relay token>`. The function enforces store/device binding and checks the event permission against the token's Bazaar permission snapshot. It never trusts a caller-provided store or actor identity.
+Append and pull use `Authorization: Bearer <Bazaar relay token>`. Refresh is authenticated by the one-time refresh secret and fixed store/device identity. The function enforces store/device binding and checks event permission against the Bazaar permission snapshot. It never trusts caller-supplied store or actor identity for append.
+
+## Device refresh migration
+
+Apply `supabase/migrations/20261209000300_mobile_device_refresh.sql` after the existing relay migrations and before deploying the refreshed Edge Function. The migration creates a default-deny, RLS-enforced device credential table and an atomic compare-and-rotate RPC. The Windows API provisions the refresh-token hash when it issues credentials. Test initial provisioning, successful rotation, replay of the old token, expiry, and revoked-device rejection in staging. The migration and Edge Function update are committed but have not been deployed or verified against the live project.
 
 ## Current functional boundary
 
