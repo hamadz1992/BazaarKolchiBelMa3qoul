@@ -17,7 +17,6 @@ CREATE TABLE IF NOT EXISTS public.mobile_relay_devices (
 );
 
 ALTER TABLE public.mobile_relay_devices ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.mobile_relay_devices FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.mobile_relay_devices FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mobile_relay_devices TO service_role;
 
