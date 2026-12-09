@@ -196,14 +196,14 @@ async function applySaleCreated(client,event) {
     if(!Number.isFinite(quantity)||quantity<=0)
       throw conflict('Sale item quantity must be a finite positive number.');
     const key=String(productId);
-    requestedProductQuantities.set(key,(requestedProductQuantities.get(key)||0)+quantity);
+    requestedProductQuantities.set(key,(requestedProductQuantities.get(key)||0)+Math.round(quantity*1000));
   }
   // Lock every SKU once in deterministic order and validate aggregate demand,
   // not each duplicate line independently.
   for(const [productId,requestedQuantity] of [...requestedProductQuantities.entries()].sort(([a],[b])=>a.localeCompare(b))) {
     const product=await client.query('SELECT current_stock FROM products WHERE id=$1 FOR UPDATE',[productId]);
     if(!product.rows[0]) throw conflict('Sale references a product that has not arrived.');
-    if(Number(product.rows[0].current_stock)<requestedQuantity)
+    if(Math.round(Number(product.rows[0].current_stock)*1000)<requestedQuantity)
       throw conflict('Stock conflict: sale rejected because local stock is insufficient.');
   }
   await client.query(`
@@ -433,7 +433,7 @@ async function applySaleUpdated(client,event) {
       if (kind !== 'product' || !productId) continue;
       const quantity = Number(item.quantity);
       if (!Number.isFinite(quantity) || quantity <= 0) throw conflict('Sale revision contains an invalid product quantity.');
-      map.set(String(productId),(map.get(String(productId))||0)+quantity);
+      map.set(String(productId),(map.get(String(productId))||0)+Math.round(quantity*1000));
     }
     return map;
   };
@@ -444,7 +444,7 @@ async function applySaleUpdated(client,event) {
     ? (await client.query('SELECT id,current_stock FROM products WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',[productIds])).rows
     : [];
   if (productRows.length !== productIds.length) throw conflict('Sale revision references a product that is not present locally.');
-  const stockByProduct = new Map(productRows.map(row=>[String(row.id),Number(row.current_stock)]));
+  const stockByProduct = new Map(productRows.map(row=>[String(row.id),Math.round(Number(row.current_stock)*1000)]));
   for (const productId of productIds) {
     const delta = (oldQuantities.get(productId)||0) - (newQuantities.get(productId)||0);
     const currentStock = stockByProduct.get(productId);
@@ -581,10 +581,10 @@ async function applySaleUpdated(client,event) {
   for (const productId of productIds) {
     const delta = (oldQuantities.get(productId)||0) - (newQuantities.get(productId)||0);
     if (delta === 0) continue;
-    await client.query('UPDATE products SET current_stock=current_stock+$1,updated_at=now() WHERE id=$2',[delta,productId]);
+    await client.query('UPDATE products SET current_stock=current_stock+$1,updated_at=now() WHERE id=$2',[delta/1000,productId]);
     await client.query(
       "INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note) VALUES($1,'EDIT_SYNC',$2,'sale',$3,'مزامنة تعديل فاتورة')",
-      [productId,delta,saleId]
+      [productId,delta/1000,saleId]
     );
   }
 
