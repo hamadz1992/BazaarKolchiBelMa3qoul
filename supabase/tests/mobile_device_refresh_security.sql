@@ -32,3 +32,59 @@ END
 $$;
 
 SELECT 'PASS: mobile relay refresh credentials are service-role only' AS result;
+
+-- Exercise the actual SECURITY DEFINER RPC: first rotation, lost-response
+-- replay, wrong next digest, expiry, and revocation.
+DO $$
+DECLARE
+  v_count BIGINT;
+  v_user UUID;
+  v_permissions JSONB;
+  v_store UUID := '00000000-0000-4000-8000-000000000001';
+  v_user_id UUID := '00000000-0000-4000-8000-000000000002';
+  v_old VARCHAR(64) := repeat('a',64);
+  v_next VARCHAR(64) := repeat('b',64);
+  v_wrong VARCHAR(64) := repeat('c',64);
+  v_revoked VARCHAR(64) := repeat('d',64);
+BEGIN
+  INSERT INTO public.mobile_relay_devices(
+    store_id,device_id,user_id,permissions,refresh_token_hash,refresh_expires_at
+  ) VALUES (
+    v_store,'ci-refresh-device',v_user_id,'["products.view"]'::jsonb,v_old,NOW()+INTERVAL '1 day'
+  );
+
+  SELECT COUNT(*),MAX(user_id) INTO v_count,v_user
+  FROM public.rotate_mobile_relay_refresh_token(v_store,'ci-refresh-device',v_old,v_next);
+  IF v_count<>1 OR v_user IS DISTINCT FROM v_user_id THEN
+    RAISE EXCEPTION 'Initial refresh-token rotation failed';
+  END IF;
+
+  SELECT COUNT(*) INTO v_count
+  FROM public.rotate_mobile_relay_refresh_token(v_store,'ci-refresh-device',v_old,v_next);
+  IF v_count<>1 THEN RAISE EXCEPTION 'Lost-response refresh replay was not idempotent'; END IF;
+
+  SELECT COUNT(*) INTO v_count
+  FROM public.rotate_mobile_relay_refresh_token(v_store,'ci-refresh-device',v_old,v_wrong);
+  IF v_count<>0 THEN RAISE EXCEPTION 'Refresh replay accepted a different next digest'; END IF;
+
+  UPDATE public.mobile_relay_devices
+  SET refresh_expires_at=NOW()-INTERVAL '1 second'
+  WHERE store_id=v_store AND device_id='ci-refresh-device';
+  SELECT COUNT(*) INTO v_count
+  FROM public.rotate_mobile_relay_refresh_token(v_store,'ci-refresh-device',v_next,v_wrong);
+  IF v_count<>0 THEN RAISE EXCEPTION 'Expired refresh credential was accepted'; END IF;
+
+  INSERT INTO public.mobile_relay_devices(
+    store_id,device_id,user_id,permissions,refresh_token_hash,refresh_expires_at,revoked_at
+  ) VALUES (
+    v_store,'ci-revoked-device',v_user_id,'[]'::jsonb,v_revoked,NOW()+INTERVAL '1 day',NOW()
+  );
+  SELECT COUNT(*) INTO v_count
+  FROM public.rotate_mobile_relay_refresh_token(v_store,'ci-revoked-device',v_revoked,v_wrong);
+  IF v_count<>0 THEN RAISE EXCEPTION 'Revoked refresh credential was accepted'; END IF;
+
+  DELETE FROM public.mobile_relay_devices WHERE store_id=v_store;
+END
+$$;
+
+SELECT 'PASS: device refresh rotation, replay, expiry and revocation behavior' AS result;
