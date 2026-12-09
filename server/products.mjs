@@ -83,13 +83,15 @@ export async function getProduct(id){
 }
 
 export async function createProduct(d,userId,client=null,syncContext=null){
+  const initialStock=Number(d.stock||0);
+  if(!Number.isFinite(initialStock)||initialStock<0)throw Object.assign(new Error('رصيد المخزون الافتتاحي غير صالح.'),{statusCode:400});
   const work=async c=>{
     const cat=d.categoryId||(d.category? (await c.query(`SELECT id FROM categories WHERE name=$1 LIMIT 1`,[d.category])).rows[0]?.id:null);
     const unit=d.unitId||(d.unit? (await c.query(`SELECT id FROM units WHERE name=$1 LIMIT 1`,[d.unit])).rows[0]?.id:null);
     const barcode=d.barcode||await generateUniqueBarcode(c);
-    const r=await c.query(`INSERT INTO products(barcode,name,category_id,unit_id,purchase_price,sale_price,current_stock,minimum_stock,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,true)) RETURNING *`,[barcode,d.name,cat||null,unit||null,Number(d.purchasePrice||0),Number(d.salePrice||0),Number(d.stock||0),Number(d.minimumStock||0),d.active]);
+    const r=await c.query(`INSERT INTO products(barcode,name,category_id,unit_id,purchase_price,sale_price,current_stock,minimum_stock,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,true)) RETURNING *`,[barcode,d.name,cat||null,unit||null,Number(d.purchasePrice||0),Number(d.salePrice||0),initialStock,Number(d.minimumStock||0),d.active]);
     await normalizeExtraBarcodes(c,r.rows[0].id,barcode,d.barcodes||[]);
-    if(Number(d.stock||0)!==0)await c.query(`INSERT INTO stock_movements(product_id,type,quantity,note,user_id) VALUES($1,'OPENING',$2,'رصيد افتتاحي',$3)`,[r.rows[0].id,Number(d.stock||0),userId]);
+    if(initialStock!==0)await c.query(`INSERT INTO stock_movements(product_id,type,quantity,note,user_id) VALUES($1,'OPENING',$2,'رصيد افتتاحي',$3)`,[r.rows[0].id,initialStock,userId]);
 
     const result={...r.rows[0],barcodes:[barcode,...(d.barcodes||[])]};
 
@@ -111,6 +113,7 @@ export async function updateProduct(id,d,userId,syncContext=null){
     const old=await c.query(`SELECT * FROM products WHERE id=$1 FOR UPDATE`,[id]);
     if(!old.rows[0]){const e=new Error('المنتج غير موجود.');e.statusCode=404;throw e;}
     const stock=d.stock===undefined?Number(old.rows[0].current_stock):Number(d.stock);
+    if(!Number.isFinite(stock)||stock<0)throw Object.assign(new Error('رصيد المخزون غير صالح.'),{statusCode:400});
     const categoryId=d.categoryId??(d.category?(await c.query(`SELECT id FROM categories WHERE name=$1 LIMIT 1`,[d.category])).rows[0]?.id:null);
     const unitId=d.unitId??(d.unit?(await c.query(`SELECT id FROM units WHERE name=$1 LIMIT 1`,[d.unit])).rows[0]?.id:null);
     const primary=d.barcode??old.rows[0].barcode;
