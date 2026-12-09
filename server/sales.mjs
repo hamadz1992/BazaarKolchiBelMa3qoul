@@ -173,7 +173,7 @@ export async function createSale(payload, client = null) {
         continue;
       }
 
-      const p = lockedProducts.get(String(raw.productId || raw.id));
+      const p = lockedProducts.get(String(raw.productId || raw.id || '').trim());
       // The database is authoritative for regular product pricing.
       // Frontend-supplied price is ignored for normal products.
       const authoritativeUnitPrice = money(p.sale_price);
@@ -408,6 +408,31 @@ export async function updateSale(id,payload) {
 
     const oldItems=(await client.query(`SELECT * FROM sale_items WHERE sale_id=$1 FOR UPDATE`,[id])).rows;
     const nextRevisionNo = Number((await client.query(`SELECT COALESCE(MAX(revision_no),0)+1 AS n FROM sale_revisions WHERE sale_id=$1`,[id])).rows[0].n);
+
+    // Lock the complete old/new SKU set in deterministic order and validate
+    // aggregate demand against stock restored from the invoice being edited.
+    const oldQuantities=new Map(), requestedQuantities=new Map();
+    for(const item of oldItems){
+      if(item.item_type!=='product'||!item.product_id)continue;
+      const key=String(item.product_id);
+      oldQuantities.set(key,(oldQuantities.get(key)||0)+Number(item.quantity));
+    }
+    for(const raw of payload.items){
+      if(raw.itemType==='direct_amount'||raw.isDirectAmount===true)continue;
+      const key=String(raw.productId||raw.id||'').trim(), quantity=Number(raw.quantity);
+      if(!key||!Number.isFinite(quantity)||quantity<=0)throw Object.assign(new Error('عنصر فاتورة غير صالح.'),{statusCode:400});
+      requestedQuantities.set(key,(requestedQuantities.get(key)||0)+quantity);
+    }
+    const productIds=[...new Set([...oldQuantities.keys(),...requestedQuantities.keys()])].sort((a,b)=>a.localeCompare(b));
+    const lockedProducts=new Map();
+    for(const productId of productIds){
+      const pr=(await client.query(`SELECT id,barcode,name,sale_price,purchase_price,current_stock,active FROM products WHERE id=$1 FOR UPDATE`,[productId])).rows[0];
+      if(!pr)throw Object.assign(new Error('المنتج غير موجود.'),{statusCode:404});
+      const available=Number(pr.current_stock)+(oldQuantities.get(productId)||0);
+      if(requestedQuantities.has(productId)&&pr.active!==true)throw Object.assign(new Error(`المنتج غير موجود أو غير نشط: ${pr.name}`),{statusCode:404});
+      if(available<(requestedQuantities.get(productId)||0))throw Object.assign(new Error(`المخزون غير كافٍ للمنتج: ${pr.name}`),{statusCode:409});
+      lockedProducts.set(productId,pr);
+    }
     for(const item of oldItems){
       if(item.item_type==='product'&&item.product_id){
         await client.query(`UPDATE products SET current_stock=current_stock+$1,updated_at=now() WHERE id=$2`,[item.quantity,item.product_id]);
@@ -421,9 +446,8 @@ export async function updateSale(id,payload) {
       if(!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(requestedPrice)||requestedPrice<0) throw Object.assign(new Error('عنصر فاتورة غير صالح.'),{statusCode:400});
       const direct=raw.itemType==='direct_amount'||raw.isDirectAmount===true;
       if(direct){const line=money(requestedPrice*quantity);subtotal+=line;normalized.push({productId:null,name:raw.name||'مبلغ مباشر',barcode:raw.barcode||null,unitPrice:requestedPrice,purchasePrice:0,quantity,lineTotal:line,itemType:'direct_amount'});continue;}
-      const pr=(await client.query(`SELECT id,barcode,name,sale_price,purchase_price,current_stock FROM products WHERE id=$1 AND active=true FOR UPDATE`,[raw.productId||raw.id])).rows[0];
+      const pr=lockedProducts.get(String(raw.productId||raw.id||'').trim());
       if(!pr) throw Object.assign(new Error(`المنتج غير موجود: ${raw.name||raw.id}`),{statusCode:404});
-      if(Number(pr.current_stock)<quantity) throw Object.assign(new Error(`المخزون غير كافٍ للمنتج: ${pr.name}`),{statusCode:409});
       const authoritativeUnitPrice=money(pr.sale_price); const line=money(authoritativeUnitPrice*quantity); subtotal+=line;
       normalized.push({productId:pr.id,name:pr.name,barcode:pr.barcode,unitPrice:authoritativeUnitPrice,purchasePrice:Number(pr.purchase_price),quantity,lineTotal:line,itemType:'product'});
     }
