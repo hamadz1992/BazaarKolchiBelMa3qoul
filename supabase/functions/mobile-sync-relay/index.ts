@@ -31,7 +31,7 @@ function encodeBase64Url(value: Uint8Array): string {
   for (let offset = 0; offset < value.length; offset += 0x8000) {
     binary += String.fromCharCode(...value.subarray(offset, offset + 0x8000));
   }
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 async function sha256Hex(value: string): Promise<string> {
@@ -61,7 +61,7 @@ async function rotateDeviceCredential(body: Record<string, unknown>) {
   const storeId = String(body.storeId || "");
   const deviceId = String(body.deviceId || "");
   const refreshToken = String(body.refreshToken || "");
-  if (!/^[0-9a-f-]{36}$/i.test(storeId) ||
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId) ||
       !/^[A-Za-z0-9._:-]{8,120}$/.test(deviceId) ||
       !/^[A-Za-z0-9_-]{40,64}$/.test(refreshToken)) {
     return response(401, { error: "Invalid or expired refresh credential." });
@@ -83,7 +83,7 @@ async function rotateDeviceCredential(body: Record<string, unknown>) {
     return response(401, { error: "Invalid or expired refresh credential." });
   }
   const access = await createAccessCredential(rotated[0].user_id, storeId, deviceId, rotated[0].permissions);
-  const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").replace(/\\/$/, "");
+  const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "");
   if (!supabaseUrl.startsWith("https://")) throw new Error("Relay URL is not configured.");
   return response(200, {
     ...access, refreshToken: nextRefreshToken, storeId, deviceId,
@@ -199,7 +199,10 @@ Deno.serve(async (request: Request) => {
     const body = JSON.parse(raw || "{}");
     // Refresh is authenticated by a one-time device secret, not an expired
     // access JWT, so it remains available while the Windows server is offline.
-    if (body.action === "refresh") return await rotateDeviceCredential(body);
+    if (body.action === "refresh") {
+      authenticated = true;
+      return await rotateDeviceCredential(body);
+    }
     const auth = request.headers.get("Authorization") || "";
     if (!auth.startsWith("Bearer ")) return response(401, { error: "Authentication required." });
     const claims = await verifyToken(auth.slice(7).trim());
