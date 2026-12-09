@@ -500,4 +500,20 @@ test('local bootstrap advisory session lock blocks replicated PostgreSQL writes 
   }
 });
 
+test('inbox processor cannot apply or be blocked by another store events', async () => {
+  await query('DELETE FROM sync_inbox WHERE store_id=$1',[storeId]);
+  const foreignStoreId=crypto.randomUUID();
+  const foreignOperationId=tag+'-foreign-store-event';
+  await query(`
+    INSERT INTO sync_inbox(store_id,source_device_id,operation_id,sequence,entity_type,entity_id,event_type,schema_version,payload,status)
+    VALUES($1,$2,$3,1,'foreign_test','foreign_entity','unsupported.foreign.event',1,'{}'::jsonb,'received')
+  `,[foreignStoreId,deviceId,foreignOperationId]);
+  const processed=await processSyncInbox(10,storeId);
+  assert.deepEqual(processed,{applied:0,conflicts:0,failed:0},
+    'events belonging to another store must not enter this store processing batch');
+  assert.equal((await query('SELECT status FROM sync_inbox WHERE store_id=$1 AND operation_id=$2',[foreignStoreId,foreignOperationId])).rows[0].status,'received',
+    'foreign-store event must remain untouched');
+  await query('DELETE FROM sync_inbox WHERE store_id=$1',[foreignStoreId]);
+});
+
 test.after(cleanup);
