@@ -198,6 +198,28 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
   )).rows.map(row => row.status);
   assert.deepEqual(inboxStatuses, ['applied', 'applied']);
 
+  // Duplicate inbound return lines must be aggregated before validating the
+  // remaining returnable quantity. Individually each 0.6 line fits; together
+  // they exceed the one unit remaining on this two-unit sale.
+  const duplicateReturnOperationId=tag+'-duplicate-return-lines';
+  await enqueue(3,duplicateReturnOperationId,'return.created','return',crypto.randomUUID(),{
+    saleId,
+    return:{id:crypto.randomUUID(),sale_id:saleId,reason:'duplicate return lines',total:120},
+    items:[
+      {saleItemId,productId,quantity:0.6,unitPrice:100,lineTotal:60,refundTotal:60},
+      {saleItemId,productId,quantity:0.6,unitPrice:100,lineTotal:60,refundTotal:60}
+    ]
+  });
+  const duplicateReturnResult=await processSyncInbox(10);
+  assert.deepEqual(duplicateReturnResult,{applied:0,conflicts:1,failed:0});
+  stock=Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock);
+  assert.equal(stock,3,'rejected duplicate inbound return must not increase stock');
+  assert.equal(Number((await query('SELECT SUM(quantity) AS q FROM return_items WHERE sale_item_id=$1',[saleItemId])).rows[0].q),1,
+    'rejected duplicate inbound return must not persist extra return quantities');
+  // Remove this deliberately quarantined test event to let the next independent
+  // cancellation scenario exercise its own conflict path.
+  await query('DELETE FROM sync_inbox WHERE operation_id=$1',[duplicateReturnOperationId]);
+
   // A cancellation arriving after a return must be quarantined: restoring the
   // full sale quantity would duplicate stock already restored by the return.
   await enqueue(3, tag + '-cancel-after-return', 'sale.cancelled', 'sale', saleId, {
