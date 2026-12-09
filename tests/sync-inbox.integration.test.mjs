@@ -516,4 +516,18 @@ test('inbox processor cannot apply or be blocked by another store events', async
   await query('DELETE FROM sync_inbox WHERE store_id=$1',[foreignStoreId]);
 });
 
+test('permanent database constraint violations are quarantined as conflicts, not retried', async () => {
+  await query('DELETE FROM sync_inbox WHERE store_id=$1',[storeId]);
+  const operationId=tag+'-invalid-expense-constraint';
+  const expenseId=crypto.randomUUID();
+  await enqueue(1,operationId,'expense.created','expense',expenseId,{
+    expense:{id:expenseId,amount:-1,category:'invalid payload',created_at:new Date().toISOString()}
+  });
+  const result=await processSyncInbox(10,storeId);
+  assert.deepEqual(result,{applied:0,conflicts:1,failed:0});
+  assert.equal((await query('SELECT status FROM sync_inbox WHERE store_id=$1 AND operation_id=$2',[storeId,operationId])).rows[0].status,'conflict');
+  assert.equal(Number((await query('SELECT COUNT(*) AS n FROM expenses WHERE id=$1',[expenseId])).rows[0].n),0,
+    'invalid financial payload must not persist');
+});
+
 test.after(cleanup);
