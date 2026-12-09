@@ -167,6 +167,35 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
     assert.equal(stock, 0);
   });
 
+  test('duplicate cart lines cannot oversell a product with one unit in stock', async () => {
+    await query('UPDATE products SET current_stock=1, updated_at=now() WHERE id=$1', [productId]);
+    const invoiceNumber = `${tag}-DUPLICATE-LINES`;
+    await assert.rejects(
+      createSale({
+        invoiceNumber,
+        items: [
+          { productId, quantity: 1, price: 100, itemType: 'product' },
+          { productId, quantity: 1, price: 100, itemType: 'product' },
+        ],
+        paid: 200,
+        discount: 0,
+        paymentMethod: 'cash',
+        userId: null,
+      }),
+      error => error.statusCode === 409
+    );
+    assert.equal(
+      Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock),
+      1,
+      'rejected duplicate-line sale must not decrement stock'
+    );
+    assert.equal(
+      Number((await query('SELECT COUNT(*) AS n FROM sales WHERE invoice_number=$1', [invoiceNumber])).rows[0].n),
+      0,
+      'rejected duplicate-line sale must not persist its invoice'
+    );
+  });
+
   test.after(async () => {
     await cleanup();
   });
