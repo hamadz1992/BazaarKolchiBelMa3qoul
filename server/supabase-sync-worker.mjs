@@ -326,7 +326,8 @@ async function runBatch() {
         console.log('[sync-relay] inbound processing:',processed);
       }
       const unresolved=await query(
-        "SELECT COUNT(*)::bigint AS count FROM sync_inbox WHERE status IN ('received','failed','conflict')"
+        "SELECT COUNT(*)::bigint AS count FROM sync_inbox WHERE store_id=$1 AND status IN ('received','failed','conflict')",
+        [storeId]
       );
       inboundBlocked=Number(unresolved.rows[0]?.count||0)>0;
     }catch(error){
