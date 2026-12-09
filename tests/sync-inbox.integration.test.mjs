@@ -326,6 +326,28 @@ test('inbound sale preserves sale-item ID so a later return applies on another d
   assert.equal(Number((await query('SELECT COUNT(*) AS n FROM sale_items WHERE sale_id=$1',[duplicateLineSaleId])).rows[0].n),0,
     'rejected inbound sale must not persist line items');
   assert.equal((await query('SELECT status FROM sync_inbox WHERE store_id=$1',[storeId])).rows[0].status,'conflict');
+
+  // Decimal duplicate lines that exactly equal 0.300 stock must not be rejected
+  // because binary floating point represents 0.1 + 0.2 as a slightly larger value.
+  await query('DELETE FROM sync_inbox WHERE store_id=$1',[storeId]);
+  await query('UPDATE products SET current_stock=0.3 WHERE id=$1',[productId]);
+  await enqueue(1,tag+'-fractional-duplicate-sale','sale.created','sale',duplicateLineSaleId,{
+    sale:{
+      id:duplicateLineSaleId,
+      invoice_number:tag+'-fractional-duplicate-invoice',
+      customer_id:null,created_at:new Date().toISOString(),payment_method:'cash',
+      subtotal:30,discount:0,total:30,paid:30,change_amount:0,status:'completed'
+    },
+    payments:[],generatedCustomerPayments:[],paymentAllocations:[],
+    items:[
+      {saleItemId:duplicateLineSaleItemId1,productId,name:'fractional product',barcode:tag+'-barcode',unitPrice:100,purchasePrice:10,quantity:0.1,lineTotal:10,itemType:'product'},
+      {saleItemId:duplicateLineSaleItemId2,productId,name:'fractional product',barcode:tag+'-barcode',unitPrice:100,purchasePrice:10,quantity:0.2,lineTotal:20,itemType:'product'}
+    ]
+  });
+  const fractionalResult=await processSyncInbox(10);
+  assert.deepEqual(fractionalResult,{applied:1,conflicts:0,failed:0});
+  assert.equal(Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock),0);
+  assert.equal(Number((await query('SELECT SUM(quantity) AS q FROM sale_items WHERE sale_id=$1',[duplicateLineSaleId])).rows[0].q),0.3);
 });
 
 
