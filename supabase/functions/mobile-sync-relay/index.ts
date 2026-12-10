@@ -46,6 +46,13 @@ async function login(body: Record<string, unknown>, req: Request) {
   if (error) return json(503, { ok: false, error: "خدمة الدخول غير متاحة حالياً." });
   const passwordMatches = verifyPassword(password, account?.password_hash || DUMMY_PASSWORD_HASH);
   if (!account || !account.active || !passwordMatches) {
+    console.warn("[mobile-login] rejected", {
+      accountFound: Boolean(account),
+      accountActive: Boolean(account?.active),
+      hashFormatValid: /^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(account?.password_hash || ""),
+      passwordMatches,
+      passwordLengthValid: /^\\d{4,15}$/.test(password)
+    });
     await recordFailure(keys);
     return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
   }
