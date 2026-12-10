@@ -287,6 +287,7 @@ async function cloudBootstrap(req: Request) {
     customerPayments: can("customers.view") ? snapshot.customerPayments : [],
     inventoryMovements: can("products.view") ? snapshot.inventoryMovements : [],
     favorites: [],
+    settings: (can("settings.view") || can("settings.manage")) ? snapshot.settings : {},
     user: { id: session.accountId, username: session.username, name: session.displayName },
     permissions,
     serverTime: new Date().toISOString()
