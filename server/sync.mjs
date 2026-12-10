@@ -1,6 +1,6 @@
 import { withTransaction } from './db.mjs';
-import { createProduct } from './products.mjs';
-import { createCustomer, addCustomerPayment } from './customers.mjs';
+import { createProduct, updateProduct } from './products.mjs';
+import { createCustomer, updateCustomer, addCustomerPayment } from './customers.mjs';
 import { createSale } from './sales.mjs';
 import { createReturn } from './returns.mjs';
 import { adjustStock } from './inventory.mjs';
@@ -9,8 +9,10 @@ import { toggleFavorite } from './favorites.mjs';
 
 export const SYNC_PERMISSIONS = {
   product: 'products.create',
+  product_update: 'products.update',
   sale: 'sales.create',
   customer: 'customers.create',
+  customer_update: 'customers.update',
   customer_payment: 'customers.payment',
   return: 'sales.return',
   inventory_adjustment: 'inventory.adjust',
@@ -58,6 +60,8 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
     let data = payload || {};
     if (entityType === 'product') data = await createProduct(payload || {}, userId, client);
     else if (entityType === 'customer') data = await createCustomer(payload || {}, client);
+    else if (entityType === 'product_update') data = await updateProduct(payload.id, payload, userId, client);
+    else if (entityType === 'customer_update') data = await updateCustomer(payload.id, payload, client);
     else if (entityType === 'sale') {
       const { invoiceNumber: _ignoredInvoiceNumber, ...salePayload } = payload || {};
       data = await createSale({ ...salePayload, userId }, client);
