@@ -5,6 +5,7 @@ const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const syncSecret = Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
 const relayUrl = supabaseUrl.replace(/\/+$/, "") + "/functions/v1/mobile-sync-relay";
+const DUMMY_PASSWORD_HASH = "scrypt:00000000000000000000000000000000:" + "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-signature", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
@@ -32,7 +33,8 @@ async function login(body: Record<string, unknown>, req: Request) {
   if (await attemptBlocked(keys[0]) || await attemptBlocked(keys[1])) return json(429, { ok: false, error: "محاولات تسجيل الدخول كثيرة. حاول بعد قليل." });
   const { data: account, error } = await db.from("cloud_accounts").select("source_user_id,username,display_name,password_hash,active,roles,permissions").eq("username", username).maybeSingle();
   if (error) return json(503, { ok: false, error: "خدمة الدخول غير متاحة حالياً." });
-  if (!account || !account.active || !verifyPassword(password, account.password_hash)) {
+  const passwordMatches = verifyPassword(password, account?.password_hash || DUMMY_PASSWORD_HASH);
+  if (!account || !account.active || !passwordMatches) {
     await recordFailure(keys);
     return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
   }
@@ -101,6 +103,7 @@ async function logout(req: Request) {
 async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
   const accounts = Array.isArray(body.accounts) ? body.accounts : [];
+  if (!accounts.length) return json(400, { ok: false, error: "مزامنة الحسابات فارغة؛ لن يتم تعديل الحسابات السحابية." });
   if (accounts.length > 2000) return json(413, { ok: false, error: "حجم مزامنة الحسابات أكبر من الحد المسموح." });
   for (const item of accounts) {
     const a = item as Record<string, unknown>;
@@ -115,6 +118,7 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
   if (storeError || !store?.store_id) return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
   if (accounts.length) {
     const ids = accounts.map((a: Record<string, unknown>) => String(a.source_user_id));
+    const { data: allExisting } = await db.from("cloud_accounts").select("source_user_id");
     const { data: previous } = await db.from("cloud_accounts").select("source_user_id,password_hash,active,roles,permissions").in("source_user_id", ids);
     const oldById = new Map((previous || []).map((row: Record<string, unknown>) => [String(row.source_user_id), row]));
     const revokeIds: string[] = [];
@@ -132,8 +136,12 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
     });
     const { error } = await db.from("cloud_accounts").upsert(rows, { onConflict: "source_user_id" });
     if (error) return json(503, { ok: false, error: "تعذر حفظ حسابات Windows في السحابة." });
-    if (revokeIds.length) await db.from("cloud_sessions").update({ revoked_at: new Date().toISOString() })
-      .in("source_user_id", revokeIds).is("revoked_at", null);
+    const incoming = new Set(ids);
+    const removedIds = (allExisting || []).map((row: Record<string, unknown>) => String(row.source_user_id)).filter((id: string) => !incoming.has(id));
+    const revoke = [...new Set([...revokeIds, ...removedIds])];
+    if (removedIds.length) await db.from("cloud_accounts").update({ active: false, synced_at: new Date().toISOString() }).in("source_user_id", removedIds);
+    if (revoke.length) await db.from("cloud_sessions").update({ revoked_at: new Date().toISOString() })
+      .in("source_user_id", revoke).is("revoked_at", null);
   }
   return json(200, { ok: true, data: { synced: accounts.length, storeId: store.store_id } });
 }
