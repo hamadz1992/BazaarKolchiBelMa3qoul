@@ -7,6 +7,8 @@ import { listExpenses } from './expenses.mjs';
 import { listMovements } from './inventory.mjs';
 import { listCategories, listUnits } from './catalog.mjs';
 import { getSettings } from './settings.mjs';
+import { applySyncOperation, SYNC_PERMISSIONS } from './sync.mjs';
+import { getUserPermissions } from './auth.mjs';
 
 const CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
 function cloudConfig() {
@@ -47,6 +49,86 @@ export async function syncCloudAccounts() {
     source_updated_at: new Date(row.source_updated_at).toISOString()
   }));
   return signedCloudRequest('sync_accounts', { accounts });
+}
+
+
+function normalizeRelayOperation(event) {
+  const p = event.payload || {};
+  const entityType = String(event.entity_type || '');
+  if (entityType === 'product') {
+    const product = p.product || {};
+    return { entityType, payload: {
+      id: product.id, name: product.name, barcode: product.barcode,
+      barcodes: p.barcodes || [], categoryId: product.category_id, unitId: product.unit_id,
+      purchasePrice: product.purchase_price, salePrice: product.sale_price,
+      stock: product.current_stock, minimumStock: product.minimum_stock, active: product.active,
+      openingStockMovementId: p.openingStockMovement?.id
+    }};
+  }
+  if (entityType === 'customer') {
+    const customer = p.customer || {};
+    return { entityType, payload: {
+      id: customer.id, name: customer.name, phone: customer.phone,
+      address: customer.address, note: customer.note
+    }};
+  }
+  if (entityType === 'sale') {
+    const sale = p.sale || {};
+    const items = Array.isArray(p.items) ? p.items : [];
+    const paid = Number(sale.paid || 0);
+    return { entityType, payload: {
+      id: sale.id, invoiceNumber: sale.invoice_number, customerId: sale.customer_id,
+      paymentMethod: sale.payment_method || 'cash', discount: Number(sale.discount || 0), paid,
+      items: items.map(item => ({
+        saleItemId: item.saleItemId, productId: item.productId, name: item.name,
+        barcode: item.barcode, unitPrice: item.unitPrice, purchasePrice: item.purchasePrice,
+        quantity: item.quantity, itemType: item.itemType
+      }))
+    }};
+  }
+  if (entityType === 'customer_payment') {
+    const payment = p.payment || {};
+    return { entityType, payload: {
+      customerId: p.customerId, paymentId: payment.id, amount: payment.amount, note: payment.note
+    }};
+  }
+  if (entityType === 'return') {
+    const ret = p.return || {};
+    return { entityType, payload: {
+      returnId: ret.id, saleId: p.saleId || ret.sale_id,
+      items: (Array.isArray(p.items) ? p.items : []).map(item => ({
+        saleItemId: item.saleItemId, quantity: item.quantity
+      })),
+      reason: ret.reason || null
+    }};
+  }
+  throw new Error('Unsupported cloud relay entity type: ' + entityType);
+}
+
+export async function syncCloudEventsFromRelay() {
+  const pulled = await signedCloudRequest('pull_windows_events', { limit: 100 });
+  if (pulled.skipped) return pulled;
+  const events = Array.isArray(pulled.events) ? pulled.events : [];
+  let applied = 0;
+  for (const event of events) {
+    const entityType = String(event.entity_type || '');
+    const requiredPermission = SYNC_PERMISSIONS[entityType];
+    const userId = String(event.actor_user_id || '');
+    if (!requiredPermission || !userId || !event.device_id || !event.operation_id) {
+      throw new Error('Cloud relay event is missing its actor or operation identity.');
+    }
+    const permissions = await getUserPermissions(userId);
+    if (!permissions.has(requiredPermission)) throw new Error('Cloud relay event actor no longer has ' + requiredPermission + '.');
+    const normalized = normalizeRelayOperation(event);
+    await applySyncOperation({
+      deviceId: String(event.device_id), operationId: String(event.operation_id),
+      entityType: normalized.entityType, payload: normalized.payload, userId
+    });
+    const ack = await signedCloudRequest('ack_windows_events', { sequence: Number(event.sequence) });
+    if (ack.skipped) throw new Error('Cloud relay acknowledgement was skipped.');
+    applied++;
+  }
+  return { applied, lastSequence: events.length ? Number(events[events.length - 1].sequence) : Number(pulled.after || 0) };
 }
 
 export async function syncCloudStoreSnapshot() {
