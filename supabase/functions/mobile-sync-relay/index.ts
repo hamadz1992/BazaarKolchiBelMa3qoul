@@ -392,7 +392,7 @@ async function ackWindowsEvents(body: Record<string, unknown>, req: Request, raw
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const requestUrl = new URL(req.url);
-  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, data: { service: "bazaar-cloud", database: "supabase" } });
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, service: "bazaar-cloud", data: { service: "bazaar-cloud", database: "supabase" } });
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
   if (req.method !== "POST") return json(405, { ok: false, error: "Method not allowed" });
   if (!supabaseUrl || !serviceKey) return json(503, { ok: false, error: "Cloud backend is not configured." });
