@@ -30,7 +30,7 @@ try {
 
 const testUrl = new URL(sourceUrl);
 testUrl.pathname = '/' + encodeURIComponent(testDb);
-const env = { ...process.env, TEST_DATABASE_URL: testUrl.toString() };
+const env = { ...process.env, DATABASE_URL: testUrl.toString(), TEST_DATABASE_URL: testUrl.toString() };
 
 const migrate = spawn(process.execPath, ['server/migrate.mjs'], { stdio: 'inherit', env });
 const migrateCode = await new Promise(resolve => migrate.on('exit', code => resolve(code ?? 1)));
