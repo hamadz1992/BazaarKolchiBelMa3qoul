@@ -144,44 +144,12 @@ Electron remains pinned to `43.2.0` in this release to avoid changing the depend
 
 ## الاتصال البعيد الآمن
 
-برنامج سطح المكتب هو **المصدر الرئيسي للبيانات**. للاتصال من Android خارج الشبكة المحلية، لا تفتح المنفذ 8787 مباشرة على الإنترنت. الإصدار الحالي يدعم Cloudflare Tunnel اختياريًا ومشفرًا، بحيث يبقى API وقاعدة PostgreSQL على الكمبيوتر.
+## بنية الاتصال والمزامنة
 
-الإعداد مرة واحدة على كمبيوتر المحل:
+- يتصل تطبيق Android بخدمة Supabase مباشرة لتسجيل الدخول وتحميل البيانات وإرسال عمليات المزامنة.
+- يحتفظ Windows بقاعدة PostgreSQL المحلية، ويرسل الحسابات وبيانات المتجر وأحداث الهاتف إلى Supabase عبر Edge Function موقّعة.
+- يواصل Windows المزامنة في الخلفية عند تشغيله؛ لا يحتاج Android إلى عنوان IP عام للكمبيوتر.
+- يعمل Android مع البيانات السحابية حتى عندما يكون كمبيوتر المحل مغلقًا، وفق البيانات التي تمت مزامنتها إلى Supabase.
+- لا يحتاج هذا المسار إلى Cloudflare Tunnel أو Tailscale أو فتح منفذ Windows على الإنترنت.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/setup-cloudflare-tunnel.ps1
-```
-
-بعد إنشاء Tunnel دائم في Cloudflare، ضع في `.env`:
-
-```text
-CLOUDFLARED_PATH=C:\ProgramData\BazaarKolchiBelMa3qoul\cloudflared.exe
-CLOUDFLARE_TUNNEL_TOKEN=...
-PUBLIC_BASE_URL=https://your-hostname.example.com
-```
-
-عند تشغيل البرنامج يبدأ الـTunnel تلقائيًا إذا كان Token موجودًا. إذا لم يوجد، يستمر البرنامج طبيعيًا على Local/Wi-Fi ولا يفتح أي منفذ إضافي.
-
-> لا تستخدم Quick Tunnel للإنتاج؛ استخدم Named Tunnel بعنوان ثابت حتى يمكن لتطبيق Android حفظ عنوان الكمبيوتر بشكل دائم.
-
-## الاتصال البعيد عبر Cloudflare Tunnel
-
-الكمبيوتر هو الـServer وقاعدة البيانات تبقى محليًا. لا يتم فتح المنفذ 8787 مباشرة للإنترنت.
-
-بعد تثبيت البرنامج وإعداد PostgreSQL، نفّذ مرة واحدة:
-
-```powershell
-npm run remote:quick
-```
-
-سيطلب تسجيل الدخول إلى Cloudflare، ثم اسم Tunnel واسم HTTPS ضمن نطاق تملكه وتديره في Cloudflare. بعد نجاح الإعداد يُحفظ الإعداد في `%ProgramData%\\BazaarKolchiBelMa3qoul`، ويبدأ Tunnel تلقائيًا مع البرنامج.
-
-عنوان API البعيد يصبح:
-
-`https://HOSTNAME/api`
-
-تحتاج نسخة Android إلى استخدام هذا العنوان للاتصال البعيد. Local وWi-Fi لا يتغيران.
-
-
-### GitHub cloud rendezvous credential
-Run `npm run github:setup` once on Windows. The PAT is stored using Windows DPAPI and read automatically by the desktop tunnel publisher.
+يجب ضبط `SUPABASE_URL` و`BAZAAR_CLOUD_SYNC_SECRET` في بيئة خادم Windows، ووضع قيمة السر نفسها في أسرار Supabase Edge Function. راجع `docs/SUPABASE_CLOUD_AUTH_SETUP.md` للتعليمات.

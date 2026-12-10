@@ -11,7 +11,6 @@ const tlsEnabled=Boolean(tlsKeyFile&&tlsCertFile);
 if((tlsKeyFile&&!tlsCertFile)||(!tlsKeyFile&&tlsCertFile)){
   throw new Error('يجب تحديد TLS_KEY_FILE وTLS_CERT_FILE معًا.');
 }
-const publicBaseUrl=String(process.env.PUBLIC_BASE_URL||'').trim().replace(/\/$/,'');
 const corsOrigins = new Set(String(process.env.CORS_ORIGIN || 'http://127.0.0.1:5173,http://localhost:5173')
   .split(',').map(x => x.trim()).filter(Boolean));
 function isAllowedCorsOrigin(origin){
@@ -355,8 +354,7 @@ cloudSyncTimer.unref?.();
 server.listen(port,host,()=>{
   const protocol=tlsEnabled?'https':'http';
   console.log(`Bazaar API listening on ${protocol}://${host}:${port}${tlsEnabled?' (TLS enabled)':' (LAN enabled)'}`);
-  if(publicBaseUrl) console.log(`[remote] Public API: ${publicBaseUrl}`);
-  if(!tlsEnabled) console.warn('[remote] TLS غير مفعّل. لا تعرّض هذا المنفذ مباشرة للإنترنت؛ استخدم HTTPS أو نفقًا/VPN آمنًا.');
+  if(!tlsEnabled) console.log('[remote] Windows API remains local; Android cloud access uses Supabase directly.');
   startBackupScheduler();
 });
 let shuttingDown=false;

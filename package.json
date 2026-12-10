@@ -26,10 +26,7 @@
         "test:security": "node --test tests/security-hardening.test.mjs",
         "test:sync": "node scripts/run-sync-tests.mjs",
         "test:all": "npm run test && npm run test:security && npm run test:financial && npm run test:sync",
-        "remote:quick": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-quick-tunnel.ps1",
-        "github:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-github-credential.ps1",
         "audit:security": "node scripts/security-audit.cjs",
-        "remote:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-cloudflare-tunnel.ps1",
         "db:audit": "node scripts/db-production-audit.mjs"
     },
     "dependencies": {
@@ -72,20 +69,12 @@
                 "to": "node"
             },
             {
-                "from": "scripts/setup-quick-tunnel.ps1",
-                "to": "setup-quick-tunnel.ps1"
-            },
-            {
                 "from": "scripts/bazaar-postgres-setup.ps1",
                 "to": "bazaar-postgres-setup.ps1"
             },
             {
                 "from": "scripts/repair-bazaar-db-ownership.ps1",
                 "to": "repair-bazaar-db-ownership.ps1"
-            },
-            {
-                "from": "scripts/install-tailscale-after-consent.ps1",
-                "to": "install-tailscale-after-consent.ps1"
             },
             {
                 "from": "build-secrets/firebase-fcm-sender.json",

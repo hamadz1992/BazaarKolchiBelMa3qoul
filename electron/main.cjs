@@ -1,6 +1,5 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, session } = require('electron');
 const { spawn } = require('child_process');
-const { startTunnel } = require('./remote-tunnel.cjs');
 const http = require('http');
 const { checkForUpdates } = require('./auto-updater.cjs');
 const { queueThermalPrint, disposeThermalRenderer } = require('./thermal-print.cjs');
@@ -16,7 +15,6 @@ let startupUpdateCheckTimer = null;
 
 let apiProcess = null;
 let apiStarting = false;
-let tunnelProcess = null;
 let appQuitting = false;
 
 const singleInstanceLock = app.requestSingleInstanceLock();
@@ -98,8 +96,6 @@ function ensureProductionEnv() {
         'ADMIN_PASSWORD=',
         'VITE_API_URL=http://127.0.0.1:8787/api',
         'PUBLIC_BASE_URL=',
-        'CLOUDFLARE_TUNNEL_TOKEN=',
-        'CLOUDFLARED_PATH=',
         ''
       ].join('\\n');
       fs.writeFileSync(envPath, defaults, 'utf8');
@@ -223,13 +219,7 @@ async function startApiServer() {
     });
 
     // Always run database migrations before reusing an already-running local API.
-    // Reuse an already-running local API, but still ensure the remote tunnel starts.
-    if (await checkLocalApi()) {
-      if (!appQuitting && !tunnelProcess) {
-        tunnelProcess = startTunnel();
-      }
-      return;
-    }
+    if (await checkLocalApi()) return;
 
     const apiLogPath = path.join(app.getPath('userData'), 'api-startup.log');
 
@@ -288,37 +278,12 @@ async function startApiServer() {
 
       apiProcess = null;
 
-      if (tunnelProcess) {
-        try { tunnelProcess.kill(); } catch {}
-        tunnelProcess = null;
-      }
-
       if (!appQuitting) {
         setTimeout(() => {
           startApiServer().catch(logApiStartupError);
         }, 1200);
       }
     });
-    setTimeout(async () => {
-  if (appQuitting || tunnelProcess) return;
-
-  const maxAttempts = 20;
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (appQuitting || tunnelProcess) return;
-
-    if (await checkLocalApi()) {
-      if (!appQuitting && !tunnelProcess) {
-        tunnelProcess = startTunnel();
-      }
-      return;
-    }
-
-    await new Promise(resolve => setTimeout(resolve, 1500));
-  }
-
-  console.error('[desktop] API did not become healthy; remote tunnel was not started.');
-}, 800);
   } finally {
     apiStarting = false;
   }
@@ -326,7 +291,6 @@ async function startApiServer() {
 
 function stopApiServer() {
   appQuitting = true;
-  if (tunnelProcess) { try { tunnelProcess.kill(); } catch {} tunnelProcess = null; }
   if (apiProcess && !apiProcess.killed) {
     try { apiProcess.kill(); } catch {}
     apiProcess = null;
