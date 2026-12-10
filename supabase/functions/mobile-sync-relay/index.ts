@@ -19,7 +19,7 @@ function hexToBytes(value: string): Uint8Array {
 }
 
 function safeEqualHex(a: string, b: string) {
-  if (!/^[0-9a-f]{64}$/i.test(a) || !/^[0-9a-f]{64}$/i.test(b)) return false;
+  if (!/^[0-9a-f]+$/i.test(a) || !/^[0-9a-f]+$/i.test(b) || a.length !== b.length || a.length % 2 !== 0) return false;
   return timingSafeEqual(hexToBytes(a), hexToBytes(b));
 }
 function verifyPassword(password: string, encoded: string) { const m = /^scrypt:([0-9a-f]{32}):([0-9a-f]{128})$/i.exec(encoded || ""); if (!m) return false; return safeEqualHex(scryptSync(password, m[1], 64).toString("hex"), m[2]); }
