@@ -57,7 +57,7 @@ function normalizeRelayOperation(event) {
   const entityType = String(event.entity_type || '');
   if (entityType === 'product') {
     const product = p.product || {};
-    return { entityType, payload: {
+    return { entityType: event.event_type === 'product.updated' ? 'product_update' : entityType, payload: {
       id: product.id, name: product.name, barcode: product.barcode,
       barcodes: p.barcodes || [], categoryId: product.category_id, unitId: product.unit_id,
       purchasePrice: product.purchase_price, salePrice: product.sale_price,
@@ -67,7 +67,7 @@ function normalizeRelayOperation(event) {
   }
   if (entityType === 'customer') {
     const customer = p.customer || {};
-    return { entityType, payload: {
+    return { entityType: event.event_type === 'customer.updated' ? 'customer_update' : entityType, payload: {
       id: customer.id, name: customer.name, phone: customer.phone,
       address: customer.address, note: customer.note
     }};
@@ -117,7 +117,8 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
     if (!events.length) break;
     for (const event of events) {
       const entityType = String(event.entity_type || '');
-      const requiredPermission = SYNC_PERMISSIONS[entityType];
+      const requiredPermission = event.event_type === 'product.updated' ? 'products.update'
+        : event.event_type === 'customer.updated' ? 'customers.update' : SYNC_PERMISSIONS[entityType];
       const userId = String(event.actor_user_id || '');
       if (!requiredPermission || !userId || !event.device_id || !event.operation_id) {
         throw new Error('Cloud relay event is missing its actor or operation identity.');
