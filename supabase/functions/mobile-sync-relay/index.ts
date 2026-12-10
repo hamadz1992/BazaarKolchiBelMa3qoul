@@ -268,6 +268,8 @@ async function abortSnapshot(body: Record<string, unknown>, req: Request, rawBod
   return json(200, { ok: true, data: { aborted: Boolean(data) } });
 }
 async function cloudBootstrap(req: Request) {
+  const requestUrl = new URL(req.url);
+  const incrementalRequest = Boolean(requestUrl.searchParams.get('since'));
   const session = await authenticatedSession(req);
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
   const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload,updated_at")
@@ -286,7 +288,8 @@ async function cloudBootstrap(req: Request) {
     returns: can("sales.view") ? snapshot.returns : [],
     customerPayments: can("customers.view") ? snapshot.customerPayments : [],
     inventoryMovements: can("products.view") ? snapshot.inventoryMovements : [],
-    favorites: [],
+    favorites: Array.isArray(snapshot.favoriteProducts) ? snapshot.favoriteProducts.filter((row: Record<string, unknown>) => String(row.user_id) === String(session.accountId)).map((row: Record<string, unknown>) => row.product) : [],
+    fullSyncRequired: incrementalRequest,
     settings: (can("settings.view") || can("settings.manage")) ? snapshot.settings : {},
     user: { id: session.accountId, username: session.username, name: session.displayName },
     permissions,

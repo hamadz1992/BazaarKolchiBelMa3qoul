@@ -152,11 +152,11 @@ export async function syncCloudStoreSnapshot() {
   try {
     await syncCloudEventsFromRelay({ throughSequence: startSequence });
     const [serverTime, products, customers, sales, debtors, expenses, returns, customerPayments,
-      inventoryMovements, categories, units, settings] = await Promise.all([
+      inventoryMovements, categories, units, settings, favoriteProducts] = await Promise.all([
       query('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
       listProducts({ search: '', active: true }),
       listCustomers(''),
-      listSales({ limit: 500, includeCancelled: true }),
+      listSales({ limit: 500 }),
       listDebtors(),
       listExpenses(null, null),
       query("SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items FROM returns r ORDER BY r.created_at DESC LIMIT 2000").then(r => r.rows),
@@ -164,11 +164,12 @@ export async function syncCloudStoreSnapshot() {
       listMovements(2000),
       listCategories(),
       listUnits(),
-      getSettings()
+      getSettings(),
+      query('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id WHERE p.active=true ORDER BY f.created_at DESC').then(r => r.rows)
     ]);
     const snapshot = {
       serverTime: new Date(serverTime).toISOString(), since: null, fullSyncRequired: false,
-      products, customers, sales, debtors, expenses, favorites: [],
+      products, customers, sales, debtors, expenses, favorites: [], favoriteProducts,
       returns, customerPayments, inventoryMovements, categories, units, settings
     };
     const completed = await signedCloudRequest('complete_snapshot', { bootstrapToken: token, storeId, snapshot });
