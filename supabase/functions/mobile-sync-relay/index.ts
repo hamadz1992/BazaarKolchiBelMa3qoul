@@ -7,7 +7,7 @@ const syncSecret = Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
 const relayUrl = supabaseUrl.replace(/\/+$/, "") + "/functions/v1/mobile-sync-relay";
 const DUMMY_PASSWORD_HASH = "scrypt:00000000000000000000000000000000:" + "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-signature", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
+const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-signature", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
 function digest(value: string) { return createHash("sha256").update(value, "utf8").digest("hex"); }
 function safeEqualHex(a: string, b: string) { if (!/^[0-9a-f]{64}$/i.test(a) || !/^[0-9a-f]{64}$/i.test(b)) return false; return timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex")); }
@@ -152,10 +152,10 @@ async function authenticatedSession(req: Request) {
   const { data: session } = await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id")
     .eq("access_token_hash", digest(token)).is("revoked_at", null).gt("expires_at", new Date().toISOString()).maybeSingle();
   if (!session) return null;
-  const { data: account } = await db.from("cloud_accounts").select("active,permissions")
+  const { data: account } = await db.from("cloud_accounts").select("active,permissions,username,display_name")
     .eq("source_user_id", session.source_user_id).maybeSingle();
   if (!account?.active) return null;
-  return { ...session, accountId: session.source_user_id, permissions: account.permissions || [] };
+  return { ...session, accountId: session.source_user_id, permissions: account.permissions || [], username: account.username, displayName: account.display_name };
 }
 async function appendEvent(body: Record<string, unknown>, req: Request) {
   const session = await authenticatedSession(req);
@@ -208,16 +208,104 @@ async function pullEvents(body: Record<string, unknown>, req: Request) {
   return json(200, { ok: true, events: events || [], nextCursor });
 }
 
+
+async function beginSnapshot(req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
+  const { data: store, error: storeError } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
+  if (storeError || !store?.store_id) return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
+  const { data, error } = await db.rpc("begin_mobile_bootstrap", { p_store_id: store.store_id });
+  if (error) return json(409, { ok: false, error: "تعذر بدء حاجز النسخة السحابية." });
+  const row = Array.isArray(data) ? data[0] : data;
+  return json(200, { ok: true, data: { bootstrapToken: row.bootstrap_token, startSequence: Number(row.start_sequence), storeId: store.store_id } });
+}
+async function completeSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
+  const token = String(body.bootstrapToken || ""), storeId = String(body.storeId || "");
+  const snapshot = body.snapshot && typeof body.snapshot === "object" ? body.snapshot as Record<string, unknown> : null;
+  if (!token || !/^[0-9a-f-]{36}$/i.test(storeId) || !snapshot ||
+      !["products","customers","sales","expenses","returns","customerPayments","inventoryMovements"].every(k => Array.isArray(snapshot[k]))) {
+    return json(400, { ok: false, error: "محتوى النسخة السحابية غير مكتمل." });
+  }
+  const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
+  if (String(store?.store_id || "") !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق." });
+  const { data: barrier } = await db.from("sync_store_bootstrap_barriers").select("active_token,started_sequence,expires_at")
+    .eq("store_id", storeId).maybeSingle();
+  if (!barrier || barrier.active_token !== token || new Date(barrier.expires_at).getTime() <= Date.now()) return json(409, { ok: false, error: "حاجز النسخة السحابية غير صالح أو انتهت صلاحيته." });
+  const { data: oldSnapshot } = await db.from("cloud_store_snapshots").select("snapshot_version").eq("store_id", storeId).maybeSingle();
+  const version = Number(oldSnapshot?.snapshot_version || 0) + 1;
+  const createdAt = new Date().toISOString();
+  const provisional = { ...snapshot, relaySnapshot: { version: 1, complete: false, storeId, sequence: Number(barrier.started_sequence || 0), createdAt } };
+  const { error: saveError } = await db.from("cloud_store_snapshots").upsert({
+    store_id: storeId, payload: provisional, snapshot_version: version, updated_at: createdAt
+  }, { onConflict: "store_id" });
+  if (saveError) return json(503, { ok: false, error: "تعذر حفظ النسخة السحابية." });
+  const { data: completed, error: completeError } = await db.rpc("complete_mobile_bootstrap", {
+    p_store_id: storeId, p_bootstrap_token: token
+  });
+  if (completeError) {
+    await db.rpc("abort_mobile_bootstrap", { p_store_id: storeId, p_bootstrap_token: token });
+    return json(409, { ok: false, error: "تعذر إكمال حاجز النسخة السحابية." });
+  }
+  const done = Array.isArray(completed) ? completed[0] : completed;
+  const relaySequence = Number(done?.relay_sequence ?? barrier.started_sequence ?? 0);
+  const finalPayload = { ...snapshot, relaySnapshot: { version: 1, complete: true, storeId, sequence: relaySequence, createdAt: done?.completed_at || createdAt } };
+  const { error: finalError } = await db.from("cloud_store_snapshots").update({
+    payload: finalPayload, snapshot_version: version, updated_at: new Date().toISOString()
+  }).eq("store_id", storeId);
+  if (finalError) return json(503, { ok: false, error: "تم إنهاء الحاجز لكن تعذر تثبيت علامة اكتمال النسخة." });
+  await db.from("cloud_sync_state").upsert({ singleton: true, last_applied_sequence: relaySequence, updated_at: new Date().toISOString() }, { onConflict: "singleton" });
+  return json(200, { ok: true, data: { storeId, relaySequence, snapshotVersion: version } });
+}
+async function abortSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
+  const storeId = String(body.storeId || ""), token = String(body.bootstrapToken || "");
+  const { data, error } = await db.rpc("abort_mobile_bootstrap", { p_store_id: storeId, p_bootstrap_token: token });
+  if (error) return json(503, { ok: false, error: "تعذر إلغاء حاجز النسخة." });
+  return json(200, { ok: true, data: { aborted: Boolean(data) } });
+}
+async function cloudBootstrap(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload,updated_at")
+    .eq("store_id", session.store_id).maybeSingle();
+  if (error || !stored?.payload) return json(503, { ok: false, error: "لم تكتمل مزامنة بيانات المتجر السحابية بعد." });
+  const permissions = session.permissions as string[];
+  const can = (permission: string) => permissions.includes(permission);
+  const snapshot = stored.payload as Record<string, unknown>;
+  const data = {
+    ...snapshot,
+    products: can("products.view") ? snapshot.products : [],
+    customers: can("customers.view") ? snapshot.customers : [],
+    sales: can("sales.view") ? snapshot.sales : [],
+    debtors: can("reports.view") ? snapshot.debtors : [],
+    expenses: can("expenses.view") ? snapshot.expenses : [],
+    returns: can("sales.view") ? snapshot.returns : [],
+    customerPayments: can("customers.view") ? snapshot.customerPayments : [],
+    inventoryMovements: can("products.view") ? snapshot.inventoryMovements : [],
+    favorites: [],
+    user: { id: session.accountId, username: session.username, name: session.displayName },
+    permissions,
+    serverTime: new Date().toISOString()
+  };
+  return json(200, { ok: true, data });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const requestUrl = new URL(req.url);
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, data: { service: "bazaar-cloud", database: "supabase" } });
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
   if (req.method !== "POST") return json(405, { ok: false, error: "Method not allowed" });
   if (!supabaseUrl || !serviceKey) return json(503, { ok: false, error: "Cloud backend is not configured." });
   const raw = await req.text();
-  if (raw.length > 1000000) return json(413, { ok: false, error: "Request too large." });
+  if (raw.length > 8000000) return json(413, { ok: false, error: "Request too large." });
   let body: Record<string, unknown>;
   try { body = JSON.parse(raw); } catch { return json(400, { ok: false, error: "Invalid JSON." }); }
   const action = String(body.action || "");
   if (action === "sync_accounts") return await syncAccounts(body, req, raw);
+  if (action === "begin_snapshot") return await beginSnapshot(req, raw);
+  if (action === "complete_snapshot") return await completeSnapshot(body, req, raw);
+  if (action === "abort_snapshot") return await abortSnapshot(body, req, raw);
   if (action === "append") return await appendEvent(body, req);
   if (action === "pull") return await pullEvents(body, req);
   if (action === "login") return await login(body, req);
