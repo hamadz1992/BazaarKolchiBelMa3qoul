@@ -4,6 +4,7 @@ import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const syncSecret = Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
+const relayUrl = supabaseUrl.replace(/\/+$/, "") + "/functions/v1/mobile-sync-relay";
 const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-signature", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
@@ -22,31 +23,65 @@ async function recordFailure(keys: string[]) { for (const key of keys) await db.
 async function clearFailures(keys: string[]) { for (const key of keys) await db.rpc("cloud_clear_login_failures", { p_key: key }); }
 function requestIp(req: Request) { const forwarded = req.headers.get("x-forwarded-for") || ""; return (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || forwarded.split(",").at(-1) || "unknown").trim().slice(0, 80); }
 async function login(body: Record<string, unknown>, req: Request) {
-  const username = String(body.username || "").trim().slice(0, 80), password = String(body.password || "");
+  const username = String(body.username || "").trim().slice(0, 80);
+  const password = String(body.password || "");
+  const deviceId = String(body.deviceId || "").trim().slice(0, 120);
   if (!username || !/^\d{2,6}$/.test(password)) return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
+  if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400, { ok: false, error: "معرّف الجهاز غير صالح." });
   const keys = ["u:" + username.toLowerCase(), "ip:" + requestIp(req)];
   if (await attemptBlocked(keys[0]) || await attemptBlocked(keys[1])) return json(429, { ok: false, error: "محاولات تسجيل الدخول كثيرة. حاول بعد قليل." });
   const { data: account, error } = await db.from("cloud_accounts").select("source_user_id,username,display_name,password_hash,active,roles,permissions").eq("username", username).maybeSingle();
   if (error) return json(503, { ok: false, error: "خدمة الدخول غير متاحة حالياً." });
-  if (!account || !account.active || !verifyPassword(password, account.password_hash)) { await recordFailure(keys); return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." }); }
+  if (!account || !account.active || !verifyPassword(password, account.password_hash)) {
+    await recordFailure(keys);
+    return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
+  }
   await clearFailures(keys);
-  const accessToken = makeToken(), refreshToken = makeToken(), expiresAt = new Date(Date.now() + 900000).toISOString(), refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
-  const { error: insertError } = await db.from("cloud_sessions").insert({ source_user_id: account.source_user_id, access_token_hash: digest(accessToken), refresh_token_hash: digest(refreshToken), expires_at: expiresAt, refresh_expires_at: refreshExpiresAt });
+  const { data: store, error: storeError } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
+  if (storeError || !store?.store_id) return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
+  const accessToken = makeToken(), refreshToken = makeToken();
+  const expiresAt = new Date(Date.now() + 900000).toISOString();
+  const refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
+  const { error: insertError } = await db.from("cloud_sessions").insert({
+    source_user_id: account.source_user_id, store_id: store.store_id, device_id: deviceId,
+    access_token_hash: digest(accessToken), refresh_token_hash: digest(refreshToken),
+    expires_at: expiresAt, refresh_expires_at: refreshExpiresAt
+  });
   if (insertError) return json(503, { ok: false, error: "تعذر إنشاء جلسة الدخول." });
-  const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  return json(200, { ok: true, data: { accessToken, refreshToken, expiresAt, user: { id: account.source_user_id, name: account.display_name, username: account.username }, roles: account.roles || [], permissions: account.permissions || [], storeId: store?.store_id || null } });
+  return json(200, { ok: true, data: {
+    token: accessToken, accessToken, refreshToken, expiresAt, relayUrl, storeId: store.store_id, deviceId,
+    user: { id: account.source_user_id, name: account.display_name, username: account.username },
+    roles: account.roles || [], permissions: account.permissions || []
+  }});
 }
 async function refresh(body: Record<string, unknown>) {
   const token = String(body.refreshToken || "");
   if (token.length < 30 || token.length > 256) return json(401, { ok: false, error: "الجلسة غير صالحة." });
-  const { data: session } = await db.from("cloud_sessions").select("id,source_user_id").eq("refresh_token_hash", digest(token)).is("revoked_at", null).gt("refresh_expires_at", new Date().toISOString()).maybeSingle();
-  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
-  const { data: account } = await db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions").eq("source_user_id", session.source_user_id).maybeSingle();
-  if (!account?.active) { await db.from("cloud_sessions").update({ revoked_at: new Date().toISOString() }).eq("id", session.id); return json(401, { ok: false, error: "الحساب غير نشط." }); }
-  const accessToken = makeToken(), nextRefresh = makeToken(), expiresAt = new Date(Date.now() + 900000).toISOString(), refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
-  const { error } = await db.from("cloud_sessions").update({ access_token_hash: digest(accessToken), refresh_token_hash: digest(nextRefresh), expires_at: expiresAt, refresh_expires_at: refreshExpiresAt, last_seen_at: new Date().toISOString() }).eq("id", session.id);
+  const { data: session } = await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id")
+    .eq("refresh_token_hash", digest(token)).is("revoked_at", null)
+    .gt("refresh_expires_at", new Date().toISOString()).maybeSingle();
+  if (!session || String(body.storeId || "") !== String(session.store_id) ||
+      String(body.deviceId || "") !== String(session.device_id)) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  const { data: account } = await db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions")
+    .eq("source_user_id", session.source_user_id).maybeSingle();
+  if (!account?.active) {
+    await db.from("cloud_sessions").update({ revoked_at: new Date().toISOString() }).eq("id", session.id);
+    return json(401, { ok: false, error: "الحساب غير نشط." });
+  }
+  const accessToken = makeToken(), nextRefresh = makeToken();
+  const expiresAt = new Date(Date.now() + 900000).toISOString();
+  const refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
+  const { error } = await db.from("cloud_sessions").update({
+    access_token_hash: digest(accessToken), refresh_token_hash: digest(nextRefresh),
+    expires_at: expiresAt, refresh_expires_at: refreshExpiresAt, last_seen_at: new Date().toISOString()
+  }).eq("id", session.id);
   if (error) return json(503, { ok: false, error: "تعذر تجديد الجلسة." });
-  return json(200, { ok: true, data: { accessToken, refreshToken: nextRefresh, expiresAt, user: { id: account.source_user_id, name: account.display_name, username: account.username }, roles: account.roles || [], permissions: account.permissions || [] } });
+  return json(200, { ok: true, data: {
+    token: accessToken, accessToken, refreshToken: nextRefresh, expiresAt, relayUrl,
+    storeId: session.store_id, deviceId: session.device_id,
+    user: { id: account.source_user_id, name: account.display_name, username: account.username },
+    roles: account.roles || [], permissions: account.permissions || []
+  }});
 }
 async function me(req: Request) {
   const h = req.headers.get("authorization") || "", token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
@@ -69,17 +104,102 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
   if (accounts.length > 2000) return json(413, { ok: false, error: "حجم مزامنة الحسابات أكبر من الحد المسموح." });
   for (const item of accounts) {
     const a = item as Record<string, unknown>;
-    if (!/^[0-9a-f-]{36}$/i.test(String(a.source_user_id || "")) || !/^[A-Za-z0-9_.-]{1,80}$/.test(String(a.username || "")) || !/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(String(a.password_hash || "")) || typeof a.active !== "boolean" || !Array.isArray(a.roles) || !Array.isArray(a.permissions)) return json(400, { ok: false, error: "بيانات حساب غير صالحة." });
+    const username = String(a.username || "");
+    if (!/^[0-9a-f-]{36}$/i.test(String(a.source_user_id || "")) || !username.trim() || username.length > 80 ||
+        /[\u0000-\u001f]/.test(username) || !/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(String(a.password_hash || "")) ||
+        typeof a.active !== "boolean" || !Array.isArray(a.roles) || !Array.isArray(a.permissions)) {
+      return json(400, { ok: false, error: "بيانات حساب غير صالحة." });
+    }
   }
   const { data: store, error: storeError } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
   if (storeError || !store?.store_id) return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
   if (accounts.length) {
-    const rows = accounts.map((a: Record<string, unknown>) => ({ source_user_id: a.source_user_id, username: a.username, display_name: String(a.display_name || a.username).slice(0,160), password_hash: a.password_hash, active: a.active, roles: a.roles, permissions: a.permissions, source_updated_at: a.source_updated_at || new Date().toISOString(), synced_at: new Date().toISOString() }));
+    const ids = accounts.map((a: Record<string, unknown>) => String(a.source_user_id));
+    const { data: previous } = await db.from("cloud_accounts").select("source_user_id,password_hash,active,roles,permissions").in("source_user_id", ids);
+    const oldById = new Map((previous || []).map((row: Record<string, unknown>) => [String(row.source_user_id), row]));
+    const revokeIds: string[] = [];
+    const rows = accounts.map((a: Record<string, unknown>) => {
+      const old = oldById.get(String(a.source_user_id)) as Record<string, unknown> | undefined;
+      if (old && (old.password_hash !== a.password_hash || old.active !== a.active ||
+          JSON.stringify(old.roles || []) !== JSON.stringify(a.roles || []) ||
+          JSON.stringify(old.permissions || []) !== JSON.stringify(a.permissions || []))) revokeIds.push(String(a.source_user_id));
+      return {
+        source_user_id: a.source_user_id, username: a.username,
+        display_name: String(a.display_name || a.username).slice(0, 160),
+        password_hash: a.password_hash, active: a.active, roles: a.roles, permissions: a.permissions,
+        source_updated_at: a.source_updated_at || new Date().toISOString(), synced_at: new Date().toISOString()
+      };
+    });
     const { error } = await db.from("cloud_accounts").upsert(rows, { onConflict: "source_user_id" });
     if (error) return json(503, { ok: false, error: "تعذر حفظ حسابات Windows في السحابة." });
+    if (revokeIds.length) await db.from("cloud_sessions").update({ revoked_at: new Date().toISOString() })
+      .in("source_user_id", revokeIds).is("revoked_at", null);
   }
   return json(200, { ok: true, data: { synced: accounts.length, storeId: store.store_id } });
 }
+
+async function authenticatedSession(req: Request) {
+  const h = req.headers.get("authorization") || "", token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+  if (!token) return null;
+  const { data: session } = await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id")
+    .eq("access_token_hash", digest(token)).is("revoked_at", null).gt("expires_at", new Date().toISOString()).maybeSingle();
+  if (!session) return null;
+  const { data: account } = await db.from("cloud_accounts").select("active,permissions")
+    .eq("source_user_id", session.source_user_id).maybeSingle();
+  if (!account?.active) return null;
+  return { ...session, accountId: session.source_user_id, permissions: account.permissions || [] };
+}
+async function appendEvent(body: Record<string, unknown>, req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  const event = (body.event && typeof body.event === "object" ? body.event : {}) as Record<string, unknown>;
+  if (String(event.store_id || "") !== String(session.store_id) || String(event.device_id || "") !== String(session.device_id) ||
+      !String(event.operation_id || "") || !String(event.entity_type || "") || !String(event.event_type || "") ||
+      !event.payload || typeof event.payload !== "object" || Array.isArray(event.payload)) return json(400, { ok: false, error: "غلاف عملية المزامنة غير صالح." });
+  const type = String(event.event_type);
+  let required = "";
+  if (type === "product.created") required = "products.create";
+  else if (type === "product.deleted") required = "products.delete";
+  else if (type.startsWith("product.")) required = "products.update";
+  else if (type === "customer.created") required = "customers.create";
+  else if (type.startsWith("customer.")) required = "customers.update";
+  else if (type === "sale.created" || type === "sale.updated") required = "sales.create";
+  else if (type === "sale.cancelled") required = "sales.cancel";
+  else if (type === "return.created" || type === "product.returned") required = "sales.return";
+  else if (type === "expense.created") required = "expenses.create";
+  else if (type === "expense.cancelled") required = "expenses.delete";
+  else if (type === "stock.adjusted") required = "inventory.adjust";
+  else if (type.startsWith("category.") || type.startsWith("unit.")) required = "products.update";
+  if (required && !(session.permissions as string[]).includes(required)) return json(403, { ok: false, error: "لا تملك صلاحية مزامنة هذا النوع من العمليات." });
+  const { data, error } = await db.rpc("append_sync_event", {
+    p_store_id: session.store_id, p_device_id: session.device_id, p_operation_id: String(event.operation_id),
+    p_entity_type: String(event.entity_type), p_entity_id: event.entity_id ? String(event.entity_id) : null,
+    p_event_type: type, p_schema_version: Number(event.schema_version || 1),
+    p_aggregate_version: event.aggregate_version == null ? null : Number(event.aggregate_version),
+    p_payload: event.payload, p_actor_user_id: session.accountId,
+    p_created_at: event.created_at || new Date().toISOString(), p_bootstrap_token: event.bootstrap_token || null
+  });
+  if (error) return json(409, { ok: false, error: "تعذر قبول عملية المزامنة.", code: error.message.includes("BOOTSTRAP_BARRIER_ACTIVE") ? "BOOTSTRAP_BARRIER_ACTIVE" : "SYNC_REJECTED" });
+  return json(200, { ok: true, event: Array.isArray(data) ? data[0] : data });
+}
+async function pullEvents(body: Record<string, unknown>, req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  if (String(body.storeId || session.store_id) !== String(session.store_id)) return json(403, { ok: false, error: "المتجر غير مطابق للجلسة." });
+  const after = Math.max(0, Number(body.after || 0)), limit = Math.min(200, Math.max(1, Number(body.limit || 100)));
+  if (!Number.isSafeInteger(after) || !Number.isSafeInteger(limit)) return json(400, { ok: false, error: "مؤشر المزامنة غير صالح." });
+  const { data: events, error } = await db.from("sync_events").select("*").eq("store_id", session.store_id)
+    .gt("sequence", after).order("sequence", { ascending: true }).limit(limit);
+  if (error) return json(503, { ok: false, error: "تعذر قراءة أحداث المزامنة." });
+  let nextCursor = after;
+  if (events?.length) nextCursor = Number(events[events.length - 1].sequence);
+  else {
+    const { data: sequence } = await db.from("sync_store_sequences").select("last_sequence").eq("store_id", session.store_id).maybeSingle();
+    nextCursor = Math.max(after, Number(sequence?.last_sequence || 0));
+  }
+  return json(200, { ok: true, events: events || [], nextCursor });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json(405, { ok: false, error: "Method not allowed" });
@@ -90,6 +210,8 @@ Deno.serve(async (req: Request) => {
   try { body = JSON.parse(raw); } catch { return json(400, { ok: false, error: "Invalid JSON." }); }
   const action = String(body.action || "");
   if (action === "sync_accounts") return await syncAccounts(body, req, raw);
+  if (action === "append") return await appendEvent(body, req);
+  if (action === "pull") return await pullEvents(body, req);
   if (action === "login") return await login(body, req);
   if (action === "refresh") return await refresh(body);
   if (action === "me") return await me(req);
