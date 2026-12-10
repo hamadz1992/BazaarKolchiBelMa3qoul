@@ -109,7 +109,7 @@ function normalizeRelayOperation(event) {
 }
 
 export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) {
-  let applied = 0, pages = 0;
+  let applied = 0, pages = 0, hasMore = false;
   while (pages < 25) {
     const pulled = await signedCloudRequest('pull_windows_events', { limit: 100, throughSequence });
     if (pulled.skipped) return pulled;
@@ -136,8 +136,10 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
       applied++;
     }
     pages++;
-    if (events.length < 100) break;
+    hasMore = events.length === 100;
+    if (!hasMore) break;
   }
+  if (hasMore) throw new Error('Cloud relay backlog exceeds 2500 events; snapshot is paused until the backlog is drained.');
   return { applied, pages };
 }
 export async function syncCloudStoreSnapshot() {
