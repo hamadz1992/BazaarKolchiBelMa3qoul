@@ -51,16 +51,6 @@ async function login(body: Record<string, unknown>, req: Request) {
   if (error) return json(503, { ok: false, error: "خدمة الدخول غير متاحة حالياً." });
   const passwordMatches = verifyPassword(password, account?.password_hash || DUMMY_PASSWORD_HASH);
   if (!account || !account.active || !passwordMatches) {
-    console.warn("[mobile-login] rejected", {
-      accountFound: Boolean(account),
-      accountActive: Boolean(account?.active),
-      hashFormatValid: /^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(account?.password_hash || ""),
-      passwordMatches,
-      scryptRuntimeSelfTest: verifyPassword("bazaar-scrypt-compatibility-check", "scrypt:00112233445566778899aabbccddeeff:0e86178dc64b8a6adebae4f90386bbcc6e8284bdc0baa0c67cc0a64eef29ff3ddd26f6b6029cbc8e3229006ad4537564f1fa84bf65ed044e640dac00c0a9c9ee"),
-      scryptRuntimeTestActual: scryptSync("bazaar-scrypt-compatibility-check", "00112233445566778899aabbccddeeff", 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("hex"),
-      passwordLengthValid: /^\d{4,15}$/.test(password),
-      passwordCodePointClasses: Array.from(password).map(ch => { const cp = ch.codePointAt(0) || 0; return cp >= 48 && cp <= 57 ? "ascii-digit" : cp >= 0x0660 && cp <= 0x0669 ? "arabic-digit" : cp >= 0x06F0 && cp <= 0x06F9 ? "persian-digit" : "other"; })
-    });
     await recordFailure(keys);
     return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
   }
