@@ -11,6 +11,8 @@ const server = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
 const syncMigration = fs.readFileSync(path.join(root, 'database', 'migrations', '003_auth_sync.sql'), 'utf8');
 const financialMigration = fs.readFileSync(path.join(root, 'database', 'migrations', '017_financial_audit_hardening.sql'), 'utf8');
 const expenses = fs.readFileSync(path.join(root, 'server', 'expenses.mjs'), 'utf8');
+const cloudSync = fs.readFileSync(path.join(root, 'server', 'cloud-account-sync.mjs'), 'utf8');
+const sync = fs.readFileSync(path.join(root, 'server', 'sync.mjs'), 'utf8');
 
 test('Electron main and POS windows are sandboxed', () => {
   assert.match(main, /contextIsolation:\s*true/);
@@ -152,4 +154,22 @@ test('handler initializes request ids before routing', () => {
   const server = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
   assert.match(server, /ensureRequestId\(req\);\s*return runWithRequestContext\([\s\S]*?applyCors\(req,res\)/);
   assert.match(server, /console\.error\(\`\[api\]\[\$\{req\.requestId\}\]/);
+});
+
+
+test('Supabase relay updates are normalized into authorized Windows product and customer updates', () => {
+  assert.match(cloudSync, /event\.event_type === 'product\.updated' \? 'product_update'/);
+  assert.match(cloudSync, /event\.event_type === 'customer\.updated' \? 'customer_update'/);
+  assert.match(cloudSync, /products\.update/);
+  assert.match(cloudSync, /customers\.update/);
+  assert.match(sync, /product_update: 'products\.update'/);
+  assert.match(sync, /customer_update: 'customers\.update'/);
+  assert.match(sync, /updateProduct\(payload\.id, payload, userId, client\)/);
+  assert.match(sync, /updateCustomer\(payload\.id, payload, userId, client\)/);
+});
+
+test('Windows desktop periodically drains Supabase relay events while running', () => {
+  assert.match(server, /syncCloudEventsFromRelay\(\)/);
+  assert.match(server, /syncCloudStoreSnapshot\(\)/);
+  assert.match(server, /setInterval\(async\(\)=>\{[\s\S]*?5\*60\*1000\)/);
 });
