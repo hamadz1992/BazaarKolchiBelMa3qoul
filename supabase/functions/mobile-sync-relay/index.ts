@@ -295,6 +295,33 @@ async function cloudBootstrap(req: Request) {
   return json(200, { ok: true, data });
 }
 
+
+async function pullWindowsEvents(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
+  const { data: state } = await db.from("cloud_sync_state").select("last_applied_sequence").eq("singleton", true).single();
+  const after = Math.max(0, Number(body.after ?? state?.last_applied_sequence ?? 0));
+  const limit = Math.min(200, Math.max(1, Number(body.limit || 100)));
+  if (!Number.isSafeInteger(after) || !Number.isSafeInteger(limit)) return json(400, { ok: false, error: "مؤشر Windows غير صالح." });
+  const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
+  const { data: events, error } = await db.from("sync_events").select("*").eq("store_id", store.store_id)
+    .gt("sequence", after).order("sequence", { ascending: true }).limit(limit);
+  if (error) return json(503, { ok: false, error: "تعذر قراءة أحداث Windows." });
+  return json(200, { ok: true, data: { after, events: events || [], nextCursor: events?.length ? Number(events[events.length - 1].sequence) : after } });
+}
+async function ackWindowsEvents(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
+  const sequence = Number(body.sequence);
+  if (!Number.isSafeInteger(sequence) || sequence < 0) return json(400, { ok: false, error: "مؤشر Windows غير صالح." });
+  const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
+  const { data: high } = await db.from("sync_store_sequences").select("last_sequence").eq("store_id", store.store_id).maybeSingle();
+  if (sequence > Number(high?.last_sequence || 0)) return json(409, { ok: false, error: "لا يمكن تأكيد أحداث لم تُسجل." });
+  const { data: current } = await db.from("cloud_sync_state").select("last_applied_sequence").eq("singleton", true).single();
+  const next = Math.max(sequence, Number(current?.last_applied_sequence || 0));
+  const { error } = await db.from("cloud_sync_state").upsert({ singleton: true, last_applied_sequence: next, updated_at: new Date().toISOString() }, { onConflict: "singleton" });
+  if (error) return json(503, { ok: false, error: "تعذر حفظ مؤشر Windows." });
+  return json(200, { ok: true, data: { lastAppliedSequence: next } });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const requestUrl = new URL(req.url);
@@ -311,6 +338,8 @@ Deno.serve(async (req: Request) => {
   if (action === "begin_snapshot") return await beginSnapshot(req, raw);
   if (action === "complete_snapshot") return await completeSnapshot(body, req, raw);
   if (action === "abort_snapshot") return await abortSnapshot(body, req, raw);
+  if (action === "pull_windows_events") return await pullWindowsEvents(body, req, raw);
+  if (action === "ack_windows_events") return await ackWindowsEvents(body, req, raw);
   if (action === "append") return await appendEvent(body, req);
   if (action === "pull") return await pullEvents(body, req);
   if (action === "login") return await login(body, req);
