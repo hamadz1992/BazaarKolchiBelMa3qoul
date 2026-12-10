@@ -14,7 +14,7 @@ const tag = `SYNC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 let productId;
 let saleId;
 let relayProductId;
-let relayCustomerId;
+let relayCustomerId;\nlet relayCreateProductId;
 const operationId = `${tag}-SALE`;
 
 async function cleanup() {
@@ -28,7 +28,7 @@ async function cleanup() {
       await query(`DELETE FROM sales WHERE id=$1`, [saleId]);
     }
     await query(`DELETE FROM sync_events WHERE device_id=$1 OR operation_id=$2`, [tag, operationId]);
-    if (relayCustomerId) await query('DELETE FROM customers WHERE id=$1', [relayCustomerId]);
+    if (relayCustomerId) await query('DELETE FROM customers WHERE id=$1', [relayCustomerId]);\n    if (relayCreateProductId) {\n      await query('DELETE FROM stock_movements WHERE product_id=$1', [relayCreateProductId]);\n      await query('DELETE FROM products WHERE id=$1', [relayCreateProductId]);\n    }
     if (relayProductId) {
       await query('DELETE FROM stock_movements WHERE product_id=$1', [relayProductId]);
       await query('DELETE FROM products WHERE id=$1', [relayProductId]);
@@ -155,6 +155,49 @@ test('relay product and customer update operations persist changes exactly once'
   assert.equal(savedCustomer.note, customerPayload.note);
 });
 
+
+
+test('relay product create reconciles an existing stable product ID instead of failing the primary key', async () => {
+  relayCreateProductId = crypto.randomUUID();
+  await query(`
+    INSERT INTO products(id,name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
+    VALUES($1,$2,$3,10,50,1,0,true)`,
+    [relayCreateProductId, `${tag}-existing-product`, `${tag}-existing-barcode`]);
+
+  const operation = `${tag}-PRODUCT-CREATE-UPSERT`;
+  const payload = {
+    id: relayCreateProductId,
+    name: `${tag}-mobile-product`,
+    barcode: `${tag}-mobile-barcode`,
+    purchasePrice: 15,
+    salePrice: 75,
+    stock: 4,
+    minimumStock: 1,
+    active: true,
+  };
+  const first = await applySyncOperation({
+    deviceId: tag, operationId: operation,
+    entityType: 'product', payload, userId: null,
+  });
+  assert.equal(first.data.applied, true);
+  assert.equal(String(first.data.entityId), relayCreateProductId);
+
+  const retry = await applySyncOperation({
+    deviceId: tag, operationId: operation,
+    entityType: 'product', payload, userId: null,
+  });
+  assert.equal(retry.data.duplicate, true);
+
+  const saved = (await query(
+    'SELECT name,barcode,purchase_price,sale_price,current_stock,minimum_stock FROM products WHERE id=$1',
+    [relayCreateProductId])).rows[0];
+  assert.equal(saved.name, payload.name);
+  assert.equal(saved.barcode, payload.barcode);
+  assert.equal(Number(saved.purchase_price), 15);
+  assert.equal(Number(saved.sale_price), 75);
+  assert.equal(Number(saved.current_stock), 4);
+  assert.equal(Number(saved.minimum_stock), 1);
+});
 
 test.after(cleanup);
 
