@@ -176,6 +176,40 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
   const required = requiredByEntity[entityType] || "";
   if (!required || !(allowedTypes[entityType] || []).includes(type)) return json(400, { ok: false, error: "نوع عملية الهاتف غير مدعوم." });
   if (!(session.permissions as string[]).includes(required)) return json(403, { ok: false, error: "لا تملك صلاحية مزامنة هذا النوع من العمليات." });
+  const payload = event.payload as Record<string, unknown>;
+  const entityId = String(event.entity_id || "");
+  let validPayload = false;
+  if (entityType === "product") {
+    const product = (payload.product && typeof payload.product === "object" ? payload.product : {}) as Record<string, unknown>;
+    validPayload = String(product.id || "") === entityId && Boolean(String(product.name || "").trim()) &&
+      Number.isFinite(Number(product.current_stock)) && Number(product.current_stock) >= 0 &&
+      Array.isArray(payload.barcodes || []);
+  } else if (entityType === "customer") {
+    const customer = (payload.customer && typeof payload.customer === "object" ? payload.customer : {}) as Record<string, unknown>;
+    validPayload = String(customer.id || "") === entityId && Boolean(String(customer.name || "").trim());
+  } else if (entityType === "sale") {
+    const sale = (payload.sale && typeof payload.sale === "object" ? payload.sale : {}) as Record<string, unknown>;
+    const items = Array.isArray(payload.items) ? payload.items as Record<string, unknown>[] : [];
+    const payments = Array.isArray(payload.payments) ? payload.payments as Record<string, unknown>[] : [];
+    const paid = Number(sale.paid || 0);
+    const paymentTotal = payments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    validPayload = String(sale.id || "") === entityId && Boolean(String(sale.invoice_number || "").trim()) &&
+      items.length > 0 && payments.length > 0 && items.every(item => Boolean(item.saleItemId && item.productId) &&
+        Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0 &&
+        Number.isFinite(Number(item.unitPrice)) && Number(item.unitPrice) >= 0) &&
+      payments.every(item => Boolean(item.id) && Number.isFinite(Number(item.amount)) && Number(item.amount) >= 0) &&
+      Number.isFinite(paid) && Math.round(paymentTotal * 100) === Math.round(paid * 100);
+  } else if (entityType === "customer_payment") {
+    const payment = (payload.payment && typeof payload.payment === "object" ? payload.payment : {}) as Record<string, unknown>;
+    validPayload = Boolean(payload.customerId) && String(payment.id || "") === entityId &&
+      Number.isFinite(Number(payment.amount)) && Number(payment.amount) > 0;
+  } else if (entityType === "return") {
+    const ret = (payload.return && typeof payload.return === "object" ? payload.return : {}) as Record<string, unknown>;
+    const items = Array.isArray(payload.items) ? payload.items as Record<string, unknown>[] : [];
+    validPayload = String(ret.id || "") === entityId && Boolean(payload.saleId) && items.length > 0 &&
+      items.every(item => Boolean(item.saleItemId) && Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0);
+  }
+  if (!validPayload) return json(400, { ok: false, error: "محتوى عملية المزامنة غير صالح." });
   const { data, error } = await db.rpc("append_sync_event", {
     p_store_id: session.store_id, p_device_id: session.device_id, p_operation_id: String(event.operation_id),
     p_entity_type: String(event.entity_type), p_entity_id: event.entity_id ? String(event.entity_id) : null,
