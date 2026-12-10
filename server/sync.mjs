@@ -58,7 +58,17 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
     );
 
     let data = payload || {};
-    if (entityType === 'product') data = await createProduct(payload || {}, userId, client);
+    if (entityType === 'product') {
+      // A relay create may arrive after the same product ID was already
+      // materialized locally (for example by an earlier snapshot). Treat the
+      // stable entity ID as an upsert key instead of failing on products_pkey.
+      const existingProduct = payload?.id
+        ? await client.query('SELECT id FROM products WHERE id=$1 FOR UPDATE', [payload.id])
+        : { rows: [] };
+      data = existingProduct.rows[0]
+        ? await updateProduct(payload.id, payload || {}, userId, client)
+        : await createProduct(payload || {}, userId, client);
+    }
     else if (entityType === 'customer') data = await createCustomer(payload || {}, client);
     else if (entityType === 'product_update') data = await updateProduct(payload.id, payload, userId, client);
     else if (entityType === 'customer_update') data = await updateCustomer(payload.id, payload, userId, client);
