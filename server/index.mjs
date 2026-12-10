@@ -346,6 +346,11 @@ discoverySocket.on('message',(msg,rinfo)=>{
 });
 discoverySocket.on('error',err=>console.error(`[api] LAN discovery error: ${err.message}`));
 discoverySocket.bind(discoveryPort,'0.0.0.0',()=>console.log(`[api] Bazaar LAN discovery listening on UDP ${discoveryPort}`));
+const cloudSyncTimer=setInterval(async()=>{
+  try{await syncCloudAccounts();const result=await syncCloudStoreSnapshot();if(result?.synced)console.log('[cloud-sync] periodic snapshot synchronized',result.counts);}
+  catch(error){console.error('[cloud-sync] periodic sync failed:',error?.message||error);}
+},5*60*1000);
+cloudSyncTimer.unref?.();
 server.listen(port,host,()=>{
   const protocol=tlsEnabled?'https':'http';
   console.log(`Bazaar API listening on ${protocol}://${host}:${port}${tlsEnabled?' (TLS enabled)':' (LAN enabled)'}`);
@@ -359,6 +364,7 @@ async function gracefulShutdown(signal){
   shuttingDown=true;
   console.log(`[api] shutting down (${signal})...`);
   stopBackupScheduler();
+  clearInterval(cloudSyncTimer);
   try{discoverySocket.close();}catch{}
   server.close(async()=>{
     try{await pool.end();}
