@@ -13,6 +13,7 @@ const financialMigration = fs.readFileSync(path.join(root, 'database', 'migratio
 const expenses = fs.readFileSync(path.join(root, 'server', 'expenses.mjs'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(root, 'server', 'cloud-account-sync.mjs'), 'utf8');
 const sync = fs.readFileSync(path.join(root, 'server', 'sync.mjs'), 'utf8');
+const relayFunction = fs.readFileSync(path.join(root, 'supabase', 'functions', 'mobile-sync-relay', 'index.ts'), 'utf8');
 
 test('Electron main and POS windows are sandboxed', () => {
   assert.match(main, /contextIsolation:\s*true/);
@@ -173,3 +174,11 @@ test('Windows desktop periodically drains Supabase relay events while running', 
   assert.match(server, /syncCloudStoreSnapshot\(\)/);
   assert.match(server, /setInterval\(async\(\)=>\{[\s\S]*?5\*60\*1000\)/);
 });
+
+
+test('mobile relay login failures do not log password or hash diagnostics', () => {
+  assert.doesNotMatch(relayFunction, /console\\.(?:log|warn|error)\\([^\\n]*(?:passwordMatches|passwordCodePointClasses|scryptRuntime|password_hash)/);
+  assert.doesNotMatch(relayFunction, /scryptRuntimeSelfTest|scryptRuntimeTestActual|passwordCodePointClasses/);
+  assert.match(relayFunction, /return json\\(401, \\{ ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة\\." \\}\\);/);
+});
+
