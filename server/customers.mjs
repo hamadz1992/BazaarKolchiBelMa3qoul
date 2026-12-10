@@ -77,7 +77,7 @@ export async function rebalanceCustomerPaymentsTx(client,customerId){
 
 export async function listCustomers(search='',status='active'){const active=status==='inactive'?false:true;return (await query(`SELECT id,name,phone,address,note,is_default,active,created_at,updated_at FROM customers WHERE active=$1 AND is_default=false AND ($2='' OR name ILIKE $3 OR COALESCE(phone,'') ILIKE $3) ORDER BY name`,[active,search.trim(),`%${search.trim()}%`])).rows;}
 export async function createCustomer(d, client=null){const db=client||{query}; return (await db.query(`INSERT INTO customers(id,name,phone,address,note,is_default,active) VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5,false,true) RETURNING *`,[d.id||null,String(d.name||'').trim(),d.phone||null,d.address||null,d.note||null])).rows[0];}
-export async function updateCustomer(id,d,client=null){const db=client||{query};return (await db.query(`UPDATE customers SET name=COALESCE($1,name),phone=$2,address=$3,note=$4,updated_at=now() WHERE id=$5 RETURNING *`,[d.name||null,d.phone||null,d.address||null,d.note||null,id])).rows[0];}
+export async function updateCustomer(id,d,userId=null,client=null){const db=client||{query};return (await db.query(`UPDATE customers SET name=COALESCE($1,name),phone=$2,address=$3,note=$4,updated_at=now() WHERE id=$5 RETURNING *`,[d.name||null,d.phone||null,d.address||null,d.note||null,id])).rows[0];}
 export async function setCustomerActive(id,active,userId,client=null){
   const work=async c=>{
     const customer=(await c.query(`SELECT id,name,is_default,active FROM customers WHERE id=$1 FOR UPDATE`,[id])).rows[0];
