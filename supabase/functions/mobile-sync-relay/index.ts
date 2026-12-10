@@ -10,7 +10,18 @@ const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false
 const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-signature", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
 function digest(value: string) { return createHash("sha256").update(value, "utf8").digest("hex"); }
-function safeEqualHex(a: string, b: string) { if (!/^[0-9a-f]{64}$/i.test(a) || !/^[0-9a-f]{64}$/i.test(b)) return false; return timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex")); }
+function hexToBytes(value: string): Uint8Array {
+  const bytes = new Uint8Array(value.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+function safeEqualHex(a: string, b: string) {
+  if (!/^[0-9a-f]{64}$/i.test(a) || !/^[0-9a-f]{64}$/i.test(b)) return false;
+  return timingSafeEqual(hexToBytes(a), hexToBytes(b));
+}
 function verifyPassword(password: string, encoded: string) { const m = /^scrypt:([0-9a-f]{32}):([0-9a-f]{128})$/i.exec(encoded || ""); if (!m) return false; return safeEqualHex(scryptSync(password, m[1], 64).toString("hex"), m[2]); }
 function makeToken() { return randomBytes(32).toString("base64url"); }
 async function verifyWindowsSignature(req: Request, rawBody: string) {
