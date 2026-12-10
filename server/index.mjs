@@ -389,7 +389,8 @@ async function gracefulShutdown(signal){
   shuttingDown=true;
   console.log(`[api] shutting down (${signal})...`);
   stopBackupScheduler();
-  clearInterval(cloudEventSyncTimer);\n  clearInterval(cloudSnapshotSyncTimer);
+  clearInterval(cloudEventSyncTimer);
+  clearInterval(cloudSnapshotSyncTimer);
   try{discoverySocket.close();}catch{}
   server.close(async()=>{
     try{await pool.end();}
