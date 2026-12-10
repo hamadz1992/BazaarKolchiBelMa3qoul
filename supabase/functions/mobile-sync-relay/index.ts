@@ -22,7 +22,12 @@ function safeEqualHex(a: string, b: string) {
   if (!/^[0-9a-f]+$/i.test(a) || !/^[0-9a-f]+$/i.test(b) || a.length !== b.length || a.length % 2 !== 0) return false;
   return timingSafeEqual(hexToBytes(a), hexToBytes(b));
 }
-function verifyPassword(password: string, encoded: string) { const m = /^scrypt:([0-9a-f]{32}):([0-9a-f]{128})$/i.exec(encoded || ""); if (!m) return false; return safeEqualHex(scryptSync(password, m[1], 64).toString("hex"), m[2]); }
+function normalizePasswordDigits(value: string) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch =>
+    String(ch.charCodeAt(0) >= 0x06F0 ? ch.charCodeAt(0) - 0x06F0 : ch.charCodeAt(0) - 0x0660)
+  );
+}
+function verifyPassword(password: string, encoded: string) { const m = /^scrypt:([0-9a-f]{32}):([0-9a-f]{128})$/i.exec(encoded || ""); if (!m) return false; return safeEqualHex(scryptSync(password, m[1], 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("hex"), m[2]); }
 function makeToken() { return randomBytes(32).toString("base64url"); }
 async function verifyWindowsSignature(req: Request, rawBody: string) {
   if (!syncSecret) return false;
@@ -36,7 +41,7 @@ async function clearFailures(keys: string[]) { for (const key of keys) await db.
 function requestIp(req: Request) { const forwarded = req.headers.get("x-forwarded-for") || ""; return (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || forwarded.split(",").at(-1) || "unknown").trim().slice(0, 80); }
 async function login(body: Record<string, unknown>, req: Request) {
   const username = String(body.username || "").trim().slice(0, 80);
-  const password = String(body.password || "");
+  const password = normalizePasswordDigits(String(body.password || ""));
   const deviceId = String(body.deviceId || "").trim().slice(0, 120);
   if (!username || !/^\d{4,15}$/.test(password)) return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
   if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400, { ok: false, error: "معرّف الجهاز غير صالح." });
@@ -51,7 +56,10 @@ async function login(body: Record<string, unknown>, req: Request) {
       accountActive: Boolean(account?.active),
       hashFormatValid: /^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(account?.password_hash || ""),
       passwordMatches,
-      passwordLengthValid: /^\\d{4,15}$/.test(password)
+      scryptRuntimeSelfTest: verifyPassword("bazaar-scrypt-compatibility-check", "scrypt:00112233445566778899aabbccddeeff:0e86178dc64b8a6adebae4f90386bbcc6e8284bdc0baa0c67cc0a64eef29ff3ddd26f6b6029cbc8e3229006ad4537564f1fa84bf65ed044e640dac00c0a9c9ee"),
+      scryptRuntimeTestActual: scryptSync("bazaar-scrypt-compatibility-check", "00112233445566778899aabbccddeeff", 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("hex"),
+      passwordLengthValid: /^\d{4,15}$/.test(password),
+      passwordCodePointClasses: Array.from(password).map(ch => { const cp = ch.codePointAt(0) || 0; return cp >= 48 && cp <= 57 ? "ascii-digit" : cp >= 0x0660 && cp <= 0x0669 ? "arabic-digit" : cp >= 0x06F0 && cp <= 0x06F9 ? "persian-digit" : "other"; })
     });
     await recordFailure(keys);
     return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
