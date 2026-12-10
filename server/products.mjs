@@ -55,7 +55,7 @@ export async function createProduct(d,userId,client=null){
     const cat=d.categoryId||(d.category? (await c.query(`SELECT id FROM categories WHERE name=$1 LIMIT 1`,[d.category])).rows[0]?.id:null);
     const unit=d.unitId||(d.unit? (await c.query(`SELECT id FROM units WHERE name=$1 LIMIT 1`,[d.unit])).rows[0]?.id:null);
     const barcode=d.barcode||await generateUniqueBarcode(c);
-    const r=await c.query(`INSERT INTO products(barcode,name,category_id,unit_id,purchase_price,sale_price,current_stock,minimum_stock,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,true)) RETURNING *`,[barcode,d.name,cat||null,unit||null,Number(d.purchasePrice||0),Number(d.salePrice||0),Number(d.stock||0),Number(d.minimumStock||0),d.active]);
+    const r=await c.query(`INSERT INTO products(id,barcode,name,category_id,unit_id,purchase_price,sale_price,current_stock,minimum_stock,active) VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,true)) RETURNING *`,[d.id||null,barcode,d.name,cat||null,unit||null,Number(d.purchasePrice||0),Number(d.salePrice||0),Number(d.stock||0),Number(d.minimumStock||0),d.active]);
     await normalizeExtraBarcodes(c,r.rows[0].id,barcode,d.barcodes||[]);
     if(Number(d.stock||0)!==0)await c.query(`INSERT INTO stock_movements(product_id,type,quantity,note,user_id) VALUES($1,'OPENING',$2,'رصيد افتتاحي',$3)`,[r.rows[0].id,Number(d.stock||0),userId]);
     return {...r.rows[0],barcodes:[barcode,...(d.barcodes||[])]};

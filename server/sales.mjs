@@ -76,7 +76,7 @@ export async function createSale(payload, client = null) {
       if (isDirectAmount) {
         const lineTotal = money(unitPrice * quantity);
         subtotal += lineTotal;
-        normalized.push({ productId: null, name: raw.name || 'مبلغ مباشر', barcode: raw.barcode || null, unitPrice, purchasePrice: 0, quantity, lineTotal, itemType: 'direct_amount' });
+        normalized.push({ id: raw.saleItemId || raw.id || null, productId: null, name: raw.name || 'مبلغ مباشر', barcode: raw.barcode || null, unitPrice, purchasePrice: 0, quantity, lineTotal, itemType: 'direct_amount' });
         continue;
       }
 
@@ -100,7 +100,7 @@ export async function createSale(payload, client = null) {
 
       const lineTotal = money(authoritativeUnitPrice * quantity);
       subtotal += lineTotal;
-      normalized.push({ productId: p.id, name: p.name, barcode: p.barcode, unitPrice: authoritativeUnitPrice, purchasePrice: Number(p.purchase_price), quantity, lineTotal, itemType: 'product' });
+      normalized.push({ id: raw.saleItemId || raw.id || null, productId: p.id, name: p.name, barcode: p.barcode, unitPrice: authoritativeUnitPrice, purchasePrice: Number(p.purchase_price), quantity, lineTotal, itemType: 'product' });
     }
 
     const discount = money(payload.discount);
@@ -114,10 +114,10 @@ export async function createSale(payload, client = null) {
     const settlement = await calculateCustomerSettlementTx(client, { customerId, isDefaultCustomer, total, paid });
 
     const sale = await client.query(`
-      INSERT INTO sales (invoice_number,customer_id,user_id,payment_method,subtotal,discount,total,paid,change_amount,status)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'completed')
+      INSERT INTO sales (id,invoice_number,customer_id,user_id,payment_method,subtotal,discount,total,paid,change_amount,status)
+      VALUES (COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5,$6,$7,$8,$9,$10,'completed')
       RETURNING *`, [
-      invoiceNumber, customerId, payload.userId || null, payload.paymentMethod || 'cash',
+      payload.id || null, invoiceNumber, customerId, payload.userId || null, payload.paymentMethod || 'cash',
       subtotal, discount, total, paid, settlement.actualChangeAmount
     ]);
     const saleRow = sale.rows[0];
@@ -125,9 +125,9 @@ export async function createSale(payload, client = null) {
     for (const item of normalized) {
       const inserted = await client.query(`
         INSERT INTO sale_items
-          (sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-        RETURNING id`, [saleRow.id, item.productId, item.name, item.barcode, item.unitPrice, item.purchasePrice, item.quantity, item.lineTotal, item.itemType]);
+          (id,sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
+        VALUES (COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        RETURNING id`, [item.id || null, saleRow.id, item.productId, item.name, item.barcode, item.unitPrice, item.purchasePrice, item.quantity, item.lineTotal, item.itemType]);
 
       if (item.itemType === 'product') {
         await client.query(`UPDATE products SET current_stock = current_stock - $1, updated_at = now() WHERE id = $2`, [item.quantity, item.productId]);

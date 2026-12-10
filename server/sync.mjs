@@ -62,9 +62,9 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
       const { invoiceNumber: _ignoredInvoiceNumber, ...salePayload } = payload || {};
       data = await createSale({ ...salePayload, userId }, client);
     } else if (entityType === 'customer_payment') {
-      data = await addCustomerPayment(payload.customerId, payload.amount, payload.note, userId, client);
+      data = await addCustomerPayment(payload.customerId, payload.amount, payload.note, userId, client, payload.paymentId || null);
     } else if (entityType === 'return') {
-      data = await createReturn(payload.saleId, payload.items, payload.reason, userId, client);
+      data = await createReturn(payload.saleId, payload.items, payload.reason, userId, client, payload.returnId || null);
     } else if (entityType === 'inventory_adjustment') {
       data = await adjustStock(payload.productId, payload.quantity, payload.type, payload.note, userId, client);
     } else if (entityType === 'expense') {
