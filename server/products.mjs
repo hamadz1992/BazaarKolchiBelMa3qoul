@@ -62,8 +62,8 @@ export async function createProduct(d,userId,client=null){
   };
   return withOptionalTransaction(client,work);
 }
-export async function updateProduct(id,d,userId){
-  return withTransaction(async c=>{
+export async function updateProduct(id,d,userId,client=null){
+  const work=async c=>{
     const old=await c.query(`SELECT * FROM products WHERE id=$1 FOR UPDATE`,[id]);
     if(!old.rows[0]){const e=new Error('المنتج غير موجود.');e.statusCode=404;throw e;}
     const stock=d.stock===undefined?Number(old.rows[0].current_stock):Number(d.stock);
@@ -75,7 +75,8 @@ export async function updateProduct(id,d,userId){
     const diff=stock-Number(old.rows[0].current_stock);if(diff)await c.query(`INSERT INTO stock_movements(product_id,type,quantity,note,user_id) VALUES($1,$2,$3,'تعديل مباشر للرصيد',$4)`,[id,diff>0?'ADJUSTMENT_IN':'ADJUSTMENT_OUT',diff,userId]);
     const extras=(await c.query(`SELECT barcode FROM product_barcodes WHERE product_id=$1 ORDER BY barcode`,[id])).rows.map(x=>x.barcode);
     return {...r.rows[0],barcodes:[primary,...extras]};
-  });
+  };
+  return withOptionalTransaction(client,work);
 }
 
 export async function deleteProduct(id, userId) {
