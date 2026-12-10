@@ -27,7 +27,7 @@ async function login(body: Record<string, unknown>, req: Request) {
   const username = String(body.username || "").trim().slice(0, 80);
   const password = String(body.password || "");
   const deviceId = String(body.deviceId || "").trim().slice(0, 120);
-  if (!username || !/^\d{2,6}$/.test(password)) return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
+  if (!username || !/^\d{4,15}$/.test(password)) return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
   if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400, { ok: false, error: "معرّف الجهاز غير صالح." });
   const keys = ["u:" + username.toLowerCase(), "ip:" + requestIp(req)];
   if (await attemptBlocked(keys[0]) || await attemptBlocked(keys[1])) return json(429, { ok: false, error: "محاولات تسجيل الدخول كثيرة. حاول بعد قليل." });

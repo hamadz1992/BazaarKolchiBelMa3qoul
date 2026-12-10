@@ -32,7 +32,7 @@ export default function UsersView(){
 
  const save=async()=>{
    if(!form.name.trim()||!form.username.trim())return;
-   if(form.password && !/^\d{2,6}$/.test(form.password)){window.alert("كلمة المرور يجب أن تتكون من رقمين إلى 6 أرقام.");return;}
+   if(form.password && !/^\d{4,15}$/.test(form.password)){window.alert("كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً.");return;}
    if(!editing&&!form.password.trim()){window.alert('كلمة المرور مطلوبة عند إنشاء مستخدم جديد.');return;}
    try{
      const payload = editing ? { ...form, id: editing } : form;
@@ -74,7 +74,7 @@ const u = await api('/users', {
    <label>الاسم<input autoFocus value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
    <label>اسم المستخدم<input value={form.username} onChange={e=>setForm({...form,username:e.target.value})}/></label>
    <label>الدور<select value={form.role} onChange={e=>setForm({...form,role:e.target.value})}><option>مدير</option><option>موظف</option><option>بائع</option></select></label>
-   <label>كلمة المرور<input type="password" value={form.password} onChange={e=>setForm({...form,password:String(e.target.value).replace(/[^0-9]/g,'').slice(0,6)})} inputMode="numeric" pattern="[0-9]{2,6}" maxLength={6} placeholder={editing?'اتركها فارغة إذا لا تريد تغييرها':'مطلوبة: من رقمين إلى 6 أرقام'}/></label>
+   <label>كلمة المرور<input type="password" value={form.password} onChange={e=>setForm({...form,password:String(e.target.value).replace(/[^0-9]/g,'').slice(0,15)})} inputMode="numeric" pattern="[0-9]{4,15}" maxLength={15} placeholder={editing?'اتركها فارغة إذا لا تريد تغييرها':'مطلوبة: من 4 إلى 15 رقماً'}/></label>
    <div><button className="cancel" onClick={close}>إلغاء</button><button className="save" onClick={save}>حفظ</button></div>
   </div></div>}
  </div>

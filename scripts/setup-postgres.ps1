@@ -128,7 +128,7 @@ try {
 
   $AdminPassword = $env:ADMIN_PASSWORD
   if ([string]::IsNullOrWhiteSpace($AdminPassword)) {
-    $secure = Read-Host 'Enter ADMIN_PASSWORD (exactly 6 digits)' -AsSecureString
+    $secure = Read-Host 'Enter ADMIN_PASSWORD (4 to 15 digits)' -AsSecureString
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try { $AdminPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
   }

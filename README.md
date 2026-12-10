@@ -23,7 +23,7 @@ PostgreSQL هو **المصدر الوحيد للحقيقة** للبيانات ا
 Copy-Item .env.example .env
 ```
 
-ثم ضع `DATABASE_URL`. عند أول تشغيل فقط، يُستخدم `ADMIN_PASSWORD` لإنشاء حساب المدير، ويجب أن يتكون من 6 أرقام. بعد إنشاء الحساب لا يُعاد ضبط كلمة المرور تلقائيًا عند إعادة تشغيل الخادم.
+ثم ضع `DATABASE_URL`. عند أول تشغيل فقط، يُستخدم `ADMIN_PASSWORD` لإنشاء حساب المدير، ويجب أن يتكون من 4 إلى 15 رقماً. بعد إنشاء الحساب لا يُعاد ضبط كلمة المرور تلقائيًا عند إعادة تشغيل الخادم.
 
 التثبيت:
 
@@ -133,12 +133,12 @@ npm run mobile:serve
 
 
 ### Password policy
-Application user passwords and `ADMIN_PASSWORD` are exactly 6 digits.
+Application user passwords and `ADMIN_PASSWORD` contain 4 to 15 digits.
 
 
 ## 0.3.1 Integrity Hardening
 
-This release keeps the existing 6-digit password policy and strengthens runtime integrity: `/api/sync` now performs idempotency locking and the business write in one PostgreSQL transaction, cash sessions are database-enforced as single-open, and the admin bootstrap secret is no longer used to overwrite an existing password. Additional integration/static tests cover these controls.
+This release keeps the existing 4-to-15-digit password policy and strengthens runtime integrity: `/api/sync` now performs idempotency locking and the business write in one PostgreSQL transaction, cash sessions are database-enforced as single-open, and the admin bootstrap secret is no longer used to overwrite an existing password. Additional integration/static tests cover these controls.
 
 Electron remains pinned to `43.2.0` in this release to avoid changing the dependency lockfile without a validated package installation.
 

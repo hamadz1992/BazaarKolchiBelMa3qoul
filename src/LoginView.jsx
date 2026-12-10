@@ -13,7 +13,7 @@ export default function LoginView({ onSuccess }) {
   const submit = async e => {
     e.preventDefault();
     if (!username.trim() || !password) return;
-    if (!/^\d{2,6}$/.test(password)) { setError("كلمة المرور يجب أن تتكون من 6 أرقام بالضبط."); return; }
+    if (!/^\d{4,15}$/.test(password)) { setError("كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً."); return; }
     setBusy(true); setError("");
     try { const result = await login(username.trim(), password); onSuccess?.(result.user); }
     catch (err) { setError(err?.message || "تعذر تسجيل الدخول."); }

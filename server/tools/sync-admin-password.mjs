@@ -6,8 +6,9 @@ const { Pool } = pg;
 const password = String(process.env.ADMIN_PASSWORD || '');
 
 if (!password) throw new Error('ADMIN_PASSWORD غير موجود في .env');
-if (!/^\d{2,6}$/.test(password)) throw new Error('ADMIN_PASSWORD يجب أن تتكون من 6 أرقام فقط.');
-
+if (!/^\d{4,15}$/.test(password)) {
+  throw new Error('ADMIN_PASSWORD يجب أن تتكون من 4 إلى 15 رقماً فقط.');
+}
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL غير موجود في .env');
 

@@ -31,9 +31,9 @@ test('HomeCard does not receive key through props spread', () => {
   assert.doesNotMatch(ui, /HomeCard key=\{card\.key\} \{\.\.\.card\}/);
 });
 
-test('6-digit password policy remains unchanged', () => {
-  assert.match(auth, /\^\\d\{6\}\$/);
-  assert.match(auth, /يجب أن تتكون من 6 أرقام فقط/);
+test('password policy accepts 4 to 15 digits only', () => {
+  assert.match(auth, /\^\\d\{4,15\}\$/);
+  assert.match(auth, /4.*15|15.*4/);
 });
 
 test('HTTP responses carry a request correlation id', () => {
