@@ -14,7 +14,8 @@ const tag = `SYNC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 let productId;
 let saleId;
 let relayProductId;
-let relayCustomerId;\nlet relayCreateProductId;
+let relayCustomerId;
+let relayCreateProductId;
 const operationId = `${tag}-SALE`;
 
 async function cleanup() {
@@ -28,7 +29,11 @@ async function cleanup() {
       await query(`DELETE FROM sales WHERE id=$1`, [saleId]);
     }
     await query(`DELETE FROM sync_events WHERE device_id=$1 OR operation_id=$2`, [tag, operationId]);
-    if (relayCustomerId) await query('DELETE FROM customers WHERE id=$1', [relayCustomerId]);\n    if (relayCreateProductId) {\n      await query('DELETE FROM stock_movements WHERE product_id=$1', [relayCreateProductId]);\n      await query('DELETE FROM products WHERE id=$1', [relayCreateProductId]);\n    }
+    if (relayCustomerId) await query('DELETE FROM customers WHERE id=$1', [relayCustomerId]);
+    if (relayCreateProductId) {
+      await query('DELETE FROM stock_movements WHERE product_id=$1', [relayCreateProductId]);
+      await query('DELETE FROM products WHERE id=$1', [relayCreateProductId]);
+    }
     if (relayProductId) {
       await query('DELETE FROM stock_movements WHERE product_id=$1', [relayProductId]);
       await query('DELETE FROM products WHERE id=$1', [relayProductId]);
