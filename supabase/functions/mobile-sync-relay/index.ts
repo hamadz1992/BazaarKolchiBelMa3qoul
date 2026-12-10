@@ -302,8 +302,11 @@ async function pullWindowsEvents(body: Record<string, unknown>, req: Request, ra
   const limit = Math.min(200, Math.max(1, Number(body.limit || 100)));
   if (!Number.isSafeInteger(after) || !Number.isSafeInteger(limit)) return json(400, { ok: false, error: "مؤشر Windows غير صالح." });
   const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  const { data: events, error } = await db.from("sync_events").select("*").eq("store_id", store.store_id)
-    .gt("sequence", after).order("sequence", { ascending: true }).limit(limit);
+  const through = body.throughSequence == null ? null : Number(body.throughSequence);
+  if (through != null && (!Number.isSafeInteger(through) || through < after)) return json(400, { ok: false, error: "حد المزامنة غير صالح." });
+  let eventQuery = db.from("sync_events").select("*").eq("store_id", store.store_id).gt("sequence", after);
+  if (through != null) eventQuery = eventQuery.lte("sequence", through);
+  const { data: events, error } = await eventQuery.order("sequence", { ascending: true }).limit(limit);
   if (error) return json(503, { ok: false, error: "تعذر قراءة أحداث Windows." });
   return json(200, { ok: true, data: { after, events: events || [], nextCursor: events?.length ? Number(events[events.length - 1].sequence) : after } });
 }
