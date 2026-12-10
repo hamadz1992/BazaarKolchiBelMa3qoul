@@ -123,11 +123,27 @@ export async function createSale(payload, client = null) {
     const saleRow = sale.rows[0];
 
     for (const item of normalized) {
-      const inserted = await client.query(`
-        INSERT INTO sale_items
-          (id,sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
-        VALUES (COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5,$6,$7,$8,$9,$10)
-        RETURNING id`, [item.id || null, saleRow.id, item.productId, item.name, item.barcode, item.unitPrice, item.purchasePrice, item.quantity, item.lineTotal, item.itemType]);
+      const itemValues = [saleRow.id, item.productId, item.name, item.barcode, item.unitPrice, item.purchasePrice, item.quantity, item.lineTotal, item.itemType];
+      let inserted;
+      if (item.id) {
+        // A sale item ID can already exist in another sale after snapshot/relay
+        // overlap. Preserve that historical row and assign a fresh ID to this
+        // sale instead of failing the entire credit-sale transaction.
+        inserted = await client.query(`
+          INSERT INTO sale_items
+            (id,sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+          ON CONFLICT (id) DO NOTHING
+          RETURNING id`, [item.id, ...itemValues]);
+      }
+      if (!inserted?.rows[0]) {
+        inserted = await client.query(`
+          INSERT INTO sale_items
+            (sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+          RETURNING id`, itemValues);
+      }
+      item.id = inserted.rows[0].id;
 
       if (item.itemType === 'product') {
         await client.query(`UPDATE products SET current_stock = current_stock - $1, updated_at = now() WHERE id = $2`, [item.quantity, item.productId]);
