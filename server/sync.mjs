@@ -61,7 +61,7 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
     if (entityType === 'product') data = await createProduct(payload || {}, userId, client);
     else if (entityType === 'customer') data = await createCustomer(payload || {}, client);
     else if (entityType === 'product_update') data = await updateProduct(payload.id, payload, userId, client);
-    else if (entityType === 'customer_update') data = await updateCustomer(payload.id, payload, client);
+    else if (entityType === 'customer_update') data = await updateCustomer(payload.id, payload, userId, client);
     else if (entityType === 'sale') {
       const { invoiceNumber: _ignoredInvoiceNumber, ...salePayload } = payload || {};
       data = await createSale({ ...salePayload, userId }, client);
