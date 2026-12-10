@@ -188,10 +188,11 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
     customer_payment: "customers.payment", return: "sales.return"
   };
   const allowedTypes: Record<string, string[]> = {
-    product: ["product.created"], customer: ["customer.created"], sale: ["sale.created"],
+    product: ["product.created", "product.updated"], customer: ["customer.created", "customer.updated"], sale: ["sale.created"],
     customer_payment: ["customer_payment.created"], return: ["return.created"]
   };
-  const required = requiredByEntity[entityType] || "";
+  const required = type === "product.updated" ? "products.update"
+    : type === "customer.updated" ? "customers.update" : (requiredByEntity[entityType] || "");
   if (!required || !(allowedTypes[entityType] || []).includes(type)) return json(400, { ok: false, error: "نوع عملية الهاتف غير مدعوم." });
   if (!(session.permissions as string[]).includes(required)) return json(403, { ok: false, error: "لا تملك صلاحية مزامنة هذا النوع من العمليات." });
   const payload = event.payload as Record<string, unknown>;
