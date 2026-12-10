@@ -13,6 +13,8 @@ const { getMobileChanges } = await import('../server/mobile-sync.mjs');
 const tag = `SYNC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 let productId;
 let saleId;
+let relayProductId;
+let relayCustomerId;
 const operationId = `${tag}-SALE`;
 
 async function cleanup() {
@@ -26,6 +28,11 @@ async function cleanup() {
       await query(`DELETE FROM sales WHERE id=$1`, [saleId]);
     }
     await query(`DELETE FROM sync_events WHERE device_id=$1 OR operation_id=$2`, [tag, operationId]);
+    if (relayCustomerId) await query('DELETE FROM customers WHERE id=$1', [relayCustomerId]);
+    if (relayProductId) {
+      await query('DELETE FROM stock_movements WHERE product_id=$1', [relayProductId]);
+      await query('DELETE FROM products WHERE id=$1', [relayProductId]);
+    }
     if (productId) {
       await query('DELETE FROM stock_movements WHERE product_id=$1', [productId]);
       await query('DELETE FROM products WHERE id=$1', [productId]);
@@ -76,6 +83,78 @@ test('concurrent identical sync operations apply the sale exactly once', async (
   const stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
   assert.equal(stock, 0);
 });
+
+
+test('relay product and customer update operations persist changes exactly once', async () => {
+  const product = (await query(`
+    INSERT INTO products(name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
+    VALUES($1,$2,10,100,3,0,true) RETURNING id`, [`${tag}-relay-product`, `${tag}-relay-barcode`])).rows[0];
+  relayProductId = product.id;
+
+  const customer = (await query(`
+    INSERT INTO customers(name,phone,address,note,active)
+    VALUES($1,$2,$3,$4,true) RETURNING id`,
+    [`${tag}-relay-customer`, '0550000000', 'old address', 'old note'])).rows[0];
+  relayCustomerId = customer.id;
+
+  const productOperationId = `${tag}-PRODUCT-UPDATE`;
+  const productPayload = {
+    id: relayProductId,
+    name: `${tag}-relay-product-updated`,
+    barcode: `${tag}-relay-barcode-updated`,
+    purchasePrice: 12,
+    salePrice: 125,
+    stock: 3,
+    minimumStock: 1,
+    active: true,
+  };
+  const productResult = await applySyncOperation({
+    deviceId: tag, operationId: productOperationId,
+    entityType: 'product_update', payload: productPayload, userId: null,
+  });
+  assert.equal(productResult.data.applied, true);
+  const productRetry = await applySyncOperation({
+    deviceId: tag, operationId: productOperationId,
+    entityType: 'product_update', payload: productPayload, userId: null,
+  });
+  assert.equal(productRetry.data.duplicate, true);
+  const savedProduct = (await query(
+    'SELECT name,barcode,purchase_price,sale_price,current_stock,minimum_stock FROM products WHERE id=$1',
+    [relayProductId])).rows[0];
+  assert.equal(savedProduct.name, productPayload.name);
+  assert.equal(savedProduct.barcode, productPayload.barcode);
+  assert.equal(Number(savedProduct.purchase_price), 12);
+  assert.equal(Number(savedProduct.sale_price), 125);
+  assert.equal(Number(savedProduct.current_stock), 3);
+  assert.equal(Number(savedProduct.minimum_stock), 1);
+
+  const customerOperationId = `${tag}-CUSTOMER-UPDATE`;
+  const customerPayload = {
+    id: relayCustomerId,
+    name: `${tag}-relay-customer-updated`,
+    phone: '0661112233',
+    address: 'new address',
+    note: 'updated from mobile relay',
+  };
+  const customerResult = await applySyncOperation({
+    deviceId: tag, operationId: customerOperationId,
+    entityType: 'customer_update', payload: customerPayload, userId: null,
+  });
+  assert.equal(customerResult.data.applied, true);
+  const customerRetry = await applySyncOperation({
+    deviceId: tag, operationId: customerOperationId,
+    entityType: 'customer_update', payload: customerPayload, userId: null,
+  });
+  assert.equal(customerRetry.data.duplicate, true);
+  const savedCustomer = (await query(
+    'SELECT name,phone,address,note FROM customers WHERE id=$1',
+    [relayCustomerId])).rows[0];
+  assert.equal(savedCustomer.name, customerPayload.name);
+  assert.equal(savedCustomer.phone, customerPayload.phone);
+  assert.equal(savedCustomer.address, customerPayload.address);
+  assert.equal(savedCustomer.note, customerPayload.note);
+});
+
 
 test.after(cleanup);
 
