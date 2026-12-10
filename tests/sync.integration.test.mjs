@@ -16,6 +16,9 @@ let saleId;
 let relayProductId;
 let relayCustomerId;
 let relayCreateProductId;
+const collisionSaleIds = [];
+const collisionCustomerIds = [];
+const collisionOperationIds = [];
 const operationId = `${tag}-SALE`;
 
 async function cleanup() {
@@ -27,6 +30,21 @@ async function cleanup() {
       await query(`DELETE FROM sale_items WHERE sale_id=$1`, [saleId]);
       await query(`DELETE FROM sale_revisions WHERE sale_id=$1`, [saleId]);
       await query(`DELETE FROM sales WHERE id=$1`, [saleId]);
+    }
+    for (const id of collisionSaleIds) {
+      await query(`DELETE FROM audit_logs WHERE entity_type='sale' AND entity_id=$1`, [id]);
+      await query('DELETE FROM customer_payments WHERE source_sale_id=$1', [id]);
+      await query('DELETE FROM payments WHERE sale_id=$1', [id]);
+      await query('DELETE FROM sale_items WHERE sale_id=$1', [id]);
+      await query('DELETE FROM sale_revisions WHERE sale_id=$1', [id]);
+      await query('DELETE FROM sales WHERE id=$1', [id]);
+    }
+    for (const id of collisionCustomerIds) {
+      await query('DELETE FROM customer_payments WHERE customer_id=$1', [id]);
+      await query('DELETE FROM customers WHERE id=$1', [id]);
+    }
+    for (const id of collisionOperationIds) {
+      await query('DELETE FROM sync_events WHERE device_id=$1 AND operation_id=$2', [tag, id]);
     }
     await query(`DELETE FROM sync_events WHERE device_id=$1 OR operation_id=$2`, [tag, operationId]);
     if (relayCustomerId) await query('DELETE FROM customers WHERE id=$1', [relayCustomerId]);
@@ -202,6 +220,57 @@ test('relay product create reconciles an existing stable product ID instead of f
   assert.equal(Number(saved.sale_price), 75);
   assert.equal(Number(saved.current_stock), 4);
   assert.equal(Number(saved.minimum_stock), 1);
+});
+
+test('relay credit sale remaps a colliding sale item ID without overwriting the earlier sale', async () => {
+  const customer = (await query(`
+    INSERT INTO customers(name,phone,address,note,active)
+    VALUES($1,$2,$3,$4,true) RETURNING id`,
+    [`${tag}-credit-customer`, '0551112233', 'test address', 'credit collision test'])).rows[0];
+  collisionCustomerIds.push(customer.id);
+
+  const sharedItemId = crypto.randomUUID();
+  const previousSale = (await query(`
+    INSERT INTO sales(id,invoice_number,payment_method,subtotal,discount,total,paid,change_amount,status)
+    VALUES($1,$2,'cash',10,0,10,10,0,'completed') RETURNING id`,
+    [crypto.randomUUID(), `${tag}-previous-sale`])).rows[0];
+  collisionSaleIds.push(previousSale.id);
+  await query(`
+    INSERT INTO sale_items(id,sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
+    VALUES($1,$2,NULL,$3,NULL,10,0,1,10,'direct_amount')`,
+    [sharedItemId, previousSale.id, `${tag}-previous-item`]);
+
+  const operation = `${tag}-CREDIT-SALE-ITEM-COLLISION`;
+  collisionOperationIds.push(operation);
+  const result = await applySyncOperation({
+    deviceId: tag,
+    operationId: operation,
+    entityType: 'sale',
+    userId: null,
+    payload: {
+      customerId: customer.id,
+      items: [{ id: sharedItemId, itemType: 'direct_amount', name: 'مبلغ مباشر', quantity: 1, price: 15 }],
+      paid: 0,
+      paymentMethod: 'credit',
+      payments: [{ method: 'credit', amount: 0 }],
+    },
+  });
+
+  assert.equal(result.data.applied, true);
+  const newSaleId = result.data.entityId;
+  collisionSaleIds.push(newSaleId);
+
+  const oldItem = (await query('SELECT id,sale_id FROM sale_items WHERE id=$1', [sharedItemId])).rows[0];
+  assert.equal(String(oldItem.sale_id), String(previousSale.id));
+
+  const newItems = (await query('SELECT id,sale_id FROM sale_items WHERE sale_id=$1', [newSaleId])).rows;
+  assert.equal(newItems.length, 1);
+  assert.notEqual(String(newItems[0].id), sharedItemId);
+
+  const savedSale = (await query('SELECT customer_id,total,paid FROM sales WHERE id=$1', [newSaleId])).rows[0];
+  assert.equal(String(savedSale.customer_id), String(customer.id));
+  assert.equal(Number(savedSale.total), 15);
+  assert.equal(Number(savedSale.paid), 0);
 });
 
 test.after(cleanup);
