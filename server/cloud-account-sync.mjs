@@ -79,6 +79,9 @@ function normalizeRelayOperation(event) {
     return { entityType, payload: {
       id: sale.id, invoiceNumber: sale.invoice_number, customerId: sale.customer_id,
       paymentMethod: sale.payment_method || 'cash', discount: Number(sale.discount || 0), paid,
+      payments: (Array.isArray(p.payments) ? p.payments : []).map(payment => ({
+        id: payment.id, method: payment.method, amount: Number(payment.amount || 0)
+      })),
       items: items.map(item => ({
         saleItemId: item.saleItemId, productId: item.productId, name: item.name,
         barcode: item.barcode, unitPrice: item.unitPrice, purchasePrice: item.purchasePrice,

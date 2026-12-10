@@ -137,7 +137,17 @@ export async function createSale(payload, client = null) {
       }
     }
 
-    await client.query(`INSERT INTO payments (sale_id,method,amount,user_id) VALUES ($1,$2,$3,$4)`, [saleRow.id, payload.paymentMethod || 'cash', paid, payload.userId || null]);
+    const paymentRows = Array.isArray(payload.payments) && payload.payments.length
+      ? payload.payments
+      : [{ method: payload.paymentMethod || 'cash', amount: paid }];
+    const paymentTotal = paymentRows.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    if (Math.round(paymentTotal * 100) !== Math.round(paid * 100)) {
+      throw Object.assign(new Error('مجموع الدفعات لا يطابق المبلغ المدفوع.'), { statusCode: 400 });
+    }
+    for (const payment of paymentRows) {
+      await client.query(`INSERT INTO payments (id,sale_id,method,amount,user_id) VALUES (COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5)`,
+        [payment.id || null, saleRow.id, payment.method || payload.paymentMethod || 'cash', Number(payment.amount || 0), payload.userId || null]);
+    }
 
     await applyCustomerSettlementTx(client, { customerId, isDefaultCustomer, settlement, invoiceNumber, saleId: saleRow.id, userId: payload.userId, paymentMethod: payload.paymentMethod || 'cash' });
 
