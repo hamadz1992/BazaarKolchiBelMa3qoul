@@ -258,7 +258,6 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
     payload: finalPayload, snapshot_version: version, updated_at: new Date().toISOString()
   }).eq("store_id", storeId);
   if (finalError) return json(503, { ok: false, error: "تم إنهاء الحاجز لكن تعذر تثبيت علامة اكتمال النسخة." });
-  await db.from("cloud_sync_state").upsert({ singleton: true, last_applied_sequence: relaySequence, updated_at: new Date().toISOString() }, { onConflict: "singleton" });
   return json(200, { ok: true, data: { storeId, relaySequence, snapshotVersion: version } });
 }
 async function abortSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
