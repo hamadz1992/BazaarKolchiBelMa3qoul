@@ -164,21 +164,18 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
   if (String(event.store_id || "") !== String(session.store_id) || String(event.device_id || "") !== String(session.device_id) ||
       !String(event.operation_id || "") || !String(event.entity_type || "") || !String(event.event_type || "") ||
       !event.payload || typeof event.payload !== "object" || Array.isArray(event.payload)) return json(400, { ok: false, error: "غلاف عملية المزامنة غير صالح." });
-  const type = String(event.event_type);
-  let required = "";
-  if (type === "product.created") required = "products.create";
-  else if (type === "product.deleted") required = "products.delete";
-  else if (type.startsWith("product.")) required = "products.update";
-  else if (type === "customer.created") required = "customers.create";
-  else if (type.startsWith("customer.")) required = "customers.update";
-  else if (type === "sale.created" || type === "sale.updated") required = "sales.create";
-  else if (type === "sale.cancelled") required = "sales.cancel";
-  else if (type === "return.created" || type === "product.returned") required = "sales.return";
-  else if (type === "expense.created") required = "expenses.create";
-  else if (type === "expense.cancelled") required = "expenses.delete";
-  else if (type === "stock.adjusted") required = "inventory.adjust";
-  else if (type.startsWith("category.") || type.startsWith("unit.")) required = "products.update";
-  if (required && !(session.permissions as string[]).includes(required)) return json(403, { ok: false, error: "لا تملك صلاحية مزامنة هذا النوع من العمليات." });
+  const type = String(event.event_type), entityType = String(event.entity_type);
+  const requiredByEntity: Record<string, string> = {
+    product: "products.create", customer: "customers.create", sale: "sales.create",
+    customer_payment: "customers.payment", return: "sales.return"
+  };
+  const allowedTypes: Record<string, string[]> = {
+    product: ["product.created"], customer: ["customer.created"], sale: ["sale.created"],
+    customer_payment: ["customer_payment.created"], return: ["return.created"]
+  };
+  const required = requiredByEntity[entityType] || "";
+  if (!required || !(allowedTypes[entityType] || []).includes(type)) return json(400, { ok: false, error: "نوع عملية الهاتف غير مدعوم." });
+  if (!(session.permissions as string[]).includes(required)) return json(403, { ok: false, error: "لا تملك صلاحية مزامنة هذا النوع من العمليات." });
   const { data, error } = await db.rpc("append_sync_event", {
     p_store_id: session.store_id, p_device_id: session.device_id, p_operation_id: String(event.operation_id),
     p_entity_type: String(event.entity_type), p_entity_id: event.entity_id ? String(event.entity_id) : null,
@@ -205,7 +202,15 @@ async function pullEvents(body: Record<string, unknown>, req: Request) {
     const { data: sequence } = await db.from("sync_store_sequences").select("last_sequence").eq("store_id", session.store_id).maybeSingle();
     nextCursor = Math.max(after, Number(sequence?.last_sequence || 0));
   }
-  return json(200, { ok: true, events: events || [], nextCursor });
+  const permissionByEntity: Record<string, string> = {
+    product: "products.view", customer: "customers.view", sale: "sales.view",
+    customer_payment: "customers.view", return: "sales.view"
+  };
+  const visible = (events || []).filter((event: Record<string, unknown>) => {
+    const required = permissionByEntity[String(event.entity_type || "")];
+    return Boolean(required && (session.permissions as string[]).includes(required));
+  });
+  return json(200, { ok: true, events: visible, nextCursor });
 }
 
 
@@ -268,7 +273,7 @@ async function cloudBootstrap(req: Request) {
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
   const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload,updated_at")
     .eq("store_id", session.store_id).maybeSingle();
-  if (error || !stored?.payload) return json(503, { ok: false, error: "لم تكتمل مزامنة بيانات المتجر السحابية بعد." });
+  if (error || !stored?.payload || stored.payload?.relaySnapshot?.complete !== true) return json(503, { ok: false, error: "لم تكتمل مزامنة بيانات المتجر السحابية بعد." });
   const permissions = session.permissions as string[];
   const can = (permission: string) => permissions.includes(permission);
   const snapshot = stored.payload as Record<string, unknown>;
