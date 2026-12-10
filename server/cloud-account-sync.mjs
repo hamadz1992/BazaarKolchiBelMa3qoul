@@ -105,39 +105,47 @@ function normalizeRelayOperation(event) {
   throw new Error('Unsupported cloud relay entity type: ' + entityType);
 }
 
-export async function syncCloudEventsFromRelay() {
-  const pulled = await signedCloudRequest('pull_windows_events', { limit: 100 });
-  if (pulled.skipped) return pulled;
-  const events = Array.isArray(pulled.events) ? pulled.events : [];
-  let applied = 0;
-  for (const event of events) {
-    const entityType = String(event.entity_type || '');
-    const requiredPermission = SYNC_PERMISSIONS[entityType];
-    const userId = String(event.actor_user_id || '');
-    if (!requiredPermission || !userId || !event.device_id || !event.operation_id) {
-      throw new Error('Cloud relay event is missing its actor or operation identity.');
+export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) {
+  let applied = 0, pages = 0;
+  while (pages < 25) {
+    const pulled = await signedCloudRequest('pull_windows_events', { limit: 100, throughSequence });
+    if (pulled.skipped) return pulled;
+    const events = Array.isArray(pulled.events) ? pulled.events : [];
+    if (!events.length) break;
+    for (const event of events) {
+      const entityType = String(event.entity_type || '');
+      const requiredPermission = SYNC_PERMISSIONS[entityType];
+      const userId = String(event.actor_user_id || '');
+      if (!requiredPermission || !userId || !event.device_id || !event.operation_id) {
+        throw new Error('Cloud relay event is missing its actor or operation identity.');
+      }
+      const actor = await query('SELECT active FROM users WHERE id=$1',[userId]);
+      if (!actor.rows[0]?.active) throw new Error('Cloud relay event actor is no longer active.');
+      const permissions = await getUserPermissions(userId);
+      if (!permissions.has(requiredPermission)) throw new Error('Cloud relay event actor no longer has ' + requiredPermission + '.');
+      const normalized = normalizeRelayOperation(event);
+      await applySyncOperation({
+        deviceId: String(event.device_id), operationId: String(event.operation_id),
+        entityType: normalized.entityType, payload: normalized.payload, userId
+      });
+      const ack = await signedCloudRequest('ack_windows_events', { sequence: Number(event.sequence) });
+      if (ack.skipped) throw new Error('Cloud relay acknowledgement was skipped.');
+      applied++;
     }
-    const permissions = await getUserPermissions(userId);
-    if (!permissions.has(requiredPermission)) throw new Error('Cloud relay event actor no longer has ' + requiredPermission + '.');
-    const normalized = normalizeRelayOperation(event);
-    await applySyncOperation({
-      deviceId: String(event.device_id), operationId: String(event.operation_id),
-      entityType: normalized.entityType, payload: normalized.payload, userId
-    });
-    const ack = await signedCloudRequest('ack_windows_events', { sequence: Number(event.sequence) });
-    if (ack.skipped) throw new Error('Cloud relay acknowledgement was skipped.');
-    applied++;
+    pages++;
+    if (events.length < 100) break;
   }
-  return { applied, lastSequence: events.length ? Number(events[events.length - 1].sequence) : Number(pulled.after || 0) };
+  return { applied, pages };
 }
-
 export async function syncCloudStoreSnapshot() {
   const begun = await signedCloudRequest('begin_snapshot');
   if (begun.skipped) return begun;
   const token = String(begun.bootstrapToken || '');
+  const startSequence = Number(begun.startSequence || 0);
   const storeId = String(begun.storeId || '');
   if (!token || !storeId) throw new Error('Cloud snapshot barrier response is incomplete.');
   try {
+    await syncCloudEventsFromRelay({ throughSequence: startSequence });
     const [serverTime, products, customers, sales, debtors, expenses, returns, customerPayments,
       inventoryMovements, categories, units, settings] = await Promise.all([
       query('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
