@@ -346,11 +346,37 @@ discoverySocket.on('message',(msg,rinfo)=>{
 });
 discoverySocket.on('error',err=>console.error(`[api] LAN discovery error: ${err.message}`));
 discoverySocket.bind(discoveryPort,'0.0.0.0',()=>console.log(`[api] Bazaar LAN discovery listening on UDP ${discoveryPort}`));
-const cloudSyncTimer=setInterval(async()=>{
-  try{await syncCloudAccounts();const events=await syncCloudEventsFromRelay();if(events?.applied)console.log('[cloud-sync] applied '+events.applied+' mobile events');const result=await syncCloudStoreSnapshot();if(result?.synced)console.log('[cloud-sync] periodic snapshot synchronized',result.counts);}
-  catch(error){console.error('[cloud-sync] periodic sync failed:',error?.message||error);}
-},5*60*1000);
-cloudSyncTimer.unref?.();
+// Keep relay events responsive without uploading a full store snapshot on every poll.
+let cloudSyncBusy=false;
+async function runCloudEventSync(){
+  if(cloudSyncBusy)return;
+  cloudSyncBusy=true;
+  try{
+    const events=await syncCloudEventsFromRelay();
+    if(events?.applied)console.log('[cloud-sync] applied '+events.applied+' mobile events');
+  }catch(error){
+    console.error('[cloud-sync] event polling failed:',error?.message||error);
+  }finally{cloudSyncBusy=false;}
+}
+async function runCloudSnapshotSync(){
+  if(cloudSyncBusy)return;
+  cloudSyncBusy=true;
+  try{
+    await syncCloudAccounts();
+    const events=await syncCloudEventsFromRelay();
+    if(events?.applied)console.log('[cloud-sync] applied '+events.applied+' mobile events');
+    const result=await syncCloudStoreSnapshot();
+    if(result?.synced)console.log('[cloud-sync] periodic snapshot synchronized',result.counts);
+  }catch(error){
+    console.error('[cloud-sync] snapshot sync failed:',error?.message||error);
+  }finally{cloudSyncBusy=false;}
+}
+// Event relay is polled every 5 seconds; full reconciliation snapshot every 30 seconds.
+const cloudEventSyncTimer=setInterval(()=>{void runCloudEventSync();},5*1000);
+const cloudSnapshotSyncTimer=setInterval(()=>{void runCloudSnapshotSync();},30*1000);
+cloudEventSyncTimer.unref?.();
+cloudSnapshotSyncTimer.unref?.();
+void runCloudSnapshotSync();
 server.listen(port,host,()=>{
   const protocol=tlsEnabled?'https':'http';
   console.log(`Bazaar API listening on ${protocol}://${host}:${port}${tlsEnabled?' (TLS enabled)':' (LAN enabled)'}`);
@@ -363,7 +389,7 @@ async function gracefulShutdown(signal){
   shuttingDown=true;
   console.log(`[api] shutting down (${signal})...`);
   stopBackupScheduler();
-  clearInterval(cloudSyncTimer);
+  clearInterval(cloudEventSyncTimer);\n  clearInterval(cloudSnapshotSyncTimer);
   try{discoverySocket.close();}catch{}
   server.close(async()=>{
     try{await pool.end();}
