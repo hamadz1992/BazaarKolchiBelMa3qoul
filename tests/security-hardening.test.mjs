@@ -169,10 +169,13 @@ test('Supabase relay updates are normalized into authorized Windows product and 
   assert.match(sync, /updateCustomer\(payload\.id, payload, userId, client\)/);
 });
 
-test('Windows desktop periodically drains Supabase relay events while running', () => {
+test('Windows desktop polls relay events every 5 seconds and reconciles snapshots every 30 seconds', () => {
   assert.match(server, /syncCloudEventsFromRelay\(\)/);
   assert.match(server, /syncCloudStoreSnapshot\(\)/);
-  assert.match(server, /setInterval\(async\(\)=>\{[\s\S]*?5\*60\*1000\)/);
+  assert.match(server, /setInterval\(\(\)=>\{void runCloudEventSync\(\);\},5\*1000\)/);
+  assert.match(server, /setInterval\(\(\)=>\{void runCloudSnapshotSync\(\);\},30\*1000\)/);
+  assert.match(server, /if\(cloudSyncBusy\)return/);
+  assert.doesNotMatch(server, /5\*60\*1000/);
 });
 
 
