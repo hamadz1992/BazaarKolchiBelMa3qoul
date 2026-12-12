@@ -1,33 +1,46 @@
-# إعداد إشعارات المبيعات عبر Firebase Cloud Messaging
+# إشعارات المبيعات عبر Supabase وFirebase Cloud Messaging
 
-## ما أضيف في هذه المرحلة
-- خادم Bazaar يقبل تسجيل رمز FCM من الهاتف عبر `POST /api/mobile/push-token` بعد تسجيل الدخول.
-- عند نجاح إنشاء فاتورة عبر `POST /api/sales` يرسل الخادم إشعاراً إلى رموز Android المسجلة.
-- الرموز تحفظ في جدول `mobile_push_tokens`، والرموز غير الصالحة تُعطّل تلقائياً.
-- لا يُرسل الإشعار من واجهة الكمبيوتر؛ مصدر الإرسال هو API بعد نجاح حفظ البيع.
-- تطبيق Android مهيأ بمكتبة Firebase Messaging وخدمة استقبال الإشعارات، وملف `google-services.json`.
+## التصميم
 
-## إعداد الخادم (مطلوب قبل التشغيل)
-1. ثبّت اعتماد الخادم من مجلد Bazaar: `npm install` (يتضمن `firebase-admin`).
-2. انسخ مفتاح Service Account إلى مسار خارج مجلد البرنامج، واجعل صلاحياته مقصورة على حساب تشغيل Bazaar.
-3. عيّن متغير البيئة `FIREBASE_SERVICE_ACCOUNT_PATH` إلى المسار الكامل للملف، مثال Windows:
-   `FIREBASE_SERVICE_ACCOUNT_PATH=C:\\BazaarSecrets\\firebase-admin-key.json`
-4. نفّذ ترحيلات قاعدة البيانات بالطريقة المعتادة: `npm run db:migrate`.
-5. أعد تشغيل خادم Bazaar.
+- Android يحصل على رمز FCM من Firebase Messaging.
+- بعد تسجيل الدخول السحابي، يسجل Android الرمز مباشرة في Edge Function باسم `bazaar-fcm` باستخدام جلسة `mobile-sync-relay` الحالية.
+- Edge Function تتحقق من جلسة المستخدم والجهاز والمتجر، ثم تحفظ الرمز في `cloud_mobile_push_tokens`.
+- بعد نجاح حفظ فاتورة البيع في Windows، يرسل خادم Windows طلباً موقعاً بـ HMAC إلى `bazaar-fcm`.
+- Edge Function تستخدم Firebase HTTP v1 API لإرسال الإشعار. مفتاح Service Account لا يغادر Supabase.
+- إرسال الإشعار غير حاجز لعملية البيع؛ فشل FCM لا يلغي البيع ولا يؤخر استجابة API.
 
-لا تضع ملف Service Account في مجلد المشروع أو ملفات التوزيع أو الهاتف. لا ترفع المفتاح إلى Git.
+## إعداد Supabase مرة واحدة
 
-## أنواع الاتصال المدعومة
-تسجيل رمز الهاتف يمر عبر عنوان API النشط الذي اختاره التطبيق، لذلك يظل متوافقاً مع Local وWi-Fi وCloud. إرسال FCM يتم من الخادم المرتبط بقاعدة البيانات. في Cloud يجب إعداد `FIREBASE_SERVICE_ACCOUNT_PATH` وFirebase Admin SDK أيضاً على الخادم السحابي. في Local/Wi-Fi يجب أن يتمكن كمبيوتر الخادم من الوصول إلى الإنترنت حتى يرسل إلى Firebase. يحتاج الهاتف إلى اتصال إنترنت لاستقبال FCM.
+1. طبّق ترحيل `cloud_mobile_push_tokens` الموجود في `supabase/migrations`.
+2. في Supabase Dashboard افتح **Edge Functions → Secrets**.
+3. أضف السر `FIREBASE_SERVICE_ACCOUNT_JSON` واجعل قيمته محتوى ملف Firebase Service Account JSON كاملاً.
+4. أضف `BAZAAR_CLOUD_SYNC_SECRET` بالقيمة نفسها الموجودة في ملف `.env` لخادم Windows. هذا السر مستخدم مسبقاً لتوقيع مزامنة حسابات Windows.
+5. انشر Edge Function `bazaar-fcm` مع `verify_jwt=false`. الوظيفة تتحقق بنفسها من جلسات الهاتف أو توقيع HMAC لخادم Windows.
 
-## حدود مهمة
-- لا يمكن لخادم محلي بلا إنترنت إرسال إشعار فوري إلى Firebase.
-- لم يُضمّن مفتاح Service Account في المشروع.
-- لم يتم إجراء اختبار حي على جهاز Android أو مشروع Firebase، ولم يتم بناء APK في بيئة التعديل.
-- يجب السماح بإذن الإشعارات على Android 13+.
-- إذا كان الخادم السحابي منفصلاً عن خادم الكمبيوتر، يجب نشر نفس تعديل API والترحيل عليه؛ تحديث الكمبيوتر وحده لا يعدّل الخادم السحابي تلقائياً.
+لا تضع ملف Service Account في Windows أو Android أو Git أو Installer. لا تضع `service_role` أو أي Supabase secret في تطبيق العميل.
 
+## إعداد Windows
 
-## ربط هاتف واحد بكل خادم مستقل
+يجب أن يحتوي ملف `.env` لخادم Windows على:
+- `SUPABASE_URL=https://sfkexloenuyjkofkrktl.supabase.co`
+- `BAZAAR_CLOUD_SYNC_SECRET` بالقيمة نفسها المخزنة في Supabase Secrets.
 
-كل قاعدة بيانات مستقلة تحتفظ برمز FCM نشط واحد فقط. عند تسجيل هاتف جديد على هذا الخادم، يُعطّل الرمز السابق ويُفعّل الرمز الجديد. لذلك يجب تسجيل الهاتف المقصود على خادم الكمبيوتر الخاص به، ولن تُرسل قاعدة بيانات خادم مستقل إشعاراتها إلى هاتف خادم آخر. إذا أعدت تثبيت التطبيق أو تغيّر رمز FCM، يسجّل التطبيق الرمز الجديد تلقائياً عند تسجيل الدخول.
+لا يحتاج Windows إلى `FIREBASE_SERVICE_ACCOUNT_PATH` أو ملف JSON. لا تضف ملف Firebase إلى موارد Electron.
+
+## Android
+
+تسجيل رمز FCM يتم عبر جلسة Cloud الحالية المحفوظة في Android Keystore. لا يحتاج التطبيق إلى Firebase Service Account أو Supabase secret. خدمة استقبال FCM الحالية وقناة `bazaar_sales` تبقيان كما هما.
+
+## التحقق
+
+- سجل الدخول إلى Android مع اتصال الإنترنت وانتظر تسجيل رمز FCM.
+- تحقق من ظهور سجل الجهاز في `cloud_mobile_push_tokens` دون عرض قيمة الرمز.
+- نفّذ عملية بيع اختبارية من Windows مع اتصال الإنترنت.
+- تحقق من وصول إشعار Android ومن أن فشل الإشعار لا يؤثر على حفظ البيع.
+- اختبر أيضاً طلباً غير مصادق إلى الوظيفة ويجب أن يُرفض.
+
+## ملاحظات
+
+- إشعارات FCM تحتاج اتصال إنترنت؛ البيع المحلي offline يبقى يعمل، ولا يمكن تسليم إشعار فوري أثناء انقطاع الإنترنت.
+- جدول `mobile_push_tokens` المحلي القديم لا يدخل في مسار Supabase الجديد، لكنه لم يُحذف من قاعدة Windows في هذه المرحلة.
+- لا تلغِ Firebase Service Account القديم قبل التأكد من نجاح المسار الجديد. بعد الانتقال، ألغِ المفتاح القديم من Google Cloud إذا سبق تضمينه في أي نسخة موزعة.
