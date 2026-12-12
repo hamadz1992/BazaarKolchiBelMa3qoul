@@ -16,10 +16,43 @@ function cloudConfig() {
   const secret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
   return baseUrl && secret ? { baseUrl, secret } : null;
 }
+async function readLocalStoreIdentity() {
+  const result = await query(`
+    SELECT i.installation_id,i.store_key,i.store_name,i.store_id,i.owner_user_id,i.registration_state,
+           s.store_name AS configured_store_name,
+           (SELECT u.id FROM users u WHERE u.username='admin' LIMIT 1) AS local_admin_id
+    FROM cloud_store_identity i CROSS JOIN store_settings s
+    WHERE i.singleton=true AND s.id=1
+  `);
+  const row = result.rows[0];
+  if (!row) throw new Error('هوية تثبيت المحل غير مهيأة. شغّل تحديث قاعدة البيانات أولاً.');
+  const storeName = String(row.store_name || row.configured_store_name || '').normalize('NFKC').trim().replace(/\s+/gu,' ');
+  const storeKey = storeName.toLocaleLowerCase('und');
+  const ownerSourceUserId = String(row.owner_user_id || row.local_admin_id || '');
+  if (storeName.length < 2 || !ownerSourceUserId) throw new Error('يجب تحديد اسم المحل والتأكد من وجود حساب admin المحلي.');
+  return { installationId:String(row.installation_id), storeName, storeKey, ownerSourceUserId, storeId:row.store_id, registrationState:row.registration_state };
+}
+async function ensureCloudStoreRegistered() {
+  const identity = await readLocalStoreIdentity();
+  const registered = await signedCloudRequest('register_store', {
+    storeName:identity.storeName, installationId:identity.installationId,
+    ownerSourceUserId:identity.ownerSourceUserId
+  });
+  if (registered.skipped) return registered;
+  const storeId = String(registered.storeId || '');
+  if (!storeId) throw new Error('خدمة السحابة لم تُرجع معرّف المتجر.');
+  await query(`UPDATE cloud_store_identity SET store_key=$1,store_name=$2,store_id=$3,owner_user_id=$4,
+    registration_state='registered',registered_at=COALESCE(registered_at,now()),updated_at=now() WHERE singleton=true`,
+    [identity.storeKey,identity.storeName,storeId,identity.ownerSourceUserId]);
+  return { registered:true,storeId,storeName:identity.storeName };
+}
 async function signedCloudRequest(action, extra = {}) {
   const config = cloudConfig();
   if (!config) return { skipped: true, reason: 'Cloud sync environment is not configured' };
-  const body = JSON.stringify({ action, ...extra });
+  const identity = action === 'register_store' ? {} : await readLocalStoreIdentity();
+  const body = JSON.stringify({ action, ...(action === 'register_store' ? {} : {
+    storeName:identity.storeName, installationId:identity.installationId, ownerSourceUserId:identity.ownerSourceUserId
+  }), ...extra });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = crypto.createHmac('sha256', config.secret).update(timestamp + '.' + body, 'utf8').digest('hex');
   const response = await fetch(config.baseUrl + CLOUD_FUNCTION, {
@@ -37,6 +70,8 @@ async function signedCloudRequest(action, extra = {}) {
 
 export async function syncCloudAccounts() {
   if (!cloudConfig()) return { skipped: true, reason: 'Cloud sync environment is not configured' };
+  const registration = await ensureCloudStoreRegistered();
+  if (registration.skipped) return registration;
   const result = await query(
     "SELECT u.id AS source_user_id,u.username,u.name AS display_name,u.password_hash,u.active," +
     "COALESCE((SELECT jsonb_agg(r.name ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id),'[]'::jsonb) AS roles," +
@@ -180,4 +215,18 @@ export async function syncCloudStoreSnapshot() {
     try { await signedCloudRequest('abort_snapshot', { bootstrapToken: token, storeId }); } catch { }
     throw error;
   }
+}
+
+export async function listCloudDevices(ownerUserId) {
+  const identity = await readLocalStoreIdentity();
+  if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('إدارة أجهزة المحل متاحة لحساب admin المالك فقط.'), { statusCode: 403 });
+  if (identity.registrationState !== 'registered') return { registered: false, devices: [] };
+  return signedCloudRequest('list_devices', { ownerSourceUserId: identity.ownerSourceUserId });
+}
+export async function decideCloudDevice(ownerUserId, { deviceId, decision, note = '' } = {}) {
+  const identity = await readLocalStoreIdentity();
+  if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('إدارة أجهزة المحل متاحة لحساب admin المالك فقط.'), { statusCode: 403 });
+  if (identity.registrationState !== 'registered') throw Object.assign(new Error('يجب تسجيل المتجر سحابياً أولاً.'), { statusCode: 409 });
+  if (!deviceId || !['approve','reject','revoke'].includes(decision)) throw Object.assign(new Error('قرار تفعيل الجهاز غير صالح.'), { statusCode: 400 });
+  return signedCloudRequest('decide_device', { ownerSourceUserId: identity.ownerSourceUserId, deviceId, decision, note });
 }

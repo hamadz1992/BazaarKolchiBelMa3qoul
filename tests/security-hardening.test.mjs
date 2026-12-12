@@ -182,6 +182,6 @@ test('Windows desktop polls relay events every 5 seconds and reconciles snapshot
 test('mobile relay login failures do not log password or hash diagnostics', () => {
   assert.doesNotMatch(relayFunction, /console\.(?:log|warn|error)\([^\n]*(?:passwordMatches|passwordCodePointClasses|scryptRuntime|password_hash)/);
   assert.doesNotMatch(relayFunction, /scryptRuntimeSelfTest|scryptRuntimeTestActual|passwordCodePointClasses/);
-  assert.match(relayFunction, /return json\(401, \{ ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة\." \}\);/);
+  assert.match(relayFunction, /return json\(401,\s*\{\s*ok:\s*false,\s*error:\s*"اسم المستخدم أو كلمة المرور غير صحيحة\."\s*\}\);/);
 });
 

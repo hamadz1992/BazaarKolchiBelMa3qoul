@@ -39,77 +39,163 @@ async function attemptBlocked(key: string) { const { data } = await db.from("clo
 async function recordFailure(keys: string[]) { for (const key of keys) await db.rpc("cloud_record_login_failure", { p_key: key }); }
 async function clearFailures(keys: string[]) { for (const key of keys) await db.rpc("cloud_clear_login_failures", { p_key: key }); }
 function requestIp(req: Request) { const forwarded = req.headers.get("x-forwarded-for") || ""; return (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || forwarded.split(",").at(-1) || "unknown").trim().slice(0, 80); }
-async function login(body: Record<string, unknown>, req: Request) {
-  const username = String(body.username || "").trim().slice(0, 80);
-  const password = normalizePasswordDigits(String(body.password || ""));
-  const deviceId = String(body.deviceId || "").trim().slice(0, 120);
-  if (!username || !/^\d{4,15}$/.test(password)) return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
-  if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400, { ok: false, error: "معرّف الجهاز غير صالح." });
-  const keys = ["u:" + username.toLowerCase(), "ip:" + requestIp(req)];
-  if (await attemptBlocked(keys[0]) || await attemptBlocked(keys[1])) return json(429, { ok: false, error: "محاولات تسجيل الدخول كثيرة. حاول بعد قليل." });
-  const { data: account, error } = await db.from("cloud_accounts").select("source_user_id,username,display_name,password_hash,active,roles,permissions").eq("username", username).maybeSingle();
-  if (error) return json(503, { ok: false, error: "خدمة الدخول غير متاحة حالياً." });
-  const passwordMatches = verifyPassword(password, account?.password_hash || DUMMY_PASSWORD_HASH);
-  if (!account || !account.active || !passwordMatches) {
-    await recordFailure(keys);
-    return json(401, { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
+function normalizeStoreKey(value: unknown) {
+  return String(value || "").normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("und");
+}
+async function findStoreByName(value: unknown) {
+  const key = normalizeStoreKey(value);
+  if (key.length < 2 || key.length > 160) return { store: null, key };
+  const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("store_key", key).maybeSingle();
+  return { store: error ? null : data, key, error };
+}
+async function findLegacySingleStore() {
+  const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("status", "active").limit(2);
+  if (error || (data || []).length !== 1) return { store: null, key: "", error };
+  return { store: data![0], key: data![0].store_key, error: null };
+}
+async function resolveWindowsStore(body: Record<string, unknown>) {
+  const installationId = String(body.installationId || "");
+  if (!String(body.storeName || "").trim() && !installationId) {
+    const legacy = await findLegacySingleStore();
+    return legacy.store;
   }
-  await clearFailures(keys);
-  const { data: store, error: storeError } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  if (storeError || !store?.store_id) return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
-  const accessToken = makeToken(), refreshToken = makeToken();
-  const expiresAt = new Date(Date.now() + 900000).toISOString();
-  const refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
-  const { error: insertError } = await db.from("cloud_sessions").insert({
-    source_user_id: account.source_user_id, store_id: store.store_id, device_id: deviceId,
-    access_token_hash: digest(accessToken), refresh_token_hash: digest(refreshToken),
-    expires_at: expiresAt, refresh_expires_at: refreshExpiresAt
+  const { store, error } = await findStoreByName(body.storeName);
+  if (error || !store || store.status !== "active" || !/^[0-9a-f-]{36}$/i.test(installationId) || String(store.installation_id || "") !== installationId) return null;
+  return store;
+}
+async function registerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
+  const displayName = String(body.storeName || "").normalize("NFKC").trim().replace(/\s+/gu, " ");
+  const key = normalizeStoreKey(displayName), installationId = String(body.installationId || ""), ownerId = String(body.ownerSourceUserId || "");
+  if (displayName.length < 2 || displayName.length > 160 || !/^[0-9a-f-]{36}$/i.test(installationId) || !/^[0-9a-f-]{36}$/i.test(ownerId))
+    return json(400, { ok: false, error: "بيانات تسجيل المحل غير صالحة." });
+  const { data: installed, error: installError } = await db.from("cloud_stores").select("*").eq("installation_id", installationId).maybeSingle();
+  if (installError) return json(503, { ok: false, error: "تعذر التحقق من تثبيت Windows." });
+  if (installed) {
+    if (installed.store_key !== key || String(installed.owner_source_user_id || "") !== ownerId)
+      return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "هذا التثبيت مرتبط بهوية متجر أخرى." });
+    return json(200, { ok: true, data: { storeId: installed.store_id, storeName: installed.display_name } });
+  }
+  const { data: existing, error: nameError } = await db.from("cloud_stores").select("*").eq("store_key", key).maybeSingle();
+  if (nameError) return json(503, { ok: false, error: "تعذر التحقق من اسم المحل." });
+  if (existing) {
+    if (existing.status !== "active" || existing.installation_id || String(existing.owner_source_user_id || "") !== ownerId)
+      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مستخدم أو مرتبط بتثبيت آخر." });
+    const { data: bound, error } = await db.from("cloud_stores").update({ installation_id: installationId, updated_at: new Date().toISOString() })
+      .eq("store_id", existing.store_id).is("installation_id", null).select("store_id,display_name").maybeSingle();
+    if (error || !bound) {
+      const { data: raced } = await db.from("cloud_stores").select("store_id,store_key,display_name,owner_source_user_id")
+        .eq("installation_id", installationId).maybeSingle();
+      if (raced && raced.store_key === key && String(raced.owner_source_user_id || "") === ownerId)
+        return json(200, { ok: true, data: { storeId: raced.store_id, storeName: raced.display_name } });
+      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "تعذر ربط التثبيت بالمتجر الموجود." });
+    }
+    return json(200, { ok: true, data: { storeId: bound.store_id, storeName: bound.display_name } });
+  }
+  const { data: ownerCandidate, error: ownerLookupError } = await db.from("cloud_stores").select("store_id,store_key")
+    .eq("owner_source_user_id", ownerId).eq("status", "active").is("installation_id", null).limit(2);
+  if (ownerLookupError) return json(503, { ok: false, error: "تعذر التحقق من ملكية المتجر الحالي." });
+  if ((ownerCandidate || []).length) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل المدخل لا يطابق هوية المتجر السحابي المرتبطة بحساب المالك. لم ننشئ متجراً جديداً." });
+  const storeId = crypto.randomUUID(), now = new Date().toISOString();
+  const { error } = await db.from("cloud_stores").insert({
+    store_id:storeId,store_key:key,display_name:displayName,installation_id:installationId,
+    owner_source_user_id:ownerId,status:"active",created_at:now,updated_at:now,registered_at:now
   });
-  if (insertError) return json(503, { ok: false, error: "تعذر إنشاء جلسة الدخول." });
-  return json(200, { ok: true, data: {
-    token: accessToken, accessToken, refreshToken, expiresAt, relayUrl, storeId: store.store_id, deviceId,
-    user: { id: account.source_user_id, name: account.display_name, username: account.username },
-    roles: account.roles || [], permissions: account.permissions || []
-  }});
+  if (error) {
+    const { data: raced } = await db.from("cloud_stores").select("store_id,store_key,display_name,owner_source_user_id")
+      .eq("installation_id", installationId).maybeSingle();
+    if (raced && raced.store_key === key && String(raced.owner_source_user_id || "") === ownerId)
+      return json(200, { ok: true, data: { storeId: raced.store_id, storeName: raced.display_name } });
+    return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مستخدم بالفعل أو تعذر تسجيله." });
+  }
+  await db.from("cloud_store_sync_state").upsert({store_id:storeId,last_applied_sequence:0,updated_at:now},{onConflict:"store_id"});
+  return json(200, {ok:true,data:{storeId,storeName:displayName}});
+}
+async function ownerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return { error: json(401,{ok:false,error:"توقيع Windows غير صالح."}) };
+  const store = await resolveWindowsStore(body);
+  if (!store) return { error: json(403,{ok:false,error:"هوية المتجر أو تثبيت Windows غير مطابق."}) };
+  if (String(body.ownerSourceUserId || "") !== String(store.owner_source_user_id || "")) return { error: json(403,{ok:false,error:"هذه العملية متاحة لمالك المحل المسجل فقط."}) };
+  return { store };
+}
+async function listDevices(body: Record<string, unknown>, req: Request, rawBody: string) {
+  const auth = await ownerStore(body,req,rawBody); if ("error" in auth) return auth.error;
+  const {data,error}=await db.from("cloud_devices").select("device_id,source_user_id,platform,app_version,status,first_seen_at,last_seen_at,requested_at,decided_at,decision_note")
+    .eq("store_id",auth.store.store_id).order("requested_at",{ascending:false});
+  if(error)return json(503,{ok:false,error:"تعذر تحميل أجهزة المحل."});
+  const userIds=[...new Set((data||[]).map((d:Record<string,unknown>)=>String(d.source_user_id||"")).filter(Boolean))];
+  const {data:accounts}=userIds.length?await db.from("cloud_accounts").select("source_user_id,username,display_name").eq("store_id",auth.store.store_id).in("source_user_id",userIds):{data:[]};
+  const accountMap=new Map((accounts||[]).map((a:Record<string,unknown>)=>[String(a.source_user_id),a]));
+  const devices=(data||[]).map((d:Record<string,unknown>)=>({...d,account:accountMap.get(String(d.source_user_id))||null}));
+  return json(200,{ok:true,data:{devices}});
+}
+async function decideDevice(body: Record<string, unknown>, req: Request, rawBody: string) {
+  const auth=await ownerStore(body,req,rawBody); if("error" in auth)return auth.error;
+  const deviceId=String(body.deviceId||""), decision=String(body.decision||"");
+  if(!deviceId||!["approve","reject","revoke"].includes(decision))return json(400,{ok:false,error:"قرار تفعيل الجهاز غير صالح."});
+  const status=decision==="approve"?"approved":decision==="reject"?"rejected":"revoked",now=new Date().toISOString();
+  const {data,error}=await db.from("cloud_devices").update({status,decided_at:now,decided_by:String(auth.store.owner_source_user_id),decision_note:String(body.note||"").slice(0,300)})
+    .eq("store_id",auth.store.store_id).eq("device_id",deviceId).select("device_id,status").maybeSingle();
+  if(error||!data)return json(404,{ok:false,error:"الجهاز غير موجود ضمن هذا المحل."});
+  if(status!=="approved"){
+    await db.from("cloud_sessions").update({revoked_at:now}).eq("store_id",auth.store.store_id).eq("device_id",deviceId).is("revoked_at",null);
+    await db.from("cloud_mobile_push_tokens").update({active:false,updated_at:now}).eq("store_id",auth.store.store_id).eq("device_id",deviceId);
+  }
+  return json(200,{ok:true,data});
+}
+async function login(body: Record<string, unknown>, req: Request) {
+  const username=String(body.username||"").trim().slice(0,80),password=normalizePasswordDigits(String(body.password||"")),deviceId=String(body.deviceId||"").trim().slice(0,120);
+  const legacyLogin = !String(body.storeName || "").trim();
+  const resolvedStore = legacyLogin ? await findLegacySingleStore() : await findStoreByName(body.storeName);
+  const store = resolvedStore.store, storeKey = resolvedStore.key, storeError = resolvedStore.error;
+  if(storeError)return json(503,{ok:false,error:"خدمة تحديد المحل غير متاحة حالياً."});
+  if(!store||store.status!=="active")return json(404,{ok:false,code:"STORE_NOT_FOUND",error:"لم يتم العثور على محل نشط بهذا الاسم."});
+  if(!username||!/^\d{4,15}$/.test(password))return json(401,{ok:false,error:"اسم المستخدم أو كلمة المرور غير صحيحة."});
+  if(!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId))return json(400,{ok:false,error:"معرّف الجهاز غير صالح."});
+  const keys=["s:"+storeKey+":u:"+username.toLowerCase(),"s:"+storeKey+":ip:"+requestIp(req)];
+  if(await attemptBlocked(keys[0])||await attemptBlocked(keys[1]))return json(429,{ok:false,error:"محاولات تسجيل الدخول كثيرة. حاول بعد قليل."});
+  const {data:account,error}=await db.from("cloud_accounts").select("source_user_id,store_id,username,display_name,password_hash,active,roles,permissions").eq("store_id",store.store_id).eq("username",username).maybeSingle();
+  if(error)return json(503,{ok:false,error:"خدمة الدخول غير متاحة حالياً."});
+  const matches=verifyPassword(password,account?.password_hash||DUMMY_PASSWORD_HASH);
+  if(!account||!account.active||!matches){await recordFailure(keys);return json(401,{ok:false,error:"اسم المستخدم أو كلمة المرور غير صحيحة."});}
+  await clearFailures(keys);
+  const now=new Date().toISOString();
+  const {data:device,error:deviceError}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",store.store_id).eq("device_id",deviceId).maybeSingle();
+  if(deviceError)return json(503,{ok:false,error:"تعذر التحقق من حالة الجهاز."});
+  let deviceStatus=String(device?.status||"");
+  if(!device){
+    const {error}=await db.from("cloud_devices").insert({store_id:store.store_id,device_id:deviceId,source_user_id:account.source_user_id,platform:"android",app_version:String(body.appVersion||"").slice(0,40),status:"pending",first_seen_at:now,last_seen_at:now,requested_at:now});
+    if(error)return json(503,{ok:false,error:"تعذر تسجيل طلب تفعيل الهاتف."}); deviceStatus="pending";
+  }else if(String(device.source_user_id)!==String(account.source_user_id)){
+    const {error}=await db.from("cloud_devices").update({source_user_id:account.source_user_id,status:"pending",requested_at:now,decided_at:null,decided_by:null,decision_note:null,app_version:String(body.appVersion||"").slice(0,40),last_seen_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
+    if(error)return json(503,{ok:false,error:"تعذر تحديث طلب تفعيل الهاتف."}); deviceStatus="pending";
+  }else await db.from("cloud_devices").update({last_seen_at:now,app_version:String(body.appVersion||"").slice(0,40)}).eq("store_id",store.store_id).eq("device_id",deviceId);
+  if(deviceStatus==="pending")return json(403,{ok:false,code:"DEVICE_PENDING",error:"طلب تفعيل الهاتف ينتظر موافقة مالك المحل."});
+  if(deviceStatus!=="approved")return json(403,{ok:false,code:"DEVICE_REJECTED",error:"هذا الهاتف غير معتمد من مالك المحل."});
+  const accessToken=makeToken(),refreshToken=makeToken(),expiresAt=new Date(Date.now()+900000).toISOString(),refreshExpiresAt=new Date(Date.now()+2592000000).toISOString();
+  const {error:insertError}=await db.from("cloud_sessions").insert({source_user_id:account.source_user_id,store_id:store.store_id,device_id:deviceId,access_token_hash:digest(accessToken),refresh_token_hash:digest(refreshToken),expires_at:expiresAt,refresh_expires_at:refreshExpiresAt});
+  if(insertError)return json(503,{ok:false,error:"تعذر إنشاء جلسة الدخول."});
+  return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken,expiresAt,relayUrl,storeId:store.store_id,deviceId,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
 }
 async function refresh(body: Record<string, unknown>) {
-  const token = String(body.refreshToken || "");
-  if (token.length < 30 || token.length > 256) return json(401, { ok: false, error: "الجلسة غير صالحة." });
-  const { data: session } = await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id")
-    .eq("refresh_token_hash", digest(token)).is("revoked_at", null)
-    .gt("refresh_expires_at", new Date().toISOString()).maybeSingle();
-  if (!session || String(body.storeId || "") !== String(session.store_id) ||
-      String(body.deviceId || "") !== String(session.device_id)) return json(401, { ok: false, error: "الجلسة غير صالحة." });
-  const { data: account } = await db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions")
-    .eq("source_user_id", session.source_user_id).maybeSingle();
-  if (!account?.active) {
-    await db.from("cloud_sessions").update({ revoked_at: new Date().toISOString() }).eq("id", session.id);
-    return json(401, { ok: false, error: "الحساب غير نشط." });
-  }
-  const accessToken = makeToken(), nextRefresh = makeToken();
-  const expiresAt = new Date(Date.now() + 900000).toISOString();
-  const refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
-  const { error } = await db.from("cloud_sessions").update({
-    access_token_hash: digest(accessToken), refresh_token_hash: digest(nextRefresh),
-    expires_at: expiresAt, refresh_expires_at: refreshExpiresAt, last_seen_at: new Date().toISOString()
-  }).eq("id", session.id);
-  if (error) return json(503, { ok: false, error: "تعذر تجديد الجلسة." });
-  return json(200, { ok: true, data: {
-    token: accessToken, accessToken, refreshToken: nextRefresh, expiresAt, relayUrl,
-    storeId: session.store_id, deviceId: session.device_id,
-    user: { id: account.source_user_id, name: account.display_name, username: account.username },
-    roles: account.roles || [], permissions: account.permissions || []
-  }});
+  const token=String(body.refreshToken||"");
+  if(token.length<30||token.length>256)return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  const {data:session}=await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id").eq("refresh_token_hash",digest(token)).is("revoked_at",null).gt("refresh_expires_at",new Date().toISOString()).maybeSingle();
+  if(!session||String(body.storeId||"")!==String(session.store_id)||String(body.deviceId||"")!==String(session.device_id))return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  const {data:device}=await db.from("cloud_devices").select("status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();
+  if(device?.status!=="approved"){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(403,{ok:false,code:device?.status==="pending"?"DEVICE_PENDING":"DEVICE_REJECTED",error:"الجهاز غير معتمد من مالك المحل."});}
+  const {data:account}=await db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();
+  if(!account?.active){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(401,{ok:false,error:"الحساب غير نشط."});}
+  const accessToken=makeToken(),nextRefresh=makeToken(),expiresAt=new Date(Date.now()+900000).toISOString(),refreshExpiresAt=new Date(Date.now()+2592000000).toISOString();
+  const {error}=await db.from("cloud_sessions").update({access_token_hash:digest(accessToken),refresh_token_hash:digest(nextRefresh),expires_at:expiresAt,refresh_expires_at:refreshExpiresAt,last_seen_at:new Date().toISOString()}).eq("id",session.id);
+  if(error)return json(503,{ok:false,error:"تعذر تجديد الجلسة."});
+  return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken:nextRefresh,expiresAt,relayUrl,storeId:session.store_id,deviceId:session.device_id,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
 }
 async function me(req: Request) {
-  const h = req.headers.get("authorization") || "", token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
-  if (!token) return json(401, { ok: false, error: "يجب تسجيل الدخول." });
-  const { data: session } = await db.from("cloud_sessions").select("id,source_user_id").eq("access_token_hash", digest(token)).is("revoked_at", null).gt("expires_at", new Date().toISOString()).maybeSingle();
-  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
-  const { data: account } = await db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions").eq("source_user_id", session.source_user_id).maybeSingle();
-  if (!account?.active) return json(401, { ok: false, error: "الحساب غير نشط." });
-  await db.from("cloud_sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", session.id);
-  return json(200, { ok: true, data: { user: { id: account.source_user_id, name: account.display_name, username: account.username }, roles: account.roles || [], permissions: account.permissions || [] } });
+  const session=await authenticatedSession(req);
+  if(!session)return json(401,{ok:false,error:"الجلسة أو اعتماد الجهاز غير صالح."});
+  await db.from("cloud_sessions").update({last_seen_at:new Date().toISOString()}).eq("id",session.id);
+  return json(200,{ok:true,data:{user:{id:session.accountId,name:session.displayName,username:session.username},roles:session.roles||[],permissions:session.permissions||[],storeId:session.store_id}});
 }
 async function logout(req: Request) {
   const h = req.headers.get("authorization") || "", token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
@@ -117,61 +203,33 @@ async function logout(req: Request) {
   return json(200, { ok: true });
 }
 async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody: string) {
-  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
-  const accounts = Array.isArray(body.accounts) ? body.accounts : [];
-  if (!accounts.length) return json(400, { ok: false, error: "مزامنة الحسابات فارغة؛ لن يتم تعديل الحسابات السحابية." });
-  if (accounts.length > 2000) return json(413, { ok: false, error: "حجم مزامنة الحسابات أكبر من الحد المسموح." });
-  for (const item of accounts) {
-    const a = item as Record<string, unknown>;
-    const username = String(a.username || "");
-    if (!/^[0-9a-f-]{36}$/i.test(String(a.source_user_id || "")) || !username.trim() || username.length > 80 ||
-        /[\u0000-\u001f]/.test(username) || !/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(String(a.password_hash || "")) ||
-        typeof a.active !== "boolean" || !Array.isArray(a.roles) || !Array.isArray(a.permissions)) {
-      return json(400, { ok: false, error: "بيانات حساب غير صالحة." });
-    }
-  }
-  const { data: store, error: storeError } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  if (storeError || !store?.store_id) return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
-  if (accounts.length) {
-    const ids = accounts.map((a: Record<string, unknown>) => String(a.source_user_id));
-    const { data: allExisting } = await db.from("cloud_accounts").select("source_user_id");
-    const { data: previous } = await db.from("cloud_accounts").select("source_user_id,password_hash,active,roles,permissions").in("source_user_id", ids);
-    const oldById = new Map((previous || []).map((row: Record<string, unknown>) => [String(row.source_user_id), row]));
-    const revokeIds: string[] = [];
-    const rows = accounts.map((a: Record<string, unknown>) => {
-      const old = oldById.get(String(a.source_user_id)) as Record<string, unknown> | undefined;
-      if (old && (old.password_hash !== a.password_hash || old.active !== a.active ||
-          JSON.stringify(old.roles || []) !== JSON.stringify(a.roles || []) ||
-          JSON.stringify(old.permissions || []) !== JSON.stringify(a.permissions || []))) revokeIds.push(String(a.source_user_id));
-      return {
-        source_user_id: a.source_user_id, username: a.username,
-        display_name: String(a.display_name || a.username).slice(0, 160),
-        password_hash: a.password_hash, active: a.active, roles: a.roles, permissions: a.permissions,
-        source_updated_at: a.source_updated_at || new Date().toISOString(), synced_at: new Date().toISOString()
-      };
-    });
-    const { error } = await db.from("cloud_accounts").upsert(rows, { onConflict: "source_user_id" });
-    if (error) return json(503, { ok: false, error: "تعذر حفظ حسابات Windows في السحابة." });
-    const incoming = new Set(ids);
-    const removedIds = (allExisting || []).map((row: Record<string, unknown>) => String(row.source_user_id)).filter((id: string) => !incoming.has(id));
-    const revoke = [...new Set([...revokeIds, ...removedIds])];
-    if (removedIds.length) await db.from("cloud_accounts").update({ active: false, synced_at: new Date().toISOString() }).in("source_user_id", removedIds);
-    if (revoke.length) await db.from("cloud_sessions").update({ revoked_at: new Date().toISOString() })
-      .in("source_user_id", revoke).is("revoked_at", null);
-  }
-  return json(200, { ok: true, data: { synced: accounts.length, storeId: store.store_id } });
+  if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
+  const accounts=Array.isArray(body.accounts)?body.accounts:[];
+  if(!accounts.length)return json(400,{ok:false,error:"مزامنة الحسابات فارغة؛ لن يتم تعديل الحسابات السحابية."});
+  if(accounts.length>2000)return json(413,{ok:false,error:"حجم مزامنة الحسابات أكبر من الحد المسموح."});
+  for(const item of accounts){const a=item as Record<string,unknown>,username=String(a.username||"");if(!/^[0-9a-f-]{36}$/i.test(String(a.source_user_id||""))||!username.trim()||username.length>80||/[\u0000-\u001f]/.test(username)||!/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(String(a.password_hash||""))||typeof a.active!=="boolean"||!Array.isArray(a.roles)||!Array.isArray(a.permissions))return json(400,{ok:false,error:"بيانات حساب غير صالحة."});}
+  const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
+  const ids=accounts.map((a:Record<string,unknown>)=>String(a.source_user_id));
+  const {data:identityCollisions,error:collisionError}=await db.from("cloud_accounts").select("source_user_id,store_id").in("source_user_id",ids);
+  if(collisionError)return json(503,{ok:false,error:"تعذر التحقق من هوية حسابات المتجر."});
+  if((identityCollisions||[]).some((row:Record<string,unknown>)=>String(row.store_id)!==String(store.store_id)))
+    return json(409,{ok:false,error:"تعارض في معرّف حساب محلي بين متجرين. أوقفنا المزامنة لمنع نقل الحساب أو خلط البيانات."});
+  const {data:allExisting}=await db.from("cloud_accounts").select("source_user_id").eq("store_id",store.store_id);
+  const {data:previous}=await db.from("cloud_accounts").select("source_user_id,password_hash,active,roles,permissions").eq("store_id",store.store_id).in("source_user_id",ids);
+  const oldById=new Map((previous||[]).map((row:Record<string,unknown>)=>[String(row.source_user_id),row])),revokeIds:string[]=[];
+  const rows=accounts.map((a:Record<string,unknown>)=>{const old=oldById.get(String(a.source_user_id)) as Record<string,unknown>|undefined;if(old&&(old.password_hash!==a.password_hash||old.active!==a.active||JSON.stringify(old.roles||[])!==JSON.stringify(a.roles||[])||JSON.stringify(old.permissions||[])!==JSON.stringify(a.permissions||[])))revokeIds.push(String(a.source_user_id));return{store_id:store.store_id,source_user_id:a.source_user_id,username:a.username,display_name:String(a.display_name||a.username).slice(0,160),password_hash:a.password_hash,active:a.active,roles:a.roles,permissions:a.permissions,source_updated_at:a.source_updated_at||new Date().toISOString(),synced_at:new Date().toISOString()};});
+  const {error}=await db.from("cloud_accounts").upsert(rows,{onConflict:"source_user_id"});if(error)return json(503,{ok:false,error:"تعذر حفظ حسابات Windows في السحابة."});
+  const incoming=new Set(ids),removedIds=(allExisting||[]).map((row:Record<string,unknown>)=>String(row.source_user_id)).filter((id:string)=>!incoming.has(id)),revoke=[...new Set([...revokeIds,...removedIds])];
+  if(removedIds.length)await db.from("cloud_accounts").update({active:false,synced_at:new Date().toISOString()}).eq("store_id",store.store_id).in("source_user_id",removedIds);
+  if(revoke.length)await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("store_id",store.store_id).in("source_user_id",revoke).is("revoked_at",null);
+  return json(200,{ok:true,data:{synced:accounts.length,storeId:store.store_id}});
 }
-
 async function authenticatedSession(req: Request) {
-  const h = req.headers.get("authorization") || "", token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
-  if (!token) return null;
-  const { data: session } = await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id")
-    .eq("access_token_hash", digest(token)).is("revoked_at", null).gt("expires_at", new Date().toISOString()).maybeSingle();
-  if (!session) return null;
-  const { data: account } = await db.from("cloud_accounts").select("active,permissions,username,display_name")
-    .eq("source_user_id", session.source_user_id).maybeSingle();
-  if (!account?.active) return null;
-  return { ...session, accountId: session.source_user_id, permissions: account.permissions || [], username: account.username, displayName: account.display_name };
+  const h=req.headers.get("authorization")||"",token=h.startsWith("Bearer ")?h.slice(7).trim():"";if(!token)return null;
+  const {data:session}=await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id").eq("access_token_hash",digest(token)).is("revoked_at",null).gt("expires_at",new Date().toISOString()).maybeSingle();if(!session)return null;
+  const {data:device}=await db.from("cloud_devices").select("status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();if(device?.status!=="approved")return null;
+  const {data:account}=await db.from("cloud_accounts").select("active,permissions,roles,username,display_name").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();if(!account?.active)return null;
+  return{...session,accountId:session.source_user_id,permissions:account.permissions||[],roles:account.roles||[],username:account.username,displayName:account.display_name};
 }
 async function appendEvent(body: Record<string, unknown>, req: Request) {
   const session = await authenticatedSession(req);
@@ -266,13 +324,11 @@ async function pullEvents(body: Record<string, unknown>, req: Request) {
 
 
 async function beginSnapshot(req: Request, rawBody: string) {
-  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
-  const { data: store, error: storeError } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  if (storeError || !store?.store_id) return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
-  const { data, error } = await db.rpc("begin_mobile_bootstrap", { p_store_id: store.store_id });
-  if (error) return json(409, { ok: false, error: "تعذر بدء حاجز النسخة السحابية." });
-  const row = Array.isArray(data) ? data[0] : data;
-  return json(200, { ok: true, data: { bootstrapToken: row.bootstrap_token, startSequence: Number(row.start_sequence), storeId: store.store_id } });
+  if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
+  let body:Record<string,unknown>;try{body=JSON.parse(rawBody);}catch{return json(400,{ok:false,error:"بيانات الطلب غير صالحة."});}
+  const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
+  const {data,error}=await db.rpc("begin_mobile_bootstrap",{p_store_id:store.store_id});if(error)return json(409,{ok:false,error:"تعذر بدء حاجز النسخة السحابية."});
+  const row=Array.isArray(data)?data[0]:data;return json(200,{ok:true,data:{bootstrapToken:row.bootstrap_token,startSequence:Number(row.start_sequence),storeId:store.store_id}});
 }
 async function completeSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
@@ -282,8 +338,8 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
       !["products","customers","sales","expenses","returns","customerPayments","inventoryMovements"].every(k => Array.isArray(snapshot[k]))) {
     return json(400, { ok: false, error: "محتوى النسخة السحابية غير مكتمل." });
   }
-  const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  if (String(store?.store_id || "") !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق." });
+  const store = await resolveWindowsStore(body);
+  if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
   const { data: barrier } = await db.from("sync_store_bootstrap_barriers").select("active_token,started_sequence,expires_at")
     .eq("store_id", storeId).maybeSingle();
   if (!barrier || barrier.active_token !== token || new Date(barrier.expires_at).getTime() <= Date.now()) return json(409, { ok: false, error: "حاجز النسخة السحابية غير صالح أو انتهت صلاحيته." });
@@ -314,6 +370,8 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
 async function abortSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
   const storeId = String(body.storeId || ""), token = String(body.bootstrapToken || "");
+  const store = await resolveWindowsStore(body);
+  if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
   const { data, error } = await db.rpc("abort_mobile_bootstrap", { p_store_id: storeId, p_bootstrap_token: token });
   if (error) return json(503, { ok: false, error: "تعذر إلغاء حاجز النسخة." });
   return json(200, { ok: true, data: { aborted: Boolean(data) } });
@@ -351,34 +409,29 @@ async function cloudBootstrap(req: Request) {
 
 
 async function pullWindowsEvents(body: Record<string, unknown>, req: Request, rawBody: string) {
-  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
-  const { data: state } = await db.from("cloud_sync_state").select("last_applied_sequence").eq("singleton", true).single();
-  const after = Math.max(0, Number(body.after ?? state?.last_applied_sequence ?? 0));
-  const limit = Math.min(200, Math.max(1, Number(body.limit || 100)));
-  if (!Number.isSafeInteger(after) || !Number.isSafeInteger(limit)) return json(400, { ok: false, error: "مؤشر Windows غير صالح." });
-  const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  const through = body.throughSequence == null ? null : Number(body.throughSequence);
-  if (through != null && (!Number.isSafeInteger(through) || through < after)) return json(400, { ok: false, error: "حد المزامنة غير صالح." });
-  let eventQuery = db.from("sync_events").select("*").eq("store_id", store.store_id).gt("sequence", after);
-  if (through != null) eventQuery = eventQuery.lte("sequence", through);
-  const { data: events, error } = await eventQuery.order("sequence", { ascending: true }).limit(limit);
-  if (error) return json(503, { ok: false, error: "تعذر قراءة أحداث Windows." });
-  return json(200, { ok: true, data: { after, events: events || [], nextCursor: events?.length ? Number(events[events.length - 1].sequence) : after } });
+  if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
+  const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
+  const {data:state}=await db.from("cloud_store_sync_state").select("last_applied_sequence").eq("store_id",store.store_id).maybeSingle();
+  const after=Math.max(0,Number(body.after??state?.last_applied_sequence??0)),limit=Math.min(200,Math.max(1,Number(body.limit||100)));
+  if(!Number.isSafeInteger(after)||!Number.isSafeInteger(limit))return json(400,{ok:false,error:"مؤشر Windows غير صالح."});
+  const through=body.throughSequence==null?null:Number(body.throughSequence);
+  if(through!=null&&(!Number.isSafeInteger(through)||through<after))return json(400,{ok:false,error:"حد المزامنة غير صالح."});
+  let query=db.from("sync_events").select("*").eq("store_id",store.store_id).gt("sequence",after);if(through!=null)query=query.lte("sequence",through);
+  const {data:events,error}=await query.order("sequence",{ascending:true}).limit(limit);if(error)return json(503,{ok:false,error:"تعذر قراءة أحداث Windows."});
+  return json(200,{ok:true,data:{after,events:events||[],nextCursor:events?.length?Number(events[events.length-1].sequence):after}});
 }
 async function ackWindowsEvents(body: Record<string, unknown>, req: Request, rawBody: string) {
-  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
-  const sequence = Number(body.sequence);
-  if (!Number.isSafeInteger(sequence) || sequence < 0) return json(400, { ok: false, error: "مؤشر Windows غير صالح." });
-  const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  const { data: high } = await db.from("sync_store_sequences").select("last_sequence").eq("store_id", store.store_id).maybeSingle();
-  if (sequence > Number(high?.last_sequence || 0)) return json(409, { ok: false, error: "لا يمكن تأكيد أحداث لم تُسجل." });
-  const { data: current } = await db.from("cloud_sync_state").select("last_applied_sequence").eq("singleton", true).single();
-  const next = Math.max(sequence, Number(current?.last_applied_sequence || 0));
-  const { error } = await db.from("cloud_sync_state").upsert({ singleton: true, last_applied_sequence: next, updated_at: new Date().toISOString() }, { onConflict: "singleton" });
-  if (error) return json(503, { ok: false, error: "تعذر حفظ مؤشر Windows." });
-  return json(200, { ok: true, data: { lastAppliedSequence: next } });
+  if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
+  const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
+  const sequence=Number(body.sequence);if(!Number.isSafeInteger(sequence)||sequence<0)return json(400,{ok:false,error:"مؤشر Windows غير صالح."});
+  const {data:high}=await db.from("sync_store_sequences").select("last_sequence").eq("store_id",store.store_id).maybeSingle();
+  if(sequence>Number(high?.last_sequence||0))return json(409,{ok:false,error:"لا يمكن تأكيد أحداث لم تُسجل."});
+  const {data:current}=await db.from("cloud_store_sync_state").select("last_applied_sequence").eq("store_id",store.store_id).maybeSingle();
+  const next=Math.max(sequence,Number(current?.last_applied_sequence||0));
+  const {error}=await db.from("cloud_store_sync_state").upsert({store_id:store.store_id,last_applied_sequence:next,updated_at:new Date().toISOString()},{onConflict:"store_id"});
+  if(error)return json(503,{ok:false,error:"تعذر حفظ مؤشر Windows."});
+  return json(200,{ok:true,data:{lastAppliedSequence:next}});
 }
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const requestUrl = new URL(req.url);
@@ -391,6 +444,9 @@ Deno.serve(async (req: Request) => {
   let body: Record<string, unknown>;
   try { body = JSON.parse(raw); } catch { return json(400, { ok: false, error: "Invalid JSON." }); }
   const action = String(body.action || "");
+  if (action === "register_store") return await registerStore(body, req, raw);
+  if (action === "list_devices") return await listDevices(body, req, raw);
+  if (action === "decide_device") return await decideDevice(body, req, raw);
   if (action === "sync_accounts") return await syncAccounts(body, req, raw);
   if (action === "begin_snapshot") return await beginSnapshot(req, raw);
   if (action === "complete_snapshot") return await completeSnapshot(body, req, raw);
