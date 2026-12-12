@@ -8,6 +8,7 @@ on:
       - ".github/workflows/supabase-edge-functions-check.yml"
   push:
     branches:
+      - main
       - fix/mobile-device-rebind-push-authorization
     paths:
       - "supabase/functions/**"
