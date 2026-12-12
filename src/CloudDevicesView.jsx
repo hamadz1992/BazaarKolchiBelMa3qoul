@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useState} from "react";
 import {api} from "./api-client.js";
+import "./cloud-devices.css";
 
 const statusLabel={pending:"بانتظار الموافقة",approved:"مفعّل",rejected:"مرفوض",revoked:"ملغى"};
 export default function CloudDevicesView(){
