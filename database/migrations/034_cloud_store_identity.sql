@@ -35,6 +35,33 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_cloud_store_identity_store_key
   ON cloud_store_identity (lower(store_key))
   WHERE store_key IS NOT NULL;
 
+CREATE OR REPLACE FUNCTION guard_cloud_store_identity_update()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $
+BEGIN
+  IF NEW.installation_id IS DISTINCT FROM OLD.installation_id THEN
+    RAISE EXCEPTION 'Cloud installation identity cannot be changed';
+  END IF;
+  IF OLD.registration_state = 'registered' AND (
+    NEW.store_key IS DISTINCT FROM OLD.store_key
+    OR NEW.store_name IS DISTINCT FROM OLD.store_name
+    OR NEW.store_id IS DISTINCT FROM OLD.store_id
+    OR NEW.owner_user_id IS DISTINCT FROM OLD.owner_user_id
+    OR NEW.registration_state IS DISTINCT FROM OLD.registration_state
+  ) THEN
+    RAISE EXCEPTION 'Registered cloud store identity cannot be rebound';
+  END IF;
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS trg_guard_cloud_store_identity_update ON cloud_store_identity;
+CREATE TRIGGER trg_guard_cloud_store_identity_update
+BEFORE UPDATE ON cloud_store_identity
+FOR EACH ROW EXECUTE FUNCTION guard_cloud_store_identity_update();
+
 INSERT INTO cloud_store_identity(singleton)
 VALUES (TRUE)
 ON CONFLICT (singleton) DO NOTHING;
