@@ -1,126 +1,47 @@
+import { createHmac } from 'node:crypto';
 
-import { createRequire } from 'node:module';
+const FUNCTION_NAME = 'bazaar-fcm';
 
-const require = createRequire(import.meta.url);
-const admin = require('firebase-admin');
-
-let appPromise;
-
-async function firebaseApp() {
-  if (!appPromise) {
-    appPromise = (async () => {
-      const credentialPath = String(
-        process.env.FIREBASE_SERVICE_ACCOUNT_PATH || ''
-      ).trim();
-
-      if (!credentialPath) {
-        console.error('[FCM] FIREBASE_SERVICE_ACCOUNT_PATH is missing');
-        return null;
-      }
-
-      const fs = await import('node:fs');
-      const serviceAccount = JSON.parse(
-        fs.readFileSync(credentialPath, 'utf8')
-      );
-
-      if (!admin.apps.length) {
-        admin.initializeApp({
-          credential: admin.credential.cert(serviceAccount)
-        });
-      }
-
-      return admin.messaging();
-    })().catch(error => {
-      appPromise = null;
-      throw error;
-    });
-  }
-
-  return appPromise;
-}
-
-export async function sendSalePush({
-  saleId,
-  invoiceNumber,
-  total
-}) {
+export async function sendSalePush({ saleId, invoiceNumber, total }) {
   try {
-    const messaging = await firebaseApp();
+    const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+    const secret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
 
-    if (!messaging) {
+    if (!baseUrl || !secret) {
+      console.warn('[FCM] Supabase FCM is not configured; notification skipped.');
       return { sent: 0, skipped: true };
     }
 
-    const { query } = await import('./db.mjs');
+    const body = JSON.stringify({
+      action: 'sale',
+      saleId: String(saleId || ''),
+      invoiceNumber: String(invoiceNumber || ''),
+      total: Number(total || 0)
+    });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac('sha256', secret)
+      .update(timestamp + '.' + body, 'utf8')
+      .digest('hex');
 
-    const rows = await query(
-      'SELECT token FROM mobile_push_tokens WHERE active=true'
-    );
-
-    const tokens = [
-      ...new Set(rows.rows.map(row => row.token).filter(Boolean))
-    ];
-
-    if (!tokens.length) {
-      return { sent: 0 };
-    }
-
-    const title = 'عملية بيع جديدة';
-    const body = `الفاتورة ${invoiceNumber || saleId} — ${Number(total || 0).toFixed(2)}`;
-
-    const result = await messaging.sendEachForMulticast({
-      tokens,
-      notification: { title, body },
-      data: {
-        type: 'sale',
-        saleId: String(saleId),
-        invoiceNumber: String(invoiceNumber || '')
+    const response = await fetch(`${baseUrl}/functions/v1/${FUNCTION_NAME}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Bazaar-Timestamp': timestamp,
+        'X-Bazaar-Signature': signature
       },
-      android: {
-        priority: 'high',
-        notification: {
-          channelId: 'bazaar_sales',
-          sound: 'default'
-        }
-      }
+      body,
+      signal: AbortSignal.timeout(12000)
     });
 
-    const invalid = [];
-
-    result.responses.forEach((response, index) => {
-      if (
-        !response.success &&
-        [
-          'messaging/registration-token-not-registered',
-          'messaging/invalid-registration-token'
-        ].includes(response.error?.code)
-      ) {
-        invalid.push(tokens[index]);
-      }
-    });
-
-    if (invalid.length) {
-      await query(
-        'UPDATE mobile_push_tokens SET active=false, updated_at=now() WHERE token = ANY($1::text[])',
-        [invalid]
-      );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.ok !== true) {
+      throw new Error(`Supabase FCM request failed (${response.status}): ${String(result?.error || 'unknown error').slice(0, 180)}`);
     }
 
-    console.log(
-      `[FCM] Sent: ${result.successCount}, Failed: ${result.failureCount}`
-    );
-
-    return {
-      sent: result.successCount,
-      failed: result.failureCount
-    };
+    return result.data || { sent: 0 };
   } catch (error) {
-    console.error(
-      '[FCM] Sale notification failed:',
-      error?.code || '',
-      error?.message || error
-    );
-
+    console.error('[FCM] Sale notification failed:', error?.message || error);
     return { sent: 0, error: true };
   }
 }

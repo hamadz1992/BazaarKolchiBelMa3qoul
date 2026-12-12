@@ -75,10 +75,6 @@
             {
                 "from": "scripts/repair-bazaar-db-ownership.ps1",
                 "to": "repair-bazaar-db-ownership.ps1"
-            },
-            {
-                "from": "build-secrets/firebase-fcm-sender.json",
-                "to": "firebase-fcm-sender.json"
             }
         ],
         "asarUnpack": [
