@@ -55,12 +55,24 @@ async function authenticatedSession(req: Request) {
 
   if (error || !session) return null;
 
+  if (!session.store_id || !session.device_id) return null;
+
+  const { data: device, error: deviceError } = await db.from("cloud_devices")
+    .select("source_user_id,status")
+    .eq("store_id", session.store_id)
+    .eq("device_id", session.device_id)
+    .maybeSingle();
+
+  if (deviceError || device?.status !== "approved" ||
+      String(device.source_user_id) !== String(session.source_user_id)) return null;
+
   const { data: account, error: accountError } = await db.from("cloud_accounts")
     .select("active")
+    .eq("store_id", session.store_id)
     .eq("source_user_id", session.source_user_id)
     .maybeSingle();
 
-  if (accountError || !account?.active || !session.store_id || !session.device_id) return null;
+  if (accountError || !account?.active) return null;
   return session;
 }
 
