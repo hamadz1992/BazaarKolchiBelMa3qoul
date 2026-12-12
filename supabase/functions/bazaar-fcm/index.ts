@@ -1,0 +1,292 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+
+const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const syncSecret = Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
+const serviceAccountJson = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON") ?? "";
+const db = createClient(supabaseUrl, serviceKey, {
+  auth: { persistSession: false, autoRefreshToken: false }
+});
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "https://appassets.androidplatform.net",
+  "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-signature",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin"
+};
+
+function json(status: number, body: Record<string, unknown>) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" }
+  });
+}
+
+function digest(value: string) {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function hexBytes(value: string) {
+  const bytes = new Uint8Array(value.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+function safeEqualHex(a: string, b: string) {
+  if (!/^[0-9a-f]{64}$/i.test(a) || !/^[0-9a-f]{64}$/i.test(b)) return false;
+  return timingSafeEqual(hexBytes(a), hexBytes(b));
+}
+
+async function authenticatedSession(req: Request) {
+  const authorization = req.headers.get("authorization") || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (token.length < 32 || token.length > 256) return null;
+
+  const { data: session, error } = await db.from("cloud_sessions")
+    .select("id,source_user_id,store_id,device_id")
+    .eq("access_token_hash", digest(token))
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+
+  if (error || !session) return null;
+
+  const { data: account, error: accountError } = await db.from("cloud_accounts")
+    .select("active")
+    .eq("source_user_id", session.source_user_id)
+    .maybeSingle();
+
+  if (accountError || !account?.active || !session.store_id || !session.device_id) return null;
+  return session;
+}
+
+async function registerToken(body: Record<string, unknown>, req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "جلسة الدخول غير صالحة." });
+
+  const token = String(body.token || "").trim();
+  if (token.length < 100 || token.length > 4096) {
+    return json(400, { ok: false, error: "رمز إشعارات غير صالح." });
+  }
+
+  const { error } = await db.from("cloud_mobile_push_tokens").upsert({
+    store_id: session.store_id,
+    device_id: session.device_id,
+    source_user_id: session.source_user_id,
+    fcm_token: token,
+    platform: "android",
+    active: true,
+    updated_at: new Date().toISOString()
+  }, { onConflict: "store_id,device_id" });
+
+  if (error) {
+    console.error("[FCM] Token registration database error:", error.message);
+    return json(503, { ok: false, error: "تعذر تسجيل جهاز الإشعارات." });
+  }
+
+  return json(200, { ok: true, data: { registered: true } });
+}
+
+function verifyWindowsSignature(req: Request, rawBody: string) {
+  if (!syncSecret) return false;
+  const timestamp = req.headers.get("x-bazaar-timestamp") || "";
+  const signature = req.headers.get("x-bazaar-signature") || "";
+  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const expected = createHmac("sha256", syncSecret)
+    .update(timestamp + "." + rawBody, "utf8")
+    .digest("hex");
+  return safeEqualHex(expected, signature);
+}
+
+function base64UrlBytes(bytes: Uint8Array) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlText(value: string) {
+  return base64UrlBytes(new TextEncoder().encode(value));
+}
+
+function pemBytes(pem: string) {
+  const clean = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s+/g, "");
+  const binary = atob(clean);
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+let cachedGoogleToken = "";
+let cachedGoogleTokenExpiry = 0;
+
+async function googleAccessToken() {
+  if (cachedGoogleToken && cachedGoogleTokenExpiry > Date.now() + 60000) return cachedGoogleToken;
+  if (!serviceAccountJson) throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON secret is missing.");
+
+  const account = JSON.parse(serviceAccountJson);
+  const email = String(account.client_email || "");
+  const projectId = String(account.project_id || "");
+  const tokenUri = String(account.token_uri || "https://oauth2.googleapis.com/token");
+  if (account.type !== "service_account" || !email || !projectId || !account.private_key) {
+    throw new Error("Firebase service account secret is incomplete.");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64UrlText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = base64UrlText(JSON.stringify({
+    iss: email,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: tokenUri,
+    iat: now,
+    exp: now + 3600
+  }));
+  const unsigned = header + "." + claims;
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pemBytes(String(account.private_key)),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = new Uint8Array(await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    key,
+    new TextEncoder().encode(unsigned)
+  ));
+  const assertion = unsigned + "." + base64UrlBytes(signature);
+
+  const response = await fetch(tokenUri, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion
+    })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.access_token) {
+    throw new Error("Google OAuth token exchange failed (" + response.status + ").");
+  }
+
+  cachedGoogleToken = String(payload.access_token);
+  cachedGoogleTokenExpiry = Date.now() + Number(payload.expires_in || 3600) * 1000;
+  return cachedGoogleToken;
+}
+
+async function sendToDevice(projectId: string, accessToken: string, fcmToken: string, sale: Record<string, unknown>) {
+  const invoice = String(sale.invoiceNumber || sale.saleId || "");
+  const amount = Number(sale.total || 0);
+  const response = await fetch(
+    "https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(projectId) + "/messages:send",
+    {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + accessToken,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: {
+          token: fcmToken,
+          notification: {
+            title: "عملية بيع جديدة",
+            body: "الفاتورة " + invoice + " — " + amount.toFixed(2)
+          },
+          data: {
+            type: "sale",
+            saleId: String(sale.saleId || ""),
+            invoiceNumber: String(sale.invoiceNumber || "")
+          },
+          android: {
+            priority: "HIGH",
+            notification: { channel_id: "bazaar_sales", sound: "default" }
+          }
+        }
+      })
+    }
+  );
+
+  if (response.ok) return { sent: true, invalid: false };
+  const failure = await response.json().catch(() => ({}));
+  const details = Array.isArray(failure?.error?.details) ? failure.error.details : [];
+  const invalid = failure?.error?.status === "NOT_FOUND" ||
+    details.some((item: Record<string, unknown>) => item.errorCode === "UNREGISTERED");
+  return { sent: false, invalid };
+}
+
+async function sendSale(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!verifyWindowsSignature(req, rawBody)) {
+    return json(401, { ok: false, error: "توقيع خادم Windows غير صالح." });
+  }
+
+  const saleId = String(body.saleId || "").trim();
+  const invoiceNumber = String(body.invoiceNumber || "").trim().slice(0, 120);
+  const total = Number(body.total);
+  if (!saleId || saleId.length > 120 || !Number.isFinite(total) || total < 0) {
+    return json(400, { ok: false, error: "بيانات إشعار البيع غير صالحة." });
+  }
+
+  if (!serviceAccountJson) {
+    return json(503, { ok: false, error: "لم يتم إعداد اعتماد Firebase في Supabase Secrets." });
+  }
+
+  const { data: store, error: storeError } = await db.from("cloud_store_config")
+    .select("store_id").eq("singleton", true).single();
+  if (storeError || !store?.store_id) {
+    return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
+  }
+
+  const { data: devices, error: tokenError } = await db.from("cloud_mobile_push_tokens")
+    .select("id,fcm_token")
+    .eq("store_id", store.store_id)
+    .eq("active", true)
+    .limit(500);
+  if (tokenError) {
+    console.error("[FCM] Token lookup failed:", tokenError.message);
+    return json(503, { ok: false, error: "تعذر قراءة أجهزة الإشعارات." });
+  }
+  if (!devices?.length) return json(200, { ok: true, data: { sent: 0, skipped: true } });
+
+  try {
+    const account = JSON.parse(serviceAccountJson);
+    const accessToken = await googleAccessToken();
+    const results = await Promise.all(devices.map(device =>
+      sendToDevice(String(account.project_id), accessToken, String(device.fcm_token), {
+        saleId, invoiceNumber, total
+      })
+    ));
+    const invalidIds = devices.filter((device, index) => results[index].invalid).map(device => device.id);
+    if (invalidIds.length) {
+      await db.from("cloud_mobile_push_tokens")
+        .update({ active: false, updated_at: new Date().toISOString() })
+        .in("id", invalidIds);
+    }
+    const sent = results.filter(result => result.sent).length;
+    return json(200, {
+      ok: true,
+      data: { sent, failed: results.length - sent, invalidTokensDisabled: invalidIds.length }
+    });
+  } catch (error) {
+    console.error("[FCM] Delivery failed:", error?.message || error);
+    return json(503, { ok: false, error: "تعذر إرسال إشعارات Firebase حالياً." });
+  }
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json(405, { ok: false, error: "Method not allowed" });
+  if (!supabaseUrl || !serviceKey) return json(503, { ok: false, error: "Supabase backend is not configured." });
+
+  const rawBody = await req.text();
+  if (rawBody.length > 16000) return json(413, { ok: false, error: "Request too large." });
+
+  let body: Record<string, unknown>;
+  try { body = JSON.parse(rawBody); }
+  catch { return json(400, { ok: false, error: "Invalid JSON." }); }
+
+  const action = String(body.action || "");
+  if (action === "register") return await registerToken(body, req);
+  if (action === "sale") return await sendSale(body, req, rawBody);
+  return json(400, { ok: false, error: "Unknown action." });
+});
