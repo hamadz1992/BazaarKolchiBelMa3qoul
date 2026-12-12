@@ -75,7 +75,7 @@
             {
                 "from": "scripts/repair-bazaar-db-ownership.ps1",
                 "to": "repair-bazaar-db-ownership.ps1"
-            },
+            }
         ],
         "asarUnpack": [
             "server/**/*",
