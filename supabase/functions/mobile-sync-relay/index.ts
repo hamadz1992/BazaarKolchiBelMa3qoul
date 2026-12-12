@@ -74,7 +74,13 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
       return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مستخدم أو مرتبط بتثبيت آخر." });
     const { data: bound, error } = await db.from("cloud_stores").update({ installation_id: installationId, updated_at: new Date().toISOString() })
       .eq("store_id", existing.store_id).is("installation_id", null).select("store_id,display_name").maybeSingle();
-    if (error || !bound) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "تعذر ربط التثبيت بالمتجر الموجود." });
+    if (error || !bound) {
+      const { data: raced } = await db.from("cloud_stores").select("store_id,store_key,display_name,owner_source_user_id")
+        .eq("installation_id", installationId).maybeSingle();
+      if (raced && raced.store_key === key && String(raced.owner_source_user_id || "") === ownerId)
+        return json(200, { ok: true, data: { storeId: raced.store_id, storeName: raced.display_name } });
+      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "تعذر ربط التثبيت بالمتجر الموجود." });
+    }
     return json(200, { ok: true, data: { storeId: bound.store_id, storeName: bound.display_name } });
   }
   const { data: ownerCandidate, error: ownerLookupError } = await db.from("cloud_stores").select("store_id,store_key")
@@ -86,7 +92,13 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
     store_id:storeId,store_key:key,display_name:displayName,installation_id:installationId,
     owner_source_user_id:ownerId,status:"active",created_at:now,updated_at:now,registered_at:now
   });
-  if (error) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مستخدم بالفعل أو تعذر تسجيله." });
+  if (error) {
+    const { data: raced } = await db.from("cloud_stores").select("store_id,store_key,display_name,owner_source_user_id")
+      .eq("installation_id", installationId).maybeSingle();
+    if (raced && raced.store_key === key && String(raced.owner_source_user_id || "") === ownerId)
+      return json(200, { ok: true, data: { storeId: raced.store_id, storeName: raced.display_name } });
+    return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مستخدم بالفعل أو تعذر تسجيله." });
+  }
   await db.from("cloud_store_sync_state").upsert({store_id:storeId,last_applied_sequence:0,updated_at:now},{onConflict:"store_id"});
   return json(200, {ok:true,data:{storeId,storeName:displayName}});
 }
