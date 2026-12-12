@@ -237,10 +237,24 @@ async function sendSale(body: Record<string, unknown>, req: Request, rawBody: st
     return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
   }
 
+  const { data: approvedDevices, error: deviceError } = await db.from("cloud_devices")
+    .select("device_id")
+    .eq("store_id", store.store_id)
+    .eq("status", "approved");
+  if (deviceError) {
+    console.error("[FCM] Approved-device lookup failed:", deviceError.message);
+    return json(503, { ok: false, error: "تعذر التحقق من اعتماد أجهزة الإشعارات." });
+  }
+  const approvedDeviceIds = (approvedDevices || []).map(device => String(device.device_id)).filter(Boolean);
+  if (!approvedDeviceIds.length) {
+    return json(200, { ok: true, data: { sent: 0, failed: 0, invalidTokensDisabled: 0 } });
+  }
+
   const { data: devices, error: tokenError } = await db.from("cloud_mobile_push_tokens")
     .select("id,fcm_token")
     .eq("store_id", store.store_id)
     .eq("active", true)
+    .in("device_id", approvedDeviceIds)
     .limit(500);
   if (tokenError) {
     console.error("[FCM] Token lookup failed:", tokenError.message);
