@@ -119,7 +119,7 @@ async function ownerStore(body: Record<string, unknown>, req: Request, rawBody: 
   return { store };
 }
 async function listDevices(body: Record<string, unknown>, req: Request, rawBody: string) {
-  const auth = await ownerStore(body,req,rawBody); if ("error" in auth) return auth.error;
+  const auth = await ownerStore(body,req,rawBody); if ("error" in auth) return auth.error || json(500,{ok:false,error:"تعذر التحقق من صلاحية مالك المحل."});
   const {data,error}=await db.from("cloud_devices").select("device_id,source_user_id,platform,app_version,status,first_seen_at,last_seen_at,requested_at,decided_at,decision_note")
     .eq("store_id",auth.store.store_id).order("requested_at",{ascending:false});
   if(error)return json(503,{ok:false,error:"تعذر تحميل أجهزة المحل."});
@@ -130,7 +130,7 @@ async function listDevices(body: Record<string, unknown>, req: Request, rawBody:
   return json(200,{ok:true,data:{devices}});
 }
 async function decideDevice(body: Record<string, unknown>, req: Request, rawBody: string) {
-  const auth=await ownerStore(body,req,rawBody); if("error" in auth)return auth.error;
+  const auth=await ownerStore(body,req,rawBody); if("error" in auth)return auth.error || json(500,{ok:false,error:"تعذر التحقق من صلاحية مالك المحل."});
   const deviceId=String(body.deviceId||""), decision=String(body.decision||"");
   if(!deviceId||!["approve","reject","revoke"].includes(decision))return json(400,{ok:false,error:"قرار تفعيل الجهاز غير صالح."});
   const status=decision==="approve"?"approved":decision==="reject"?"rejected":"revoked",now=new Date().toISOString();
@@ -168,7 +168,14 @@ async function login(body: Record<string, unknown>, req: Request) {
     if(error)return json(503,{ok:false,error:"تعذر تسجيل طلب تفعيل الهاتف."}); deviceStatus="pending";
   }else if(String(device.source_user_id)!==String(account.source_user_id)){
     const {error}=await db.from("cloud_devices").update({source_user_id:account.source_user_id,status:"pending",requested_at:now,decided_at:null,decided_by:null,decision_note:null,app_version:String(body.appVersion||"").slice(0,40),last_seen_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
-    if(error)return json(503,{ok:false,error:"تعذر تحديث طلب تفعيل الهاتف."}); deviceStatus="pending";
+    if(error)return json(503,{ok:false,error:"تعذر تحديث طلب تفعيل الهاتف."});
+    deviceStatus="pending";
+    const {error:sessionRevokeError}=await db.from("cloud_sessions").update({revoked_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId).is("revoked_at",null);
+    const {error:pushDisableError}=await db.from("cloud_mobile_push_tokens").update({active:false,updated_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
+    if(sessionRevokeError||pushDisableError){
+      console.error("[mobile-sync-relay] Device rebind cleanup failed:",sessionRevokeError?.message||"",pushDisableError?.message||"");
+      return json(503,{ok:false,error:"تم تعليق اعتماد الجهاز، لكن تعذر إكمال إبطال الجلسات أو رموز الإشعارات. أعد المحاولة."});
+    }
   }else await db.from("cloud_devices").update({last_seen_at:now,app_version:String(body.appVersion||"").slice(0,40)}).eq("store_id",store.store_id).eq("device_id",deviceId);
   if(deviceStatus==="pending")return json(403,{ok:false,code:"DEVICE_PENDING",error:"طلب تفعيل الهاتف ينتظر موافقة مالك المحل."});
   if(deviceStatus!=="approved")return json(403,{ok:false,code:"DEVICE_REJECTED",error:"هذا الهاتف غير معتمد من مالك المحل."});
@@ -182,8 +189,8 @@ async function refresh(body: Record<string, unknown>) {
   if(token.length<30||token.length>256)return json(401,{ok:false,error:"الجلسة غير صالحة."});
   const {data:session}=await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id").eq("refresh_token_hash",digest(token)).is("revoked_at",null).gt("refresh_expires_at",new Date().toISOString()).maybeSingle();
   if(!session||String(body.storeId||"")!==String(session.store_id)||String(body.deviceId||"")!==String(session.device_id))return json(401,{ok:false,error:"الجلسة غير صالحة."});
-  const {data:device}=await db.from("cloud_devices").select("status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();
-  if(device?.status!=="approved"){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(403,{ok:false,code:device?.status==="pending"?"DEVICE_PENDING":"DEVICE_REJECTED",error:"الجهاز غير معتمد من مالك المحل."});}
+  const {data:device}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();
+  if(device?.status!=="approved"||String(device.source_user_id)!==String(session.source_user_id)){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(403,{ok:false,code:device?.status==="pending"?"DEVICE_PENDING":"DEVICE_REJECTED",error:"الجهاز غير معتمد لهذا الحساب."});}
   const {data:account}=await db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();
   if(!account?.active){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(401,{ok:false,error:"الحساب غير نشط."});}
   const accessToken=makeToken(),nextRefresh=makeToken(),expiresAt=new Date(Date.now()+900000).toISOString(),refreshExpiresAt=new Date(Date.now()+2592000000).toISOString();
@@ -227,7 +234,7 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
 async function authenticatedSession(req: Request) {
   const h=req.headers.get("authorization")||"",token=h.startsWith("Bearer ")?h.slice(7).trim():"";if(!token)return null;
   const {data:session}=await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id").eq("access_token_hash",digest(token)).is("revoked_at",null).gt("expires_at",new Date().toISOString()).maybeSingle();if(!session)return null;
-  const {data:device}=await db.from("cloud_devices").select("status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();if(device?.status!=="approved")return null;
+  const {data:device}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();if(device?.status!=="approved"||String(device.source_user_id)!==String(session.source_user_id))return null;
   const {data:account}=await db.from("cloud_accounts").select("active,permissions,roles,username,display_name").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();if(!account?.active)return null;
   return{...session,accountId:session.source_user_id,permissions:account.permissions||[],roles:account.roles||[],username:account.username,displayName:account.display_name};
 }
@@ -432,7 +439,7 @@ async function ackWindowsEvents(body: Record<string, unknown>, req: Request, raw
   if(error)return json(503,{ok:false,error:"تعذر حفظ مؤشر Windows."});
   return json(200,{ok:true,data:{lastAppliedSequence:next}});
 }
-Deno.serve(async (req: Request) => {
+Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const requestUrl = new URL(req.url);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, service: "bazaar-cloud", data: { service: "bazaar-cloud", database: "supabase" } });

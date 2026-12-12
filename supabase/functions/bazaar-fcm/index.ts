@@ -55,12 +55,24 @@ async function authenticatedSession(req: Request) {
 
   if (error || !session) return null;
 
+  if (!session.store_id || !session.device_id) return null;
+
+  const { data: device, error: deviceError } = await db.from("cloud_devices")
+    .select("source_user_id,status")
+    .eq("store_id", session.store_id)
+    .eq("device_id", session.device_id)
+    .maybeSingle();
+
+  if (deviceError || device?.status !== "approved" ||
+      String(device.source_user_id) !== String(session.source_user_id)) return null;
+
   const { data: account, error: accountError } = await db.from("cloud_accounts")
     .select("active")
+    .eq("store_id", session.store_id)
     .eq("source_user_id", session.source_user_id)
     .maybeSingle();
 
-  if (accountError || !account?.active || !session.store_id || !session.device_id) return null;
+  if (accountError || !account?.active) return null;
   return session;
 }
 
@@ -237,10 +249,25 @@ async function sendSale(body: Record<string, unknown>, req: Request, rawBody: st
     return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
   }
 
+  const { data: approvedDevices, error: deviceError } = await db.from("cloud_devices")
+    .select("device_id,source_user_id")
+    .eq("store_id", store.store_id)
+    .eq("status", "approved");
+  if (deviceError) {
+    console.error("[FCM] Approved-device lookup failed:", deviceError.message);
+    return json(503, { ok: false, error: "تعذر التحقق من اعتماد أجهزة الإشعارات." });
+  }
+  const approvedSourceByDevice = new Map<string, string>((approvedDevices || []).map(device => [String(device.device_id), String(device.source_user_id)] as const));
+  const approvedDeviceIds = [...approvedSourceByDevice.keys()].filter(Boolean);
+  if (!approvedDeviceIds.length) {
+    return json(200, { ok: true, data: { sent: 0, failed: 0, invalidTokensDisabled: 0 } });
+  }
+
   const { data: devices, error: tokenError } = await db.from("cloud_mobile_push_tokens")
-    .select("id,fcm_token")
+    .select("id,device_id,source_user_id,fcm_token")
     .eq("store_id", store.store_id)
     .eq("active", true)
+    .in("device_id", approvedDeviceIds)
     .limit(500);
   if (tokenError) {
     console.error("[FCM] Token lookup failed:", tokenError.message);
@@ -248,15 +275,36 @@ async function sendSale(body: Record<string, unknown>, req: Request, rawBody: st
   }
   if (!devices?.length) return json(200, { ok: true, data: { sent: 0, skipped: true } });
 
+  const authorizedDevices = devices.filter(device =>
+    approvedSourceByDevice.get(String(device.device_id)) === String(device.source_user_id)
+  );
+  const staleTokenIds = devices.filter(device =>
+    approvedSourceByDevice.get(String(device.device_id)) !== String(device.source_user_id)
+  ).map(device => device.id);
+  let staleTokensDisabled = 0;
+  if (staleTokenIds.length) {
+    const { error: staleTokenError } = await db.from("cloud_mobile_push_tokens")
+      .update({ active: false, updated_at: new Date().toISOString() })
+      .in("id", staleTokenIds);
+    if (staleTokenError) {
+      console.error("[FCM] Stale account token cleanup failed:", staleTokenError.message);
+    } else {
+      staleTokensDisabled = staleTokenIds.length;
+    }
+  }
+  if (!authorizedDevices.length) {
+    return json(200, { ok: true, data: { sent: 0, failed: 0, invalidTokensDisabled: 0, staleTokensDisabled } });
+  }
+
   try {
     const account = JSON.parse(serviceAccountJson);
     const accessToken = await googleAccessToken();
-    const results = await Promise.all(devices.map(device =>
+    const results = await Promise.all(authorizedDevices.map(device =>
       sendToDevice(String(account.project_id), accessToken, String(device.fcm_token), {
         saleId, invoiceNumber, total
       })
     ));
-    const invalidIds = devices.filter((device, index) => results[index].invalid).map(device => device.id);
+    const invalidIds = authorizedDevices.filter((device, index) => results[index].invalid).map(device => device.id);
     if (invalidIds.length) {
       await db.from("cloud_mobile_push_tokens")
         .update({ active: false, updated_at: new Date().toISOString() })
@@ -265,10 +313,10 @@ async function sendSale(body: Record<string, unknown>, req: Request, rawBody: st
     const sent = results.filter(result => result.sent).length;
     return json(200, {
       ok: true,
-      data: { sent, failed: results.length - sent, invalidTokensDisabled: invalidIds.length }
+      data: { sent, failed: results.length - sent, invalidTokensDisabled: invalidIds.length, staleTokensDisabled }
     });
   } catch (error) {
-    console.error("[FCM] Delivery failed:", error?.message || error);
+    console.error("[FCM] Delivery failed:", error instanceof Error ? error.message : String(error));
     return json(503, { ok: false, error: "تعذر إرسال إشعارات Firebase حالياً." });
   }
 }
