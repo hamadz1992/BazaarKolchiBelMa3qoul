@@ -100,6 +100,22 @@ ALTER TABLE public.cloud_accounts
   ADD CONSTRAINT cloud_accounts_store_id_fkey
   FOREIGN KEY (store_id) REFERENCES public.cloud_stores(store_id) ON DELETE RESTRICT;
 
+-- Retarget tenant foreign keys from the legacy singleton registry to cloud_stores.
+ALTER TABLE public.cloud_sessions DROP CONSTRAINT IF EXISTS cloud_sessions_store_id_fkey;
+ALTER TABLE public.cloud_sessions
+  ADD CONSTRAINT cloud_sessions_store_id_fkey
+  FOREIGN KEY (store_id) REFERENCES public.cloud_stores(store_id) ON DELETE RESTRICT;
+
+ALTER TABLE public.cloud_mobile_push_tokens DROP CONSTRAINT IF EXISTS cloud_mobile_push_tokens_store_id_fkey;
+ALTER TABLE public.cloud_mobile_push_tokens
+  ADD CONSTRAINT cloud_mobile_push_tokens_store_id_fkey
+  FOREIGN KEY (store_id) REFERENCES public.cloud_stores(store_id) ON DELETE RESTRICT;
+
+ALTER TABLE public.cloud_store_snapshots DROP CONSTRAINT IF EXISTS cloud_store_snapshots_store_id_fkey;
+ALTER TABLE public.cloud_store_snapshots
+  ADD CONSTRAINT cloud_store_snapshots_store_id_fkey
+  FOREIGN KEY (store_id) REFERENCES public.cloud_stores(store_id) ON DELETE RESTRICT;
+
 ALTER TABLE public.cloud_sessions
   ADD CONSTRAINT cloud_sessions_store_account_fkey
   FOREIGN KEY (store_id, source_user_id)
