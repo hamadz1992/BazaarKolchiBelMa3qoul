@@ -126,6 +126,16 @@ ALTER TABLE public.cloud_mobile_push_tokens
   FOREIGN KEY (store_id, source_user_id)
   REFERENCES public.cloud_accounts(store_id, source_user_id) ON DELETE CASCADE;
 
+ALTER TABLE public.sync_events
+  ADD CONSTRAINT sync_events_store_registry_fkey
+  FOREIGN KEY (store_id) REFERENCES public.cloud_stores(store_id) ON DELETE RESTRICT;
+ALTER TABLE public.sync_store_sequences
+  ADD CONSTRAINT sync_store_sequences_store_registry_fkey
+  FOREIGN KEY (store_id) REFERENCES public.cloud_stores(store_id) ON DELETE RESTRICT;
+ALTER TABLE public.sync_store_bootstrap_barriers
+  ADD CONSTRAINT sync_store_bootstrap_barriers_store_registry_fkey
+  FOREIGN KEY (store_id) REFERENCES public.cloud_stores(store_id) ON DELETE RESTRICT;
+
 CREATE TABLE IF NOT EXISTS public.cloud_devices (
   store_id uuid NOT NULL REFERENCES public.cloud_stores(store_id) ON DELETE CASCADE,
   device_id text NOT NULL,
