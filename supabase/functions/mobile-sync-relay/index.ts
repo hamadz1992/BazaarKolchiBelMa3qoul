@@ -289,13 +289,11 @@ async function pullEvents(body: Record<string, unknown>, req: Request) {
 
 
 async function beginSnapshot(req: Request, rawBody: string) {
-  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
-  const { data: store, error: storeError } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  if (storeError || !store?.store_id) return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
-  const { data, error } = await db.rpc("begin_mobile_bootstrap", { p_store_id: store.store_id });
-  if (error) return json(409, { ok: false, error: "تعذر بدء حاجز النسخة السحابية." });
-  const row = Array.isArray(data) ? data[0] : data;
-  return json(200, { ok: true, data: { bootstrapToken: row.bootstrap_token, startSequence: Number(row.start_sequence), storeId: store.store_id } });
+  if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
+  let body:Record<string,unknown>;try{body=JSON.parse(rawBody);}catch{return json(400,{ok:false,error:"بيانات الطلب غير صالحة."});}
+  const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
+  const {data,error}=await db.rpc("begin_mobile_bootstrap",{p_store_id:store.store_id});if(error)return json(409,{ok:false,error:"تعذر بدء حاجز النسخة السحابية."});
+  const row=Array.isArray(data)?data[0]:data;return json(200,{ok:true,data:{bootstrapToken:row.bootstrap_token,startSequence:Number(row.start_sequence),storeId:store.store_id}});
 }
 async function completeSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
@@ -305,8 +303,8 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
       !["products","customers","sales","expenses","returns","customerPayments","inventoryMovements"].every(k => Array.isArray(snapshot[k]))) {
     return json(400, { ok: false, error: "محتوى النسخة السحابية غير مكتمل." });
   }
-  const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  if (String(store?.store_id || "") !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق." });
+  const store = await resolveWindowsStore(body);
+  if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
   const { data: barrier } = await db.from("sync_store_bootstrap_barriers").select("active_token,started_sequence,expires_at")
     .eq("store_id", storeId).maybeSingle();
   if (!barrier || barrier.active_token !== token || new Date(barrier.expires_at).getTime() <= Date.now()) return json(409, { ok: false, error: "حاجز النسخة السحابية غير صالح أو انتهت صلاحيته." });
@@ -337,6 +335,8 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
 async function abortSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
   const storeId = String(body.storeId || ""), token = String(body.bootstrapToken || "");
+  const store = await resolveWindowsStore(body);
+  if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
   const { data, error } = await db.rpc("abort_mobile_bootstrap", { p_store_id: storeId, p_bootstrap_token: token });
   if (error) return json(503, { ok: false, error: "تعذر إلغاء حاجز النسخة." });
   return json(200, { ok: true, data: { aborted: Boolean(data) } });
@@ -374,34 +374,29 @@ async function cloudBootstrap(req: Request) {
 
 
 async function pullWindowsEvents(body: Record<string, unknown>, req: Request, rawBody: string) {
-  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
-  const { data: state } = await db.from("cloud_sync_state").select("last_applied_sequence").eq("singleton", true).single();
-  const after = Math.max(0, Number(body.after ?? state?.last_applied_sequence ?? 0));
-  const limit = Math.min(200, Math.max(1, Number(body.limit || 100)));
-  if (!Number.isSafeInteger(after) || !Number.isSafeInteger(limit)) return json(400, { ok: false, error: "مؤشر Windows غير صالح." });
-  const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  const through = body.throughSequence == null ? null : Number(body.throughSequence);
-  if (through != null && (!Number.isSafeInteger(through) || through < after)) return json(400, { ok: false, error: "حد المزامنة غير صالح." });
-  let eventQuery = db.from("sync_events").select("*").eq("store_id", store.store_id).gt("sequence", after);
-  if (through != null) eventQuery = eventQuery.lte("sequence", through);
-  const { data: events, error } = await eventQuery.order("sequence", { ascending: true }).limit(limit);
-  if (error) return json(503, { ok: false, error: "تعذر قراءة أحداث Windows." });
-  return json(200, { ok: true, data: { after, events: events || [], nextCursor: events?.length ? Number(events[events.length - 1].sequence) : after } });
+  if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
+  const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
+  const {data:state}=await db.from("cloud_store_sync_state").select("last_applied_sequence").eq("store_id",store.store_id).maybeSingle();
+  const after=Math.max(0,Number(body.after??state?.last_applied_sequence??0)),limit=Math.min(200,Math.max(1,Number(body.limit||100)));
+  if(!Number.isSafeInteger(after)||!Number.isSafeInteger(limit))return json(400,{ok:false,error:"مؤشر Windows غير صالح."});
+  const through=body.throughSequence==null?null:Number(body.throughSequence);
+  if(through!=null&&(!Number.isSafeInteger(through)||through<after))return json(400,{ok:false,error:"حد المزامنة غير صالح."});
+  let query=db.from("sync_events").select("*").eq("store_id",store.store_id).gt("sequence",after);if(through!=null)query=query.lte("sequence",through);
+  const {data:events,error}=await query.order("sequence",{ascending:true}).limit(limit);if(error)return json(503,{ok:false,error:"تعذر قراءة أحداث Windows."});
+  return json(200,{ok:true,data:{after,events:events||[],nextCursor:events?.length?Number(events[events.length-1].sequence):after}});
 }
 async function ackWindowsEvents(body: Record<string, unknown>, req: Request, rawBody: string) {
-  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
-  const sequence = Number(body.sequence);
-  if (!Number.isSafeInteger(sequence) || sequence < 0) return json(400, { ok: false, error: "مؤشر Windows غير صالح." });
-  const { data: store } = await db.from("cloud_store_config").select("store_id").eq("singleton", true).single();
-  const { data: high } = await db.from("sync_store_sequences").select("last_sequence").eq("store_id", store.store_id).maybeSingle();
-  if (sequence > Number(high?.last_sequence || 0)) return json(409, { ok: false, error: "لا يمكن تأكيد أحداث لم تُسجل." });
-  const { data: current } = await db.from("cloud_sync_state").select("last_applied_sequence").eq("singleton", true).single();
-  const next = Math.max(sequence, Number(current?.last_applied_sequence || 0));
-  const { error } = await db.from("cloud_sync_state").upsert({ singleton: true, last_applied_sequence: next, updated_at: new Date().toISOString() }, { onConflict: "singleton" });
-  if (error) return json(503, { ok: false, error: "تعذر حفظ مؤشر Windows." });
-  return json(200, { ok: true, data: { lastAppliedSequence: next } });
+  if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
+  const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
+  const sequence=Number(body.sequence);if(!Number.isSafeInteger(sequence)||sequence<0)return json(400,{ok:false,error:"مؤشر Windows غير صالح."});
+  const {data:high}=await db.from("sync_store_sequences").select("last_sequence").eq("store_id",store.store_id).maybeSingle();
+  if(sequence>Number(high?.last_sequence||0))return json(409,{ok:false,error:"لا يمكن تأكيد أحداث لم تُسجل."});
+  const {data:current}=await db.from("cloud_store_sync_state").select("last_applied_sequence").eq("store_id",store.store_id).maybeSingle();
+  const next=Math.max(sequence,Number(current?.last_applied_sequence||0));
+  const {error}=await db.from("cloud_store_sync_state").upsert({store_id:store.store_id,last_applied_sequence:next,updated_at:new Date().toISOString()},{onConflict:"store_id"});
+  if(error)return json(503,{ok:false,error:"تعذر حفظ مؤشر Windows."});
+  return json(200,{ok:true,data:{lastAppliedSequence:next}});
 }
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const requestUrl = new URL(req.url);
@@ -414,6 +409,9 @@ Deno.serve(async (req: Request) => {
   let body: Record<string, unknown>;
   try { body = JSON.parse(raw); } catch { return json(400, { ok: false, error: "Invalid JSON." }); }
   const action = String(body.action || "");
+  if (action === "register_store") return await registerStore(body, req, raw);
+  if (action === "list_devices") return await listDevices(body, req, raw);
+  if (action === "decide_device") return await decideDevice(body, req, raw);
   if (action === "sync_accounts") return await syncAccounts(body, req, raw);
   if (action === "begin_snapshot") return await beginSnapshot(req, raw);
   if (action === "complete_snapshot") return await completeSnapshot(body, req, raw);
