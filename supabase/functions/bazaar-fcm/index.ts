@@ -316,7 +316,7 @@ async function sendSale(body: Record<string, unknown>, req: Request, rawBody: st
       data: { sent, failed: results.length - sent, invalidTokensDisabled: invalidIds.length, staleTokensDisabled }
     });
   } catch (error) {
-    console.error("[FCM] Delivery failed:", error?.message || error);
+    console.error("[FCM] Delivery failed:", error instanceof Error ? error.message : String(error));
     return json(503, { ok: false, error: "تعذر إرسال إشعارات Firebase حالياً." });
   }
 }
