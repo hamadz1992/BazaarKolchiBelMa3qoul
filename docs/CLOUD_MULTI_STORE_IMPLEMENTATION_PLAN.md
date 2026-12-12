@@ -1,6 +1,6 @@
 # BazaarKolchi multi-store rollout — implementation notes
 
-Status: design/audit only. No production schema or Edge Function changes have been applied.
+Status: first implementation tranche committed on the feature branch. The local Windows identity migration is additive; no production Supabase schema or Edge Function changes have been applied.
 
 ## Target model
 
@@ -32,6 +32,12 @@ Status: design/audit only. No production schema or Edge Function changes have be
 - Current store has a cloud snapshot and relay sequence through 19.
 - There is also a historical second store ID `716e03fe-7e9f-4719-8160-f61923cbdf59` with three relay events (including a sale event). It has no store-config row or snapshot. Do not delete, reassign, or merge these events. Preserve it as an explicitly identified legacy/archived tenant until its origin is verified.
 - Current session query showed no unrevoked, unexpired sessions at audit time; the active FCM registration still exists.
+
+## Local Windows identity migration added
+
+File: `database/migrations/034_cloud_store_identity.sql`.
+
+This additive migration creates a singleton `cloud_store_identity` record with a generated installation UUID and optional registered store binding. It does not modify operational business tables. A trigger prevents changing the installation UUID at any time and prevents rebinding a registered store identity. The migration has been committed to the feature branch but has not been run against any customer database.
 
 ## Required schema direction (draft; not yet executable)
 
