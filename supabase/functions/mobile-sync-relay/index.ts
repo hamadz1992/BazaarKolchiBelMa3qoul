@@ -439,7 +439,7 @@ async function ackWindowsEvents(body: Record<string, unknown>, req: Request, raw
   if(error)return json(503,{ok:false,error:"تعذر حفظ مؤشر Windows."});
   return json(200,{ok:true,data:{lastAppliedSequence:next}});
 }
-Deno.serve(async (req: Request) => {
+Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const requestUrl = new URL(req.url);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, service: "bazaar-cloud", data: { service: "bazaar-cloud", database: "supabase" } });
