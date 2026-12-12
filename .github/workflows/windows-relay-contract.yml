@@ -61,6 +61,8 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Run security and relay contract tests
         run: node --test tests/security-hardening.test.mjs
+      - name: Build Windows renderer bundle (no installer)
+        run: npm run build
       - name: Run isolated PostgreSQL sync integration tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bazaar
