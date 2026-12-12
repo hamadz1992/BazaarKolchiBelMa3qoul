@@ -38,7 +38,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_cloud_store_identity_store_key
 CREATE OR REPLACE FUNCTION guard_cloud_store_identity_update()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
   IF NEW.installation_id IS DISTINCT FROM OLD.installation_id THEN
     RAISE EXCEPTION 'Cloud installation identity cannot be changed';
@@ -55,7 +55,7 @@ BEGIN
   NEW.updated_at := now();
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_guard_cloud_store_identity_update ON cloud_store_identity;
 CREATE TRIGGER trg_guard_cloud_store_identity_update
