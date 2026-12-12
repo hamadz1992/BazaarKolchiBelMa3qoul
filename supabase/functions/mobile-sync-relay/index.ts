@@ -102,7 +102,11 @@ async function listDevices(body: Record<string, unknown>, req: Request, rawBody:
   const {data,error}=await db.from("cloud_devices").select("device_id,source_user_id,platform,app_version,status,first_seen_at,last_seen_at,requested_at,decided_at,decision_note")
     .eq("store_id",auth.store.store_id).order("requested_at",{ascending:false});
   if(error)return json(503,{ok:false,error:"تعذر تحميل أجهزة المحل."});
-  return json(200,{ok:true,data:{devices:data||[]}});
+  const userIds=[...new Set((data||[]).map((d:Record<string,unknown>)=>String(d.source_user_id||"")).filter(Boolean))];
+  const {data:accounts}=userIds.length?await db.from("cloud_accounts").select("source_user_id,username,display_name").eq("store_id",auth.store.store_id).in("source_user_id",userIds):{data:[]};
+  const accountMap=new Map((accounts||[]).map((a:Record<string,unknown>)=>[String(a.source_user_id),a]));
+  const devices=(data||[]).map((d:Record<string,unknown>)=>({...d,account:accountMap.get(String(d.source_user_id))||null}));
+  return json(200,{ok:true,data:{devices}});
 }
 async function decideDevice(body: Record<string, unknown>, req: Request, rawBody: string) {
   const auth=await ownerStore(body,req,rawBody); if("error" in auth)return auth.error;
