@@ -13,6 +13,12 @@ const { getMobileChanges } = await import('../server/mobile-sync.mjs');
 const tag = `SYNC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 let productId;
 let saleId;
+let relayProductId;
+let relayCustomerId;
+let relayCreateProductId;
+const collisionSaleIds = [];
+const collisionCustomerIds = [];
+const collisionOperationIds = [];
 const operationId = `${tag}-SALE`;
 
 async function cleanup() {
@@ -25,7 +31,31 @@ async function cleanup() {
       await query(`DELETE FROM sale_revisions WHERE sale_id=$1`, [saleId]);
       await query(`DELETE FROM sales WHERE id=$1`, [saleId]);
     }
+    for (const id of collisionSaleIds) {
+      await query(`DELETE FROM audit_logs WHERE entity_type='sale' AND entity_id=$1`, [id]);
+      await query('DELETE FROM customer_payments WHERE source_sale_id=$1', [id]);
+      await query('DELETE FROM payments WHERE sale_id=$1', [id]);
+      await query('DELETE FROM sale_items WHERE sale_id=$1', [id]);
+      await query('DELETE FROM sale_revisions WHERE sale_id=$1', [id]);
+      await query('DELETE FROM sales WHERE id=$1', [id]);
+    }
+    for (const id of collisionCustomerIds) {
+      await query('DELETE FROM customer_payments WHERE customer_id=$1', [id]);
+      await query('DELETE FROM customers WHERE id=$1', [id]);
+    }
+    for (const id of collisionOperationIds) {
+      await query('DELETE FROM sync_events WHERE device_id=$1 AND operation_id=$2', [tag, id]);
+    }
     await query(`DELETE FROM sync_events WHERE device_id=$1 OR operation_id=$2`, [tag, operationId]);
+    if (relayCustomerId) await query('DELETE FROM customers WHERE id=$1', [relayCustomerId]);
+    if (relayCreateProductId) {
+      await query('DELETE FROM stock_movements WHERE product_id=$1', [relayCreateProductId]);
+      await query('DELETE FROM products WHERE id=$1', [relayCreateProductId]);
+    }
+    if (relayProductId) {
+      await query('DELETE FROM stock_movements WHERE product_id=$1', [relayProductId]);
+      await query('DELETE FROM products WHERE id=$1', [relayProductId]);
+    }
     if (productId) {
       await query('DELETE FROM stock_movements WHERE product_id=$1', [productId]);
       await query('DELETE FROM products WHERE id=$1', [productId]);
@@ -75,6 +105,172 @@ test('concurrent identical sync operations apply the sale exactly once', async (
 
   const stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [productId])).rows[0].current_stock);
   assert.equal(stock, 0);
+});
+
+
+test('relay product and customer update operations persist changes exactly once', async () => {
+  const product = (await query(`
+    INSERT INTO products(name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
+    VALUES($1,$2,10,100,3,0,true) RETURNING id`, [`${tag}-relay-product`, `${tag}-relay-barcode`])).rows[0];
+  relayProductId = product.id;
+
+  const customer = (await query(`
+    INSERT INTO customers(name,phone,address,note,active)
+    VALUES($1,$2,$3,$4,true) RETURNING id`,
+    [`${tag}-relay-customer`, '0550000000', 'old address', 'old note'])).rows[0];
+  relayCustomerId = customer.id;
+
+  const productOperationId = `${tag}-PRODUCT-UPDATE`;
+  const productPayload = {
+    id: relayProductId,
+    name: `${tag}-relay-product-updated`,
+    barcode: `${tag}-relay-barcode-updated`,
+    purchasePrice: 12,
+    salePrice: 125,
+    stock: 3,
+    minimumStock: 1,
+    active: true,
+  };
+  const productResult = await applySyncOperation({
+    deviceId: tag, operationId: productOperationId,
+    entityType: 'product_update', payload: productPayload, userId: null,
+  });
+  assert.equal(productResult.data.applied, true);
+  const productRetry = await applySyncOperation({
+    deviceId: tag, operationId: productOperationId,
+    entityType: 'product_update', payload: productPayload, userId: null,
+  });
+  assert.equal(productRetry.data.duplicate, true);
+  const savedProduct = (await query(
+    'SELECT name,barcode,purchase_price,sale_price,current_stock,minimum_stock FROM products WHERE id=$1',
+    [relayProductId])).rows[0];
+  assert.equal(savedProduct.name, productPayload.name);
+  assert.equal(savedProduct.barcode, productPayload.barcode);
+  assert.equal(Number(savedProduct.purchase_price), 12);
+  assert.equal(Number(savedProduct.sale_price), 125);
+  assert.equal(Number(savedProduct.current_stock), 3);
+  assert.equal(Number(savedProduct.minimum_stock), 1);
+
+  const customerOperationId = `${tag}-CUSTOMER-UPDATE`;
+  const customerPayload = {
+    id: relayCustomerId,
+    name: `${tag}-relay-customer-updated`,
+    phone: '0661112233',
+    address: 'new address',
+    note: 'updated from mobile relay',
+  };
+  const customerResult = await applySyncOperation({
+    deviceId: tag, operationId: customerOperationId,
+    entityType: 'customer_update', payload: customerPayload, userId: null,
+  });
+  assert.equal(customerResult.data.applied, true);
+  const customerRetry = await applySyncOperation({
+    deviceId: tag, operationId: customerOperationId,
+    entityType: 'customer_update', payload: customerPayload, userId: null,
+  });
+  assert.equal(customerRetry.data.duplicate, true);
+  const savedCustomer = (await query(
+    'SELECT name,phone,address,note FROM customers WHERE id=$1',
+    [relayCustomerId])).rows[0];
+  assert.equal(savedCustomer.name, customerPayload.name);
+  assert.equal(savedCustomer.phone, customerPayload.phone);
+  assert.equal(savedCustomer.address, customerPayload.address);
+  assert.equal(savedCustomer.note, customerPayload.note);
+});
+
+
+
+test('relay product create reconciles an existing stable product ID instead of failing the primary key', async () => {
+  relayCreateProductId = crypto.randomUUID();
+  await query(`
+    INSERT INTO products(id,name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
+    VALUES($1,$2,$3,10,50,1,0,true)`,
+    [relayCreateProductId, `${tag}-existing-product`, `${tag}-existing-barcode`]);
+
+  const operation = `${tag}-PRODUCT-CREATE-UPSERT`;
+  const payload = {
+    id: relayCreateProductId,
+    name: `${tag}-mobile-product`,
+    barcode: `${tag}-mobile-barcode`,
+    purchasePrice: 15,
+    salePrice: 75,
+    stock: 4,
+    minimumStock: 1,
+    active: true,
+  };
+  const first = await applySyncOperation({
+    deviceId: tag, operationId: operation,
+    entityType: 'product', payload, userId: null,
+  });
+  assert.equal(first.data.applied, true);
+  assert.equal(String(first.data.entityId), relayCreateProductId);
+
+  const retry = await applySyncOperation({
+    deviceId: tag, operationId: operation,
+    entityType: 'product', payload, userId: null,
+  });
+  assert.equal(retry.data.duplicate, true);
+
+  const saved = (await query(
+    'SELECT name,barcode,purchase_price,sale_price,current_stock,minimum_stock FROM products WHERE id=$1',
+    [relayCreateProductId])).rows[0];
+  assert.equal(saved.name, payload.name);
+  assert.equal(saved.barcode, payload.barcode);
+  assert.equal(Number(saved.purchase_price), 15);
+  assert.equal(Number(saved.sale_price), 75);
+  assert.equal(Number(saved.current_stock), 4);
+  assert.equal(Number(saved.minimum_stock), 1);
+});
+
+test('relay credit sale remaps a colliding sale item ID without overwriting the earlier sale', async () => {
+  const customer = (await query(`
+    INSERT INTO customers(name,phone,address,note,active)
+    VALUES($1,$2,$3,$4,true) RETURNING id`,
+    [`${tag}-credit-customer`, '0551112233', 'test address', 'credit collision test'])).rows[0];
+  collisionCustomerIds.push(customer.id);
+
+  const sharedItemId = crypto.randomUUID();
+  const previousSale = (await query(`
+    INSERT INTO sales(id,invoice_number,payment_method,subtotal,discount,total,paid,change_amount,status)
+    VALUES($1,$2,'cash',10,0,10,10,0,'completed') RETURNING id`,
+    [crypto.randomUUID(), `${tag}-previous-sale`])).rows[0];
+  collisionSaleIds.push(previousSale.id);
+  await query(`
+    INSERT INTO sale_items(id,sale_id,product_id,product_name,barcode,unit_price,purchase_price,quantity,line_total,item_type)
+    VALUES($1,$2,NULL,$3,NULL,10,0,1,10,'direct_amount')`,
+    [sharedItemId, previousSale.id, `${tag}-previous-item`]);
+
+  const operation = `${tag}-CREDIT-SALE-ITEM-COLLISION`;
+  collisionOperationIds.push(operation);
+  const result = await applySyncOperation({
+    deviceId: tag,
+    operationId: operation,
+    entityType: 'sale',
+    userId: null,
+    payload: {
+      customerId: customer.id,
+      items: [{ id: sharedItemId, itemType: 'direct_amount', name: 'مبلغ مباشر', quantity: 1, price: 15 }],
+      paid: 0,
+      paymentMethod: 'credit',
+      payments: [{ method: 'credit', amount: 0 }],
+    },
+  });
+
+  assert.equal(result.data.applied, true);
+  const newSaleId = result.data.entityId;
+  collisionSaleIds.push(newSaleId);
+
+  const oldItem = (await query('SELECT id,sale_id FROM sale_items WHERE id=$1', [sharedItemId])).rows[0];
+  assert.equal(String(oldItem.sale_id), String(previousSale.id));
+
+  const newItems = (await query('SELECT id,sale_id FROM sale_items WHERE sale_id=$1', [newSaleId])).rows;
+  assert.equal(newItems.length, 1);
+  assert.notEqual(String(newItems[0].id), sharedItemId);
+
+  const savedSale = (await query('SELECT customer_id,total,paid FROM sales WHERE id=$1', [newSaleId])).rows[0];
+  assert.equal(String(savedSale.customer_id), String(customer.id));
+  assert.equal(Number(savedSale.total), 15);
+  assert.equal(Number(savedSale.paid), 0);
 });
 
 test.after(cleanup);

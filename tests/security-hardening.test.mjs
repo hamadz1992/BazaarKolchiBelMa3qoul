@@ -11,6 +11,9 @@ const server = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
 const syncMigration = fs.readFileSync(path.join(root, 'database', 'migrations', '003_auth_sync.sql'), 'utf8');
 const financialMigration = fs.readFileSync(path.join(root, 'database', 'migrations', '017_financial_audit_hardening.sql'), 'utf8');
 const expenses = fs.readFileSync(path.join(root, 'server', 'expenses.mjs'), 'utf8');
+const cloudSync = fs.readFileSync(path.join(root, 'server', 'cloud-account-sync.mjs'), 'utf8');
+const sync = fs.readFileSync(path.join(root, 'server', 'sync.mjs'), 'utf8');
+const relayFunction = fs.readFileSync(path.join(root, 'supabase', 'functions', 'mobile-sync-relay', 'index.ts'), 'utf8');
 
 test('Electron main and POS windows are sandboxed', () => {
   assert.match(main, /contextIsolation:\s*true/);
@@ -31,9 +34,9 @@ test('HomeCard does not receive key through props spread', () => {
   assert.doesNotMatch(ui, /HomeCard key=\{card\.key\} \{\.\.\.card\}/);
 });
 
-test('6-digit password policy remains unchanged', () => {
-  assert.match(auth, /\^\\d\{6\}\$/);
-  assert.match(auth, /يجب أن تتكون من 6 أرقام فقط/);
+test('password policy accepts 4 to 15 digits only', () => {
+  assert.match(auth, /\^\\d\{4,15\}\$/);
+  assert.match(auth, /4.*15|15.*4/);
 });
 
 test('HTTP responses carry a request correlation id', () => {
@@ -153,3 +156,32 @@ test('handler initializes request ids before routing', () => {
   assert.match(server, /ensureRequestId\(req\);\s*return runWithRequestContext\([\s\S]*?applyCors\(req,res\)/);
   assert.match(server, /console\.error\(\`\[api\]\[\$\{req\.requestId\}\]/);
 });
+
+
+test('Supabase relay updates are normalized into authorized Windows product and customer updates', () => {
+  assert.match(cloudSync, /event\.event_type === 'product\.updated' \? 'product_update'/);
+  assert.match(cloudSync, /event\.event_type === 'customer\.updated' \? 'customer_update'/);
+  assert.match(cloudSync, /products\.update/);
+  assert.match(cloudSync, /customers\.update/);
+  assert.match(sync, /product_update: 'products\.update'/);
+  assert.match(sync, /customer_update: 'customers\.update'/);
+  assert.match(sync, /updateProduct\(payload\.id, payload, userId, client\)/);
+  assert.match(sync, /updateCustomer\(payload\.id, payload, userId, client\)/);
+});
+
+test('Windows desktop polls relay events every 5 seconds and reconciles snapshots every 30 seconds', () => {
+  assert.match(server, /syncCloudEventsFromRelay\(\)/);
+  assert.match(server, /syncCloudStoreSnapshot\(\)/);
+  assert.match(server, /setInterval\(\(\)=>\{void runCloudEventSync\(\);\},5\*1000\)/);
+  assert.match(server, /setInterval\(\(\)=>\{void runCloudSnapshotSync\(\);\},30\*1000\)/);
+  assert.match(server, /if\(cloudSyncBusy\)return/);
+  assert.doesNotMatch(server, /5\*60\*1000/);
+});
+
+
+test('mobile relay login failures do not log password or hash diagnostics', () => {
+  assert.doesNotMatch(relayFunction, /console\.(?:log|warn|error)\([^\n]*(?:passwordMatches|passwordCodePointClasses|scryptRuntime|password_hash)/);
+  assert.doesNotMatch(relayFunction, /scryptRuntimeSelfTest|scryptRuntimeTestActual|passwordCodePointClasses/);
+  assert.match(relayFunction, /return json\(401, \{ ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة\." \}\);/);
+});
+

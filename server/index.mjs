@@ -1,6 +1,7 @@
 import http from 'node:http';import https from 'node:https';import fs from 'node:fs';import dgram from 'node:dgram';import {URL} from 'node:url';import 'dotenv/config';import {query,withTransaction,pool} from './db.mjs';import {sendJson,sendError,readJson,routeMatch,ensureRequestId,runWithRequestContext} from './http.mjs';import {listProducts,getProduct,createProduct,updateProduct,deleteProduct,applySuggestedPrice} from './products.mjs';import {listCustomers,createCustomer,updateCustomer,setCustomerActive,listDebtors,customerDetails,addCustomerPayment,updateCustomerPayment,deleteCustomerPayment} from './customers.mjs';import {createSale,cancelSale,listSales,updateSale} from './sales.mjs';import {createReturn, listReturnableProducts, createProductReturn} from './returns.mjs';import {listMovements,adjustStock,listStocktake} from './inventory.mjs';import {listExpenses,createExpense,deleteExpense} from './expenses.mjs';
 import {listSuppliers,createSupplier,addSupplierDebt,addSupplierPayment,supplierLedger,supplierDebtSummary} from './suppliers.mjs';import {dashboard,topProducts,dailySales,expenseSummary,debtorSummary,stagnantProducts} from './reports.mjs';import {ensureAdmin,login,requireAuth,requirePermission,logout,getUserPermissions} from './auth.mjs';import {listUsers,upsertUser,setUserRoles,setRolePermissions} from './users.mjs';import {importXlsx, previewXlsx} from './excel.mjs';import {getSettings,saveStoreSettings,saveZakatSettings} from './settings.mjs';import {getZakatOverview} from './zakat.mjs';import {getBackupInfo,createBackup,restoreBackup,getBackupSchedule,saveBackupSchedule,startBackupScheduler,stopBackupScheduler} from './backup.mjs';import {listCategories,createCategory,updateCategory,deleteCategory,listUnits,createUnit,updateUnit,deleteUnit} from './catalog.mjs';import {listFavorites,toggleFavorite} from './favorites.mjs';import {applySyncOperation,SYNC_PERMISSIONS,SUPPORTED_SYNC_TYPES} from './sync.mjs';
 import {getMobileChanges} from './mobile-sync.mjs';
+import {syncCloudAccounts,syncCloudEventsFromRelay,syncCloudStoreSnapshot} from './cloud-account-sync.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
 const port=Number(process.env.PORT||8787);
 const host=String(process.env.HOST||'0.0.0.0').trim()||'0.0.0.0';
@@ -10,7 +11,6 @@ const tlsEnabled=Boolean(tlsKeyFile&&tlsCertFile);
 if((tlsKeyFile&&!tlsCertFile)||(!tlsKeyFile&&tlsCertFile)){
   throw new Error('يجب تحديد TLS_KEY_FILE وTLS_CERT_FILE معًا.');
 }
-const publicBaseUrl=String(process.env.PUBLIC_BASE_URL||'').trim().replace(/\/$/,'');
 const corsOrigins = new Set(String(process.env.CORS_ORIGIN || 'http://127.0.0.1:5173,http://localhost:5173')
   .split(',').map(x => x.trim()).filter(Boolean));
 function isAllowedCorsOrigin(origin){
@@ -78,6 +78,9 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
 }
 if(req.method==='GET'&&path==='/api/discovery'){return sendJson(res,200,{ok:true,service:'bazaar-pos',name:'بازار كل شيء بالمعقول',port,version:'1'});}
 if(req.method==='GET'&&path==='/api/health'){await query('SELECT 1');return sendJson(res,200,{ok:true,service:'bazaar-api',database:'postgresql'});}
+if(req.method==='POST'&&path==='/api/cloud/accounts/sync'){await requirePermission(req,'users.manage');return sendJson(res,200,{ok:true,data:await syncCloudAccounts()});}
+if(req.method==='POST'&&path==='/api/cloud/snapshot/sync'){await requirePermission(req,'users.manage');return sendJson(res,200,{ok:true,data:await syncCloudStoreSnapshot()});}
+if(req.method==='POST'&&path==='/api/cloud/events/sync'){await requirePermission(req,'users.manage');return sendJson(res,200,{ok:true,data:await syncCloudEventsFromRelay()});}
 if(req.method==='POST'&&path==='/api/auth/login'){const b=await json(req);const clientIp=req.socket.remoteAddress || 'unknown';return sendJson(res,200,{ok:true,data:await login(b.username,b.password,clientIp)});}
 if(req.method==='POST'&&path==='/api/auth/logout'){await logout(req);return sendJson(res,200,{ok:true});}
 if(req.method==='GET'&&path==='/api/auth/me'){return sendJson(res,200,{ok:true,data:await requireAuth(req)});}
@@ -316,12 +319,13 @@ const stagnant=
   });
 }
 if(req.method==='GET'&&path==='/api/permissions'){await requirePermission(req,'permissions.manage');const rows=await query(`SELECT p.code,p.description,COALESCE(array_agg(r.name) FILTER(WHERE r.id IS NOT NULL),'{}') roles FROM permissions p LEFT JOIN role_permissions rp ON rp.permission_id=p.id LEFT JOIN roles r ON r.id=rp.role_id GROUP BY p.id ORDER BY p.code`);return sendJson(res,200,{ok:true,data:rows.rows});}
-m=routeMatch(path,'/api/roles/:role/permissions');if(req.method==='POST'&&m){await requirePermission(req,'permissions.manage');const b=await json(req);return sendJson(res,200,{ok:true,data:await setRolePermissions(m.role,b.permissions||[])});}
+m=routeMatch(path,'/api/roles/:role/permissions');if(req.method==='POST'&&m){await requirePermission(req,'permissions.manage');const b=await json(req);const result=await setRolePermissions(m.role,b.permissions||[]);void syncCloudAccounts().catch(error=>console.error('[cloud-auth] account sync failed:',error.message));return sendJson(res,200,{ok:true,data:result});}
 if(req.method==='GET'&&path==='/api/users'){await requirePermission(req,'users.manage');return sendJson(res,200,{ok:true,data:await listUsers()});}
-if(req.method==='POST'&&path==='/api/users'){await requirePermission(req,'users.manage');return sendJson(res,201,{ok:true,data:await upsertUser(await json(req))});}
-m=routeMatch(path,'/api/users/:id/roles');if(req.method==='POST'&&m){await requirePermission(req,'permissions.manage');return sendJson(res,200,{ok:true,data:await setUserRoles(m.id,(await json(req)).roles||[])});}
+if(req.method==='POST'&&path==='/api/users'){await requirePermission(req,'users.manage');const result=await upsertUser(await json(req));void syncCloudAccounts().catch(error=>console.error('[cloud-auth] account sync failed:',error.message));return sendJson(res,201,{ok:true,data:result});}
+m=routeMatch(path,'/api/users/:id/roles');if(req.method==='POST'&&m){await requirePermission(req,'permissions.manage');const result=await setUserRoles(m.id,(await json(req)).roles||[]);void syncCloudAccounts().catch(error=>console.error('[cloud-auth] account sync failed:',error.message));return sendJson(res,200,{ok:true,data:result});}
 return sendError(res,404,'المسار غير موجود.');}catch(e){console.error(`[api][${req.requestId}] ${e?.stack||e}`);return sendError(res,Number(e.statusCode)||(e.code==='23505'?409:500),e.message||'حدث خطأ غير متوقع.');}});}
 await ensureAdmin();
+void syncCloudAccounts().then(result=>{if(result?.synced!==undefined)console.log('[cloud-auth] synchronized '+result.synced+' accounts');return syncCloudEventsFromRelay();}).then(result=>{if(result?.applied)console.log('[cloud-sync] applied '+result.applied+' mobile events');return syncCloudStoreSnapshot();}).then(result=>{if(result?.synced)console.log('[cloud-sync] initial snapshot synchronized',result.counts);}).catch(error=>console.error('[cloud-auth] startup cloud sync failed:',error.message));
 const server=tlsEnabled
   ? https.createServer({key:fs.readFileSync(tlsKeyFile),cert:fs.readFileSync(tlsCertFile)},handler)
   : http.createServer(handler);
@@ -342,11 +346,41 @@ discoverySocket.on('message',(msg,rinfo)=>{
 });
 discoverySocket.on('error',err=>console.error(`[api] LAN discovery error: ${err.message}`));
 discoverySocket.bind(discoveryPort,'0.0.0.0',()=>console.log(`[api] Bazaar LAN discovery listening on UDP ${discoveryPort}`));
+// Keep relay events responsive without uploading a full store snapshot on every poll.
+let cloudSyncBusy=false;
+async function runCloudEventSync(){
+  if(cloudSyncBusy)return;
+  cloudSyncBusy=true;
+  try{
+    const events=await syncCloudEventsFromRelay();
+    if(events?.applied)console.log('[cloud-sync] applied '+events.applied+' mobile events');
+  }catch(error){
+    console.error('[cloud-sync] event polling failed:',error?.message||error);
+  }finally{cloudSyncBusy=false;}
+}
+async function runCloudSnapshotSync(){
+  if(cloudSyncBusy)return;
+  cloudSyncBusy=true;
+  try{
+    await syncCloudAccounts();
+    const events=await syncCloudEventsFromRelay();
+    if(events?.applied)console.log('[cloud-sync] applied '+events.applied+' mobile events');
+    const result=await syncCloudStoreSnapshot();
+    if(result?.synced)console.log('[cloud-sync] periodic snapshot synchronized',result.counts);
+  }catch(error){
+    console.error('[cloud-sync] snapshot sync failed:',error?.message||error);
+  }finally{cloudSyncBusy=false;}
+}
+// Event relay is polled every 5 seconds; full reconciliation snapshot every 30 seconds.
+const cloudEventSyncTimer=setInterval(()=>{void runCloudEventSync();},5*1000);
+const cloudSnapshotSyncTimer=setInterval(()=>{void runCloudSnapshotSync();},30*1000);
+cloudEventSyncTimer.unref?.();
+cloudSnapshotSyncTimer.unref?.();
+void runCloudSnapshotSync();
 server.listen(port,host,()=>{
   const protocol=tlsEnabled?'https':'http';
   console.log(`Bazaar API listening on ${protocol}://${host}:${port}${tlsEnabled?' (TLS enabled)':' (LAN enabled)'}`);
-  if(publicBaseUrl) console.log(`[remote] Public API: ${publicBaseUrl}`);
-  if(!tlsEnabled) console.warn('[remote] TLS غير مفعّل. لا تعرّض هذا المنفذ مباشرة للإنترنت؛ استخدم HTTPS أو نفقًا/VPN آمنًا.');
+  if(!tlsEnabled) console.log('[remote] Windows API remains local; Android cloud access uses Supabase directly.');
   startBackupScheduler();
 });
 let shuttingDown=false;
@@ -355,6 +389,8 @@ async function gracefulShutdown(signal){
   shuttingDown=true;
   console.log(`[api] shutting down (${signal})...`);
   stopBackupScheduler();
+  clearInterval(cloudEventSyncTimer);
+  clearInterval(cloudSnapshotSyncTimer);
   try{discoverySocket.close();}catch{}
   server.close(async()=>{
     try{await pool.end();}

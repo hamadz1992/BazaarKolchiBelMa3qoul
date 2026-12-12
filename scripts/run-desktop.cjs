@@ -2,8 +2,6 @@
 const path = require("path");
 const cp = require("child_process");
 const http = require("http");
-const { loadGitHubCredential } = require("../electron/github-credential.cjs");
-loadGitHubCredential();
 
 const projectRoot = path.resolve(__dirname, "..");
 
@@ -217,7 +215,6 @@ viteProcess.on("error", err => {
       await waitForUrl("http://127.0.0.1:8787/", 15000);
       log("API is ready.");
 
-    // Remote access uses Cloudflare Quick Tunnel by default; named tunnels remain supported when configured.
     } catch {
       /*
        * Some API servers don't expose "/" as a normal route.

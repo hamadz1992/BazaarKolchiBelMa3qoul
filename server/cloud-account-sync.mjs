@@ -1,0 +1,183 @@
+import crypto from 'node:crypto';
+import { query } from './db.mjs';
+import { listProducts } from './products.mjs';
+import { listCustomers, listDebtors } from './customers.mjs';
+import { listSales } from './sales.mjs';
+import { listExpenses } from './expenses.mjs';
+import { listMovements } from './inventory.mjs';
+import { listCategories, listUnits } from './catalog.mjs';
+import { getSettings } from './settings.mjs';
+import { applySyncOperation, SYNC_PERMISSIONS } from './sync.mjs';
+import { getUserPermissions } from './auth.mjs';
+
+const CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
+function cloudConfig() {
+  const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const secret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
+  return baseUrl && secret ? { baseUrl, secret } : null;
+}
+async function signedCloudRequest(action, extra = {}) {
+  const config = cloudConfig();
+  if (!config) return { skipped: true, reason: 'Cloud sync environment is not configured' };
+  const body = JSON.stringify({ action, ...extra });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = crypto.createHmac('sha256', config.secret).update(timestamp + '.' + body, 'utf8').digest('hex');
+  const response = await fetch(config.baseUrl + CLOUD_FUNCTION, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Bazaar-Timestamp': timestamp, 'X-Bazaar-Signature': signature },
+    body,
+    signal: AbortSignal.timeout(45000)
+  });
+  const responseText = await response.text();
+  if (!response.ok) throw new Error('Cloud ' + action + ' failed (' + response.status + '): ' + responseText.slice(0, 300));
+  const envelope = JSON.parse(responseText || '{}');
+  if (!envelope?.ok) throw new Error('Cloud ' + action + ' returned an unsuccessful response.');
+  return envelope.data || {};
+}
+
+export async function syncCloudAccounts() {
+  if (!cloudConfig()) return { skipped: true, reason: 'Cloud sync environment is not configured' };
+  const result = await query(
+    "SELECT u.id AS source_user_id,u.username,u.name AS display_name,u.password_hash,u.active," +
+    "COALESCE((SELECT jsonb_agg(r.name ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id),'[]'::jsonb) AS roles," +
+    "COALESCE((SELECT jsonb_agg(x.code ORDER BY x.code) FROM (SELECT DISTINCT p.code FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=u.id) x),'[]'::jsonb) AS permissions," +
+    "COALESCE(u.updated_at,now()) AS source_updated_at FROM users u WHERE u.password_hash IS NOT NULL ORDER BY u.id"
+  );
+  const accounts = result.rows.map(row => ({
+    source_user_id: row.source_user_id, username: row.username, display_name: row.display_name,
+    password_hash: row.password_hash, active: row.active, roles: row.roles, permissions: row.permissions,
+    source_updated_at: new Date(row.source_updated_at).toISOString()
+  }));
+  return signedCloudRequest('sync_accounts', { accounts });
+}
+
+
+function normalizeRelayOperation(event) {
+  const p = event.payload || {};
+  const entityType = String(event.entity_type || '');
+  if (entityType === 'product') {
+    const product = p.product || {};
+    return { entityType: event.event_type === 'product.updated' ? 'product_update' : entityType, payload: {
+      id: product.id, name: product.name, barcode: product.barcode,
+      barcodes: p.barcodes || [], categoryId: product.category_id, unitId: product.unit_id,
+      purchasePrice: product.purchase_price, salePrice: product.sale_price,
+      stock: product.current_stock, minimumStock: product.minimum_stock, active: product.active,
+      openingStockMovementId: p.openingStockMovement?.id
+    }};
+  }
+  if (entityType === 'customer') {
+    const customer = p.customer || {};
+    return { entityType: event.event_type === 'customer.updated' ? 'customer_update' : entityType, payload: {
+      id: customer.id, name: customer.name, phone: customer.phone,
+      address: customer.address, note: customer.note
+    }};
+  }
+  if (entityType === 'sale') {
+    const sale = p.sale || {};
+    const items = Array.isArray(p.items) ? p.items : [];
+    const paid = Number(sale.paid || 0);
+    return { entityType, payload: {
+      id: sale.id, invoiceNumber: sale.invoice_number, customerId: sale.customer_id,
+      paymentMethod: sale.payment_method || 'cash', discount: Number(sale.discount || 0), paid,
+      payments: (Array.isArray(p.payments) ? p.payments : []).map(payment => ({
+        id: payment.id, method: payment.method, amount: Number(payment.amount || 0)
+      })),
+      items: items.map(item => ({
+        saleItemId: item.saleItemId, productId: item.productId, name: item.name,
+        barcode: item.barcode, unitPrice: item.unitPrice, purchasePrice: item.purchasePrice,
+        quantity: item.quantity, itemType: item.itemType
+      }))
+    }};
+  }
+  if (entityType === 'customer_payment') {
+    const payment = p.payment || {};
+    return { entityType, payload: {
+      customerId: p.customerId, paymentId: payment.id, amount: payment.amount, note: payment.note
+    }};
+  }
+  if (entityType === 'return') {
+    const ret = p.return || {};
+    return { entityType, payload: {
+      returnId: ret.id, saleId: p.saleId || ret.sale_id,
+      items: (Array.isArray(p.items) ? p.items : []).map(item => ({
+        saleItemId: item.saleItemId, quantity: item.quantity
+      })),
+      reason: ret.reason || null
+    }};
+  }
+  throw new Error('Unsupported cloud relay entity type: ' + entityType);
+}
+
+export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) {
+  let applied = 0, pages = 0, hasMore = false;
+  while (pages < 25) {
+    const pulled = await signedCloudRequest('pull_windows_events', { limit: 100, throughSequence });
+    if (pulled.skipped) return pulled;
+    const events = Array.isArray(pulled.events) ? pulled.events : [];
+    if (!events.length) break;
+    for (const event of events) {
+      const entityType = String(event.entity_type || '');
+      const requiredPermission = event.event_type === 'product.updated' ? 'products.update'
+        : event.event_type === 'customer.updated' ? 'customers.update' : SYNC_PERMISSIONS[entityType];
+      const userId = String(event.actor_user_id || '');
+      if (!requiredPermission || !userId || !event.device_id || !event.operation_id) {
+        throw new Error('Cloud relay event is missing its actor or operation identity.');
+      }
+      const actor = await query('SELECT active FROM users WHERE id=$1',[userId]);
+      if (!actor.rows[0]?.active) throw new Error('Cloud relay event actor is no longer active.');
+      const permissions = await getUserPermissions(userId);
+      if (!permissions.has(requiredPermission)) throw new Error('Cloud relay event actor no longer has ' + requiredPermission + '.');
+      const normalized = normalizeRelayOperation(event);
+      await applySyncOperation({
+        deviceId: String(event.device_id), operationId: String(event.operation_id),
+        entityType: normalized.entityType, payload: normalized.payload, userId
+      });
+      const ack = await signedCloudRequest('ack_windows_events', { sequence: Number(event.sequence) });
+      if (ack.skipped) throw new Error('Cloud relay acknowledgement was skipped.');
+      applied++;
+    }
+    pages++;
+    hasMore = events.length === 100;
+    if (!hasMore) break;
+  }
+  if (hasMore) throw new Error('Cloud relay backlog exceeds 2500 events; snapshot is paused until the backlog is drained.');
+  return { applied, pages };
+}
+export async function syncCloudStoreSnapshot() {
+  const begun = await signedCloudRequest('begin_snapshot');
+  if (begun.skipped) return begun;
+  const token = String(begun.bootstrapToken || '');
+  const startSequence = Number(begun.startSequence || 0);
+  const storeId = String(begun.storeId || '');
+  if (!token || !storeId) throw new Error('Cloud snapshot barrier response is incomplete.');
+  try {
+    await syncCloudEventsFromRelay({ throughSequence: startSequence });
+    const [serverTime, products, customers, sales, debtors, expenses, returns, customerPayments,
+      inventoryMovements, categories, units, settings, favoriteProducts] = await Promise.all([
+      query('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
+      listProducts({ search: '', active: true }),
+      listCustomers(''),
+      listSales({ limit: 500 }),
+      listDebtors(),
+      listExpenses(null, null),
+      query("SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items FROM returns r ORDER BY r.created_at DESC LIMIT 2000").then(r => r.rows),
+      query("SELECT cp.*,COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sale_id) FROM customer_payment_allocations a WHERE a.customer_payment_id=cp.id),'[]'::jsonb) AS allocations FROM customer_payments cp ORDER BY cp.created_at DESC LIMIT 2000").then(r => r.rows),
+      listMovements(2000),
+      listCategories(),
+      listUnits(),
+      getSettings(),
+      query('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id WHERE p.active=true ORDER BY f.created_at DESC').then(r => r.rows)
+    ]);
+    const snapshot = {
+      serverTime: new Date(serverTime).toISOString(), since: null, fullSyncRequired: false,
+      products, customers, sales, debtors, expenses, favorites: [], favoriteProducts,
+      returns, customerPayments, inventoryMovements, categories, units, settings
+    };
+    const completed = await signedCloudRequest('complete_snapshot', { bootstrapToken: token, storeId, snapshot });
+    return { synced: true, storeId, relaySequence: Number(completed.relaySequence || 0),
+      counts: { products: products.length, customers: customers.length, sales: sales.length, expenses: expenses.length } };
+  } catch (error) {
+    try { await signedCloudRequest('abort_snapshot', { bootstrapToken: token, storeId }); } catch { }
+    throw error;
+  }
+}

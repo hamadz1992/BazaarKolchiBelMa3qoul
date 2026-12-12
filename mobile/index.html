@@ -15,11 +15,11 @@
     <h2>تسجيل الدخول</h2>
     <div class="formStack">
       <label>اسم المستخدم<input id="username" autocomplete="username" placeholder="اسم المستخدم"></label>
-      <label>كلمة المرور<input id="password" autocomplete="current-password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6 أرقام"></label>
+      <label>كلمة المرور<input id="password" autocomplete="current-password" type="password" inputmode="numeric" pattern="[0-9]{4,15}" maxlength="15" placeholder="من 4 إلى 15 رقماً"></label>
       <button id="loginBtn" class="primary bigBtn" type="button">دخول</button>
     </div>
     <div id="loginStatus" class="status" role="status" aria-live="polite"></div>
-    <div class="loginHint">كلمة المرور تتكون من 6 أرقام.</div>
+    <div class="loginHint">كلمة المرور تتكون من من 4 إلى 15 رقماً.</div>
   </section>
 </div>
 
