@@ -119,7 +119,7 @@ async function ownerStore(body: Record<string, unknown>, req: Request, rawBody: 
   return { store };
 }
 async function listDevices(body: Record<string, unknown>, req: Request, rawBody: string) {
-  const auth = await ownerStore(body,req,rawBody); if ("error" in auth) return auth.error;
+  const auth = await ownerStore(body,req,rawBody); if ("error" in auth) return auth.error || json(500,{ok:false,error:"تعذر التحقق من صلاحية مالك المحل."});
   const {data,error}=await db.from("cloud_devices").select("device_id,source_user_id,platform,app_version,status,first_seen_at,last_seen_at,requested_at,decided_at,decision_note")
     .eq("store_id",auth.store.store_id).order("requested_at",{ascending:false});
   if(error)return json(503,{ok:false,error:"تعذر تحميل أجهزة المحل."});
@@ -130,7 +130,7 @@ async function listDevices(body: Record<string, unknown>, req: Request, rawBody:
   return json(200,{ok:true,data:{devices}});
 }
 async function decideDevice(body: Record<string, unknown>, req: Request, rawBody: string) {
-  const auth=await ownerStore(body,req,rawBody); if("error" in auth)return auth.error;
+  const auth=await ownerStore(body,req,rawBody); if("error" in auth)return auth.error || json(500,{ok:false,error:"تعذر التحقق من صلاحية مالك المحل."});
   const deviceId=String(body.deviceId||""), decision=String(body.decision||"");
   if(!deviceId||!["approve","reject","revoke"].includes(decision))return json(400,{ok:false,error:"قرار تفعيل الجهاز غير صالح."});
   const status=decision==="approve"?"approved":decision==="reject"?"rejected":"revoked",now=new Date().toISOString();
