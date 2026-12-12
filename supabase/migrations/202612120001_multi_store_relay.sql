@@ -155,10 +155,10 @@ CREATE TABLE IF NOT EXISTS public.cloud_store_sync_state (
 );
 
 INSERT INTO public.cloud_store_sync_state(store_id, last_applied_sequence)
-SELECT c.store_id,
-       CASE WHEN c.singleton THEN COALESCE(s.last_applied_sequence, 0) ELSE 0 END
+SELECT c.store_id, COALESCE(s.last_applied_sequence, 0)
 FROM public.cloud_stores c
-LEFT JOIN public.cloud_sync_state s ON s.singleton = true
+LEFT JOIN public.cloud_store_config cfg ON cfg.store_id = c.store_id
+LEFT JOIN public.cloud_sync_state s ON cfg.singleton = true AND s.singleton = true
 ON CONFLICT (store_id) DO NOTHING;
 
 ALTER TABLE public.cloud_stores ENABLE ROW LEVEL SECURITY;
