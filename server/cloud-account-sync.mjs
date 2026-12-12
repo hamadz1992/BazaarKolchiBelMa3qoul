@@ -20,7 +20,7 @@ async function readLocalStoreIdentity() {
   const result = await query(`
     SELECT i.installation_id,i.store_key,i.store_name,i.store_id,i.owner_user_id,i.registration_state,
            s.store_name AS configured_store_name,
-           (SELECT u.id FROM users u WHERE u.username='admin' ORDER BY u.created_at ASC LIMIT 1) AS local_admin_id
+           (SELECT u.id FROM users u WHERE u.username='admin' LIMIT 1) AS local_admin_id
     FROM cloud_store_identity i CROSS JOIN store_settings s
     WHERE i.singleton=true AND s.id=1
   `);
