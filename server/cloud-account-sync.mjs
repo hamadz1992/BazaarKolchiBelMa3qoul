@@ -51,7 +51,7 @@ async function signedCloudRequest(action, extra = {}) {
   if (!config) return { skipped: true, reason: 'Cloud sync environment is not configured' };
   const identity = action === 'register_store' ? {} : await readLocalStoreIdentity();
   const body = JSON.stringify({ action, ...(action === 'register_store' ? {} : {
-    storeName:identity.storeName, installationId:identity.installationId
+    storeName:identity.storeName, installationId:identity.installationId, ownerSourceUserId:identity.ownerSourceUserId
   }), ...extra });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = crypto.createHmac('sha256', config.secret).update(timestamp + '.' + body, 'utf8').digest('hex');
@@ -215,4 +215,18 @@ export async function syncCloudStoreSnapshot() {
     try { await signedCloudRequest('abort_snapshot', { bootstrapToken: token, storeId }); } catch { }
     throw error;
   }
+}
+
+export async function listCloudDevices(ownerUserId) {
+  const identity = await readLocalStoreIdentity();
+  if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('إدارة أجهزة المحل متاحة لحساب admin المالك فقط.'), { statusCode: 403 });
+  if (identity.registrationState !== 'registered') return { registered: false, devices: [] };
+  return signedCloudRequest('list_devices', { ownerSourceUserId: identity.ownerSourceUserId });
+}
+export async function decideCloudDevice(ownerUserId, { deviceId, decision, note = '' } = {}) {
+  const identity = await readLocalStoreIdentity();
+  if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('إدارة أجهزة المحل متاحة لحساب admin المالك فقط.'), { statusCode: 403 });
+  if (identity.registrationState !== 'registered') throw Object.assign(new Error('يجب تسجيل المتجر سحابياً أولاً.'), { statusCode: 409 });
+  if (!deviceId || !['approve','reject','revoke'].includes(decision)) throw Object.assign(new Error('قرار تفعيل الجهاز غير صالح.'), { statusCode: 400 });
+  return signedCloudRequest('decide_device', { ownerSourceUserId: identity.ownerSourceUserId, deviceId, decision, note });
 }
