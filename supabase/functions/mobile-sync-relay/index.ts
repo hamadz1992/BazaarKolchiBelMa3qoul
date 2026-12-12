@@ -189,8 +189,8 @@ async function refresh(body: Record<string, unknown>) {
   if(token.length<30||token.length>256)return json(401,{ok:false,error:"الجلسة غير صالحة."});
   const {data:session}=await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id").eq("refresh_token_hash",digest(token)).is("revoked_at",null).gt("refresh_expires_at",new Date().toISOString()).maybeSingle();
   if(!session||String(body.storeId||"")!==String(session.store_id)||String(body.deviceId||"")!==String(session.device_id))return json(401,{ok:false,error:"الجلسة غير صالحة."});
-  const {data:device}=await db.from("cloud_devices").select("status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();
-  if(device?.status!=="approved"){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(403,{ok:false,code:device?.status==="pending"?"DEVICE_PENDING":"DEVICE_REJECTED",error:"الجهاز غير معتمد من مالك المحل."});}
+  const {data:device}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();
+  if(device?.status!=="approved"||String(device.source_user_id)!==String(session.source_user_id)){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(403,{ok:false,code:device?.status==="pending"?"DEVICE_PENDING":"DEVICE_REJECTED",error:"الجهاز غير معتمد لهذا الحساب."});}
   const {data:account}=await db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();
   if(!account?.active){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(401,{ok:false,error:"الحساب غير نشط."});}
   const accessToken=makeToken(),nextRefresh=makeToken(),expiresAt=new Date(Date.now()+900000).toISOString(),refreshExpiresAt=new Date(Date.now()+2592000000).toISOString();
@@ -234,7 +234,7 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
 async function authenticatedSession(req: Request) {
   const h=req.headers.get("authorization")||"",token=h.startsWith("Bearer ")?h.slice(7).trim():"";if(!token)return null;
   const {data:session}=await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id").eq("access_token_hash",digest(token)).is("revoked_at",null).gt("expires_at",new Date().toISOString()).maybeSingle();if(!session)return null;
-  const {data:device}=await db.from("cloud_devices").select("status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();if(device?.status!=="approved")return null;
+  const {data:device}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();if(device?.status!=="approved"||String(device.source_user_id)!==String(session.source_user_id))return null;
   const {data:account}=await db.from("cloud_accounts").select("active,permissions,roles,username,display_name").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();if(!account?.active)return null;
   return{...session,accountId:session.source_user_id,permissions:account.permissions||[],roles:account.roles||[],username:account.username,displayName:account.display_name};
 }
