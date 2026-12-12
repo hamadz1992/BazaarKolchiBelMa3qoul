@@ -245,7 +245,7 @@ async function sendSale(body: Record<string, unknown>, req: Request, rawBody: st
     console.error("[FCM] Approved-device lookup failed:", deviceError.message);
     return json(503, { ok: false, error: "تعذر التحقق من اعتماد أجهزة الإشعارات." });
   }
-  const approvedSourceByDevice = new Map((approvedDevices || []).map(device => [String(device.device_id), String(device.source_user_id)]));
+  const approvedSourceByDevice = new Map<string, string>((approvedDevices || []).map(device => [String(device.device_id), String(device.source_user_id)] as const));
   const approvedDeviceIds = [...approvedSourceByDevice.keys()].filter(Boolean);
   if (!approvedDeviceIds.length) {
     return json(200, { ok: true, data: { sent: 0, failed: 0, invalidTokensDisabled: 0 } });
