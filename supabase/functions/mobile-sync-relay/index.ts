@@ -77,6 +77,10 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
     if (error || !bound) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "تعذر ربط التثبيت بالمتجر الموجود." });
     return json(200, { ok: true, data: { storeId: bound.store_id, storeName: bound.display_name } });
   }
+  const { data: ownerCandidate, error: ownerLookupError } = await db.from("cloud_stores").select("store_id,store_key")
+    .eq("owner_source_user_id", ownerId).eq("status", "active").is("installation_id", null).limit(2);
+  if (ownerLookupError) return json(503, { ok: false, error: "تعذر التحقق من ملكية المتجر الحالي." });
+  if ((ownerCandidate || []).length) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل المدخل لا يطابق هوية المتجر السحابي المرتبطة بحساب المالك. لم ننشئ متجراً جديداً." });
   const storeId = crypto.randomUUID(), now = new Date().toISOString();
   const { error } = await db.from("cloud_stores").insert({
     store_id:storeId,store_key:key,display_name:displayName,installation_id:installationId,
@@ -179,6 +183,10 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
   for(const item of accounts){const a=item as Record<string,unknown>,username=String(a.username||"");if(!/^[0-9a-f-]{36}$/i.test(String(a.source_user_id||""))||!username.trim()||username.length>80||/[\u0000-\u001f]/.test(username)||!/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(String(a.password_hash||""))||typeof a.active!=="boolean"||!Array.isArray(a.roles)||!Array.isArray(a.permissions))return json(400,{ok:false,error:"بيانات حساب غير صالحة."});}
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
   const ids=accounts.map((a:Record<string,unknown>)=>String(a.source_user_id));
+  const {data:identityCollisions,error:collisionError}=await db.from("cloud_accounts").select("source_user_id,store_id").in("source_user_id",ids);
+  if(collisionError)return json(503,{ok:false,error:"تعذر التحقق من هوية حسابات المتجر."});
+  if((identityCollisions||[]).some((row:Record<string,unknown>)=>String(row.store_id)!==String(store.store_id)))
+    return json(409,{ok:false,error:"تعارض في معرّف حساب محلي بين متجرين. أوقفنا المزامنة لمنع نقل الحساب أو خلط البيانات."});
   const {data:allExisting}=await db.from("cloud_accounts").select("source_user_id").eq("store_id",store.store_id);
   const {data:previous}=await db.from("cloud_accounts").select("source_user_id,password_hash,active,roles,permissions").eq("store_id",store.store_id).in("source_user_id",ids);
   const oldById=new Map((previous||[]).map((row:Record<string,unknown>)=>[String(row.source_user_id),row])),revokeIds:string[]=[];
