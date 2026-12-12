@@ -1,0 +1,32 @@
+name: Supabase Edge Functions Type Check
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/supabase-edge-functions-check.yml"
+  push:
+    branches:
+      - fix/mobile-device-rebind-push-authorization
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/supabase-edge-functions-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check mobile sync relay
+        run: deno check supabase/functions/mobile-sync-relay/index.ts
+      - name: Type-check FCM function
+        run: deno check supabase/functions/bazaar-fcm/index.ts
