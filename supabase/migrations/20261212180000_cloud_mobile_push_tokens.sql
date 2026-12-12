@@ -15,5 +15,5 @@ create index if not exists idx_cloud_mobile_push_tokens_active
   on public.cloud_mobile_push_tokens (store_id, active);
 
 alter table public.cloud_mobile_push_tokens enable row level security;
-revoke all on table public.cloud_mobile_push_tokens from anon, authenticated;
+revoke all on table public.cloud_mobile_push_tokens from public, anon, authenticated;
 grant all on table public.cloud_mobile_push_tokens to service_role;
