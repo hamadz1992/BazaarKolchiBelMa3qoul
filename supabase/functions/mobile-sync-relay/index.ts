@@ -168,7 +168,14 @@ async function login(body: Record<string, unknown>, req: Request) {
     if(error)return json(503,{ok:false,error:"تعذر تسجيل طلب تفعيل الهاتف."}); deviceStatus="pending";
   }else if(String(device.source_user_id)!==String(account.source_user_id)){
     const {error}=await db.from("cloud_devices").update({source_user_id:account.source_user_id,status:"pending",requested_at:now,decided_at:null,decided_by:null,decision_note:null,app_version:String(body.appVersion||"").slice(0,40),last_seen_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
-    if(error)return json(503,{ok:false,error:"تعذر تحديث طلب تفعيل الهاتف."}); deviceStatus="pending";
+    if(error)return json(503,{ok:false,error:"تعذر تحديث طلب تفعيل الهاتف."});
+    deviceStatus="pending";
+    const {error:sessionRevokeError}=await db.from("cloud_sessions").update({revoked_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId).is("revoked_at",null);
+    const {error:pushDisableError}=await db.from("cloud_mobile_push_tokens").update({active:false,updated_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
+    if(sessionRevokeError||pushDisableError){
+      console.error("[mobile-sync-relay] Device rebind cleanup failed:",sessionRevokeError?.message||"",pushDisableError?.message||"");
+      return json(503,{ok:false,error:"تم تعليق اعتماد الجهاز، لكن تعذر إكمال إبطال الجلسات أو رموز الإشعارات. أعد المحاولة."});
+    }
   }else await db.from("cloud_devices").update({last_seen_at:now,app_version:String(body.appVersion||"").slice(0,40)}).eq("store_id",store.store_id).eq("device_id",deviceId);
   if(deviceStatus==="pending")return json(403,{ok:false,code:"DEVICE_PENDING",error:"طلب تفعيل الهاتف ينتظر موافقة مالك المحل."});
   if(deviceStatus!=="approved")return json(403,{ok:false,code:"DEVICE_REJECTED",error:"هذا الهاتف غير معتمد من مالك المحل."});
