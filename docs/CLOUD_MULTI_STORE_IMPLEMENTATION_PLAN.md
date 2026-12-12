@@ -1,6 +1,6 @@
 # BazaarKolchi multi-store rollout — implementation notes
 
-Status: first implementation tranche committed on the feature branch. The local Windows identity migration is additive; no production Supabase schema or Edge Function changes have been applied.
+Status: implementation changes are staged on feature branches. No production Supabase migration or Edge Function deployment has been applied; customer Windows databases have not been migrated.
 
 ## Target model
 
@@ -38,6 +38,24 @@ Status: first implementation tranche committed on the feature branch. The local 
 File: `database/migrations/034_cloud_store_identity.sql`.
 
 This additive migration creates a singleton `cloud_store_identity` record with a generated installation UUID and optional registered store binding. It does not modify operational business tables. A trigger prevents changing the installation UUID at any time and prevents rebinding a registered store identity. The migration has been committed to the feature branch but has not been run against any customer database.
+
+## Implementation changes staged on feature branches
+
+### Windows repository
+- Added `server/cloud-account-sync.mjs` logic to register the local installation against the fixed store name before account sync, then attach the store name and installation UUID to signed relay requests.
+- Added owner-only API endpoints for listing and deciding device activation requests.
+- Added a Windows home-screen entry and `CloudDevicesView.jsx` for pending/approved/rejected devices, refresh, approve, reject, and revoke actions.
+- Added the local identity migration `database/migrations/034_cloud_store_identity.sql`.
+
+### Android repository
+- Added the fixed store-name field to the login screen and remember the selected name locally.
+- Login requests now include `storeName`.
+- Added Arabic handling for `DEVICE_PENDING`, `DEVICE_REJECTED`, and `STORE_NOT_FOUND`; these paths do not save tokens or schedule sync.
+
+### Supabase source staged in Windows repository
+- Added `supabase/migrations/202612120001_multi_store_relay.sql` to create the tenant registry, scope cloud accounts by store, retarget tenant foreign keys, create device approval records, grandfather the existing active FCM phone, and migrate the Windows relay cursor to a per-store table.
+- Added `supabase/functions/mobile-sync-relay/index.ts` with store registration, store-scoped account sync/login/sessions, approval checks, owner-only device management, and per-store Windows event cursors.
+- These files are source-only. They have not been applied or deployed to production.
 
 ## Required schema direction (draft; not yet executable)
 
