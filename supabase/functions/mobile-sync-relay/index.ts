@@ -48,9 +48,18 @@ async function findStoreByName(value: unknown) {
   const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("store_key", key).maybeSingle();
   return { store: error ? null : data, key, error };
 }
+async function findLegacySingleStore() {
+  const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("status", "active").limit(2);
+  if (error || (data || []).length !== 1) return { store: null, key: "", error };
+  return { store: data![0], key: data![0].store_key, error: null };
+}
 async function resolveWindowsStore(body: Record<string, unknown>) {
-  const { store, error } = await findStoreByName(body.storeName);
   const installationId = String(body.installationId || "");
+  if (!String(body.storeName || "").trim() && !installationId) {
+    const legacy = await findLegacySingleStore();
+    return legacy.store;
+  }
+  const { store, error } = await findStoreByName(body.storeName);
   if (error || !store || store.status !== "active" || !/^[0-9a-f-]{36}$/i.test(installationId) || String(store.installation_id || "") !== installationId) return null;
   return store;
 }
@@ -136,7 +145,9 @@ async function decideDevice(body: Record<string, unknown>, req: Request, rawBody
 }
 async function login(body: Record<string, unknown>, req: Request) {
   const username=String(body.username||"").trim().slice(0,80),password=normalizePasswordDigits(String(body.password||"")),deviceId=String(body.deviceId||"").trim().slice(0,120);
-  const {store,key:storeKey,error:storeError}=await findStoreByName(body.storeName);
+  const legacyLogin = !String(body.storeName || "").trim();
+  const resolvedStore = legacyLogin ? await findLegacySingleStore() : await findStoreByName(body.storeName);
+  const store = resolvedStore.store, storeKey = resolvedStore.key, storeError = resolvedStore.error;
   if(storeError)return json(503,{ok:false,error:"خدمة تحديد المحل غير متاحة حالياً."});
   if(!store||store.status!=="active")return json(404,{ok:false,code:"STORE_NOT_FOUND",error:"لم يتم العثور على محل نشط بهذا الاسم."});
   if(!username||!/^\d{4,15}$/.test(password))return json(401,{ok:false,error:"اسم المستخدم أو كلمة المرور غير صحيحة."});
