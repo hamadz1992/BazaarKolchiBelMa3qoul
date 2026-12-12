@@ -1,0 +1,20 @@
+.cloudDevicesView{display:flex;flex-direction:column;gap:18px;padding:8px 2px 24px;color:var(--text,#1f3342)}
+.cloudDevicesHead{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.cloudDevicesHead h2{margin:0 0 6px;font-size:21px}
+.cloudDevicesHead p{margin:0;color:#71808d;font-size:13px}
+.cloudDevicesHead button,.cloudDeviceActions button{border:0;border-radius:10px;padding:10px 16px;background:#1d5874;color:#fff;font-weight:700;cursor:pointer}
+.cloudDevicesHead button:disabled,.cloudDeviceActions button:disabled{opacity:.55;cursor:wait}
+.cloudDevicesError{padding:12px 14px;border-radius:10px;background:#fff0f0;color:#a52828}
+.cloudDevicesEmpty{padding:28px 18px;text-align:center;border:1px dashed #cbd5dc;border-radius:14px;color:#71808d;background:#fafcfd}
+.cloudDevicesList{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}
+.cloudDeviceCard{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #e1e8ed;border-radius:15px;background:#fff;box-shadow:0 3px 12px #2037460b}
+.cloudDeviceInfo{display:flex;flex-direction:column;gap:6px;min-width:0}
+.cloudDeviceInfo strong{font-size:15px}
+.cloudDeviceInfo span,.cloudDeviceInfo small{font-size:12px;color:#71808d}
+.cloudDeviceInfo code{direction:ltr;unicode-bidi:embed;overflow-wrap:anywhere}
+.cloudDeviceStatus{align-self:flex-start;border-radius:30px;padding:5px 11px;background:#eef2f5;color:#475569;font-size:12px;font-weight:700}
+.cloudDeviceStatus.status-pending{background:#fff5dd;color:#8b5b00}
+.cloudDeviceStatus.status-approved{background:#e7f7ee;color:#176b3a}
+.cloudDeviceStatus.status-rejected,.cloudDeviceStatus.status-revoked{background:#fff0f0;color:#a52828}
+.cloudDeviceActions{display:flex;gap:8px;flex-wrap:wrap}
+.cloudDeviceActions button.danger{background:#a73535}
