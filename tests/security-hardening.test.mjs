@@ -315,3 +315,17 @@ test('Android device password accepts only 4 to 15 decimal digits', () => {
   assert.ok(changePassword.includes('if(!/^\\d{4,15}$/.test(password))'));
   assert.doesNotMatch(changePassword, /\\\\d\{4,15\}/);
 });
+
+
+test('Android refresh and authenticated requests require the installation-scoped account; legacy credentials are login-bootstrap only', () => {
+  const refresh = relayFunction.slice(relayFunction.indexOf('async function refresh('), relayFunction.indexOf('async function changeDevicePassword('));
+  const authenticated = relayFunction.slice(relayFunction.indexOf('async function authenticatedSession('), relayFunction.indexOf('async function appendEvent('));
+  const login = relayFunction.slice(relayFunction.indexOf('async function login('), relayFunction.indexOf('async function refresh('));
+  assert.match(refresh, /from\("cloud_installation_accounts"\)/);
+  assert.doesNotMatch(refresh, /from\("cloud_accounts"\)/);
+  assert.match(authenticated, /from\("cloud_installation_accounts"\)/);
+  assert.doesNotMatch(authenticated, /from\("cloud_accounts"\)/);
+  assert.match(login, /const account=deviceAccount\|\|bootstrapAccount/);
+  assert.ok(login.indexOf('knownInstallationError') < login.indexOf('from("cloud_devices")'));
+  assert.ok(login.indexOf('deviceStatus!=="approved"') < login.indexOf('if(!knownInstallation){'));
+});
