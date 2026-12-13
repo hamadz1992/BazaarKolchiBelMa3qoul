@@ -6,6 +6,7 @@ const { queueThermalPrint, disposeThermalRenderer } = require('./thermal-print.c
 const { listPreviousVersions, rollbackVersion } = require('./updater.cjs');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const isDev = !app.isPackaged;
 let appCloseApproved = false;
 let mainWindow = null;
@@ -22,6 +23,25 @@ function loadEncryptedAuthToken() {
     try { fs.unlinkSync(authTokenFile()); } catch {}
     return '';
   }
+}
+const installationSecretFile = () => path.join(app.getPath('userData'), 'cloud-installation-secret.enc');
+function loadOrCreateInstallationSyncSecret() {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('Windows secure storage is unavailable; cloud sync is disabled to protect installation credentials.');
+  }
+  const file = installationSecretFile();
+  if (fs.existsSync(file)) {
+    // Do not silently rotate a lost/corrupt credential: the server is bound to it.
+    const secret = safeStorage.decryptString(fs.readFileSync(file));
+    if (!/^[A-Za-z0-9_-]{43}$/.test(secret)) throw new Error('Stored cloud installation credential is invalid.');
+    return secret;
+  }
+  const secret = crypto.randomBytes(32).toString('base64url');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = file + '.tmp';
+  fs.writeFileSync(temporary, safeStorage.encryptString(secret), { mode: 0o600, flag: 'wx' });
+  fs.renameSync(temporary, file);
+  return secret;
 }
 function persistEncryptedAuthToken(token) {
   const file = authTokenFile();
@@ -216,6 +236,7 @@ async function startApiServer() {
     const apiRoot = path.dirname(path.dirname(script));
    const env = {
   ...process.env,
+  BAZAAR_INSTALLATION_SYNC_SECRET: loadOrCreateInstallationSyncSecret(),
   PORT: String(process.env.PORT || 8787),
   ELECTRON_RUN_AS_NODE: '1',
   DOTENV_CONFIG_PATH: app.isPackaged ? path.join(app.getPath('userData'), '.env') : path.join(apiRoot, '.env'),
