@@ -5,6 +5,9 @@ import path from 'node:path';
 
 const root = path.resolve(process.cwd());
 const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+const preload = fs.readFileSync(path.join(root, 'electron', 'preload.cjs'), 'utf8');
+const apiClient = fs.readFileSync(path.join(root, 'src', 'api-client.js'), 'utf8');
+const renderer = fs.readFileSync(path.join(root, 'src', 'main.jsx'), 'utf8');
 const auth = fs.readFileSync(path.join(root, 'server', 'auth.mjs'), 'utf8');
 const http = fs.readFileSync(path.join(root, 'server', 'http.mjs'), 'utf8');
 const server = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
@@ -19,6 +22,18 @@ test('Electron main and POS windows are sandboxed', () => {
   assert.match(main, /contextIsolation:\s*true/);
   assert.match(main, /nodeIntegration:\s*false/);
   assert.match(main, /sandbox:\s*true/);
+});
+
+test('Electron bearer tokens are stored with OS-backed encryption, not renderer localStorage', () => {
+  assert.match(main, /safeStorage\.encryptString/);
+  assert.match(main, /safeStorage\.decryptString/);
+  assert.match(main, /auth-token\.enc/);
+  assert.match(main, /event\.senderFrame === event\.sender\.mainFrame/);
+  assert.match(preload, /getAuthToken: \(\) => ipcRenderer\.invoke\('desktop:get-auth-token'\)/);
+  assert.match(apiClient, /const token=await readAuthToken\(\)/);
+  assert.match(apiClient, /await window\.desktopAPI\.setAuthToken\(d\.token\)/);
+  assert.doesNotMatch(apiClient, /localStorage\.setItem\(TOKEN_KEY/);
+  assert.match(renderer, /localStorage\.removeItem\('bazaar_api_token'\)/);
 });
 
 test('production Electron CSP is strict and does not allow eval', () => {
