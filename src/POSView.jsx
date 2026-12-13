@@ -108,7 +108,6 @@ const [returnSubmitting, setReturnSubmitting] = useState(false);
   const [invoiceDetailsSale, setInvoiceDetailsSale] = useState(null);
   const [invoicePrintSettings, setInvoicePrintSettings] = useState({});
   const [invoiceStoreSettings, setInvoiceStoreSettings] = useState({});
-  const [editingInvoice, setEditingInvoice] = useState(null);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [barcodeModalOpen, setBarcodeModalOpen] = useState(false);
   const [barcodeValue, setBarcodeValue] = useState("");
