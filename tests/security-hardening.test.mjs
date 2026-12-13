@@ -329,3 +329,17 @@ test('Android refresh and authenticated requests require the installation-scoped
   assert.ok(login.indexOf('knownInstallationError') < login.indexOf('from("cloud_devices")'));
   assert.ok(login.indexOf('deviceStatus!=="approved"') < login.indexOf('if(!knownInstallation){'));
 });
+
+
+test('Windows relay uses a secure per-installation HMAC credential and replay nonce', () => {
+  assert.match(cloudSync, /BAZAAR_INSTALLATION_SYNC_SECRET/);
+  assert.match(cloudSync, /X-Bazaar-Installation-Signature/);
+  assert.match(cloudSync, /X-Bazaar-Nonce/);
+  assert.match(cloudSync, /crypto\.createHash\('sha256'\)\.update\(config\.installationSecret/);
+  assert.match(electronMain, /safeStorage\.encryptString\(secret\)/);
+  assert.match(electronMain, /safeStorage\.decryptString\(fs\.readFileSync\(file\)\)/);
+  assert.match(electronMain, /crypto\.randomBytes\(32\)\.toString\('base64url'\)/);
+  assert.match(relayFunction, /installation_hmac_key/);
+  assert.match(relayFunction, /cloud_installation_request_nonces/);
+  assert.match(relayFunction, /timestamp \+ "\." \+ nonce \+ "\." \+ rawBody/);
+});
