@@ -279,6 +279,23 @@ async function refresh(body: Record<string, unknown>) {
   if(error)return json(503,{ok:false,error:"تعذر تجديد الجلسة."});
   return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken:nextRefresh,expiresAt,relayUrl,storeId:session.store_id,deviceId:session.device_id,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
 }
+
+async function changeDevicePassword(body: Record<string, unknown>, req: Request) {
+  const session=await authenticatedSession(req);
+  if(!session)return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  const password=normalizePasswordDigits(String(body.newPassword||""));
+  if(!/^\\d{4,15}$/.test(password))return json(400,{ok:false,error:"كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً."});
+  const now=new Date().toISOString();
+  const {data,error}=await db.from("cloud_installation_accounts").update({
+    password_hash:hashPassword(password),source_updated_at:now,synced_at:now
+  }).eq("store_id",session.store_id).eq("installation_id",session.device_id)
+    .eq("source_user_id",session.source_user_id).eq("active",true)
+    .select("source_user_id").maybeSingle();
+  if(error)return json(503,{ok:false,error:"تعذر تحديث كلمة مرور هذا الهاتف."});
+  if(!data)return json(409,{ok:false,error:"حساب هذا الهاتف غير مهيأ لتغيير كلمة المرور. أعد تسجيل الدخول أولاً."});
+  return json(200,{ok:true,data:{changed:true,scope:"installation"}});
+}
+
 async function me(req: Request) {
   const session=await authenticatedSession(req);
   if(!session)return json(401,{ok:false,error:"الجلسة أو اعتماد الجهاز غير صالح."});
@@ -902,6 +919,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === "pull") return await pullEvents(body, req);
   if (action === "login") return await login(body, req);
   if (action === "refresh") return await refresh(body);
+  if (action === "change_device_password") return await changeDevicePassword(body, req);
   if (action === "me") return await me(req);
   if (action === "logout") return await logout(req);
   return json(400, { ok: false, error: "Unknown action." });
