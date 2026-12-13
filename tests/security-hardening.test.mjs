@@ -204,7 +204,7 @@ test('cloud snapshots include every local product and validate the independent c
   assert.match(cloudSync, /listProducts\(\{ search: '', includeInactive: true \}\)/);
   assert.match(cloudSync, /SELECT count\(\*\)::int AS total FROM products/);
   assert.match(cloudSync, /products\.length !== productCount/);
-  assert.match(cloudSync, /recordCounts: \{/);
+  assert.match(cloudSync, /const recordCounts = \{/);
   assert.match(cloudSync, /products: products\.length/);
   assert.match(cloudSync, /saleItems: saleItems\.length/);
   assert.match(cloudSync, /supplierDebts: supplierDebts\.length/);
