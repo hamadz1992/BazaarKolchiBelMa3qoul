@@ -404,6 +404,7 @@ async function cloudBootstrap(req: Request) {
   const data = {
     serverTime: new Date().toISOString(),
     since: snapshot.since ?? null,
+    relaySnapshot: snapshot.relaySnapshot,
     fullSyncRequired: incrementalRequest,
     products: can("products.view") ? snapshot.products : [],
     customers: can("customers.view") ? snapshot.customers : [],
