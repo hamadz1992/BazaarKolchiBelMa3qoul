@@ -275,6 +275,11 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
     return json(409,{ok:false,error:"تعارض في معرّف حساب محلي بين متجرين. أوقفنا المزامنة لمنع نقل الحساب أو خلط البيانات."});
 
   const now=new Date().toISOString();
+  const {data:previous,error:previousError}=await db.from("cloud_installation_accounts")
+    .select("source_user_id,password_hash,active,roles,permissions")
+    .eq("store_id",store.store_id).eq("installation_id",installationId);
+  if(previousError)return json(503,{ok:false,error:"تعذر مقارنة حسابات هذا التثبيت."});
+  const oldById=new Map((previous||[]).map((row:Record<string,unknown>)=>[String(row.source_user_id),row]));
   const rows=accounts.map((a:Record<string,unknown>)=>({
     store_id:store.store_id,installation_id:installationId,source_user_id:a.source_user_id,
     username:a.username,display_name:String(a.display_name||a.username).slice(0,160),
@@ -296,30 +301,12 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
   const {error:bootstrapError}=await db.from("cloud_accounts").upsert(bootstrapRows,{onConflict:"source_user_id",ignoreDuplicates:true});
   if(bootstrapError)return json(503,{ok:false,error:"تعذر تجهيز حساب الدخول الأولي للهاتف."});
 
-  const {data:previous,error:previousError}=await db.from("cloud_installation_accounts")
-    .select("source_user_id,password_hash,active,roles,permissions")
-    .eq("store_id",store.store_id).eq("installation_id",installationId);
-  if(previousError)return json(503,{ok:false,error:"تعذر مقارنة حسابات هذا التثبيت."});
-  const oldById=new Map((previous||[]).map((row:Record<string,unknown>)=>[String(row.source_user_id),row]));
-  const changedIds:string[]=[];
-  for(const a of accounts){
-    const old=oldById.get(String(a.source_user_id)) as Record<string,unknown>|undefined;
-    if(old&&(old.password_hash!==a.password_hash||old.active!==a.active||
-      JSON.stringify(old.roles||[])!==JSON.stringify(a.roles||[])||
-      JSON.stringify(old.permissions||[])!==JSON.stringify(a.permissions||[])))changedIds.push(String(a.source_user_id));
-  }
   const incoming=new Set(ids);
   const removedIds=(previous||[]).map((row:Record<string,unknown>)=>String(row.source_user_id)).filter((id:string)=>!incoming.has(id));
   if(removedIds.length){
     const {error}=await db.from("cloud_installation_accounts").update({active:false,synced_at:now})
       .eq("store_id",store.store_id).eq("installation_id",installationId).in("source_user_id",removedIds);
     if(error)return json(503,{ok:false,error:"تعذر تعطيل الحسابات المحذوفة من هذا التثبيت."});
-    changedIds.push(...removedIds);
-  }
-  if(changedIds.length){
-    const {error}=await db.from("cloud_sessions").update({revoked_at:now})
-      .eq("store_id",store.store_id).in("source_user_id",[...new Set(changedIds)]).is("revoked_at",null);
-    if(error)return json(503,{ok:false,error:"تم حفظ الحسابات، لكن تعذر إبطال بعض الجلسات القديمة."});
   }
   return json(200,{ok:true,data:{synced:accounts.length,storeId:store.store_id,installationId,scope:"installation"}});
 }
