@@ -7,7 +7,7 @@ const syncSecret = Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
 const relayUrl = supabaseUrl.replace(/\/+$/, "") + "/functions/v1/mobile-sync-relay";
 const DUMMY_PASSWORD_HASH = "scrypt:00000000000000000000000000000000:" + "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-signature", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" };
+const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-signature, x-bazaar-installation-signature, x-bazaar-nonce", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
 function digest(value: string) { return createHash("sha256").update(value, "utf8").digest("hex"); }
 function hexToBytes(value: string): Uint8Array {
@@ -35,10 +35,33 @@ function hashPassword(password: string) {
   return "scrypt:" + salt + ":" + derived;
 }
 async function verifyWindowsSignature(req: Request, rawBody: string) {
-  if (!syncSecret) return false;
-  const timestamp = req.headers.get("x-bazaar-timestamp") || "", signature = req.headers.get("x-bazaar-signature") || "";
-  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
-  return safeEqualHex(createHmac("sha256", syncSecret).update(timestamp + "." + rawBody, "utf8").digest("hex"), signature);
+  const timestamp = req.headers.get("x-bazaar-timestamp") || "";
+  const nonce = req.headers.get("x-bazaar-nonce") || "";
+  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
+      !/^[0-9a-f]{32}$/i.test(nonce)) return false;
+  let body: Record<string, unknown>;
+  try { body = JSON.parse(rawBody); } catch { return false; }
+  const installationId = String(body.installationId || "");
+  if (!isUuidV4(installationId)) return false;
+  const { data: installation, error } = await db.from("cloud_installations")
+    .select("installation_hmac_key,status,platform").eq("installation_id", installationId).maybeSingle();
+  if (error || (installation && (installation.status !== "active" || installation.platform !== "windows"))) return false;
+  const message = timestamp + "." + nonce + "." + rawBody;
+  let valid = false;
+  if (installation?.installation_hmac_key) {
+    const signature = req.headers.get("x-bazaar-installation-signature") || "";
+    valid = safeEqualHex(createHmac("sha256", String(installation.installation_hmac_key)).update(message, "utf8").digest("hex"), signature);
+  } else if (syncSecret) {
+    const signature = req.headers.get("x-bazaar-signature") || "";
+    valid = safeEqualHex(createHmac("sha256", syncSecret).update(message, "utf8").digest("hex"), signature);
+  }
+  if (!valid) return false;
+  // Persist each nonce atomically. A captured signed request cannot be replayed.
+  await db.from("cloud_installation_request_nonces").delete().lt("expires_at", new Date().toISOString());
+  const { error: nonceError } = await db.from("cloud_installation_request_nonces").insert({
+    installation_id: installationId, nonce, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString()
+  });
+  return !nonceError;
 }
 async function attemptBlocked(key: string) { const { data } = await db.from("cloud_login_attempts").select("blocked_until").eq("username_key", key).maybeSingle(); return Boolean(data?.blocked_until && new Date(data.blocked_until).getTime() > Date.now()); }
 async function recordFailure(keys: string[]) { for (const key of keys) await db.rpc("cloud_record_login_failure", { p_key: key }); }
@@ -90,12 +113,15 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
   const displayName = String(body.storeName || "").normalize("NFKC").trim().replace(/\s+/gu, " ");
   const key = normalizeStoreKey(displayName), installationId = String(body.installationId || ""), ownerId = String(body.ownerSourceUserId || "");
+  const installationSecret = String(body.installationSecret || "");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(installationSecret)) return json(400, { ok: false, error: "اعتماد تثبيت Windows غير صالح." });
+  const installationHmacKey = digest(installationSecret);
   if (displayName.length < 2 || displayName.length > 160 || !isUuidV4(installationId) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId))
     return json(400, { ok: false, error: "بيانات تسجيل المحل غير صالحة." });
 
   const { data: registeredInstallation, error: installationLookupError } = await db
-    .from("cloud_installations").select("installation_id,store_id,platform,status")
+    .from("cloud_installations").select("installation_id,store_id,platform,status,installation_hmac_key")
     .eq("installation_id", installationId).maybeSingle();
   if (installationLookupError) return json(503, { ok: false, error: "تعذر التحقق من تثبيت Windows." });
   if (registeredInstallation) {
@@ -107,9 +133,14 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
         registeredInstallation.status !== "active" || registeredStore.status !== "active" ||
         registeredStore.store_key !== key || String(registeredStore.owner_source_user_id || "") !== ownerId)
       return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "هذا التثبيت مرتبط بهوية متجر أخرى." });
-    await db.from("cloud_installations").update({ last_seen_at: new Date().toISOString() })
-      .eq("installation_id", installationId);
-    return json(200, { ok: true, data: { storeId: registeredStore.store_id, storeName: registeredStore.display_name } });
+    if (registeredInstallation.installation_hmac_key &&
+        String(registeredInstallation.installation_hmac_key) !== installationHmacKey)
+      return json(409, { ok: false, code: "INSTALLATION_CREDENTIAL_CONFLICT", error: "اعتماد هذا التثبيت لا يطابق السجل السحابي." });
+    const { error: credentialError } = await db.from("cloud_installations").update({
+      last_seen_at: new Date().toISOString(), installation_hmac_key: installationHmacKey
+    }).eq("installation_id", installationId).is("installation_hmac_key", null);
+    if (credentialError) return json(503, { ok: false, error: "تعذر حفظ اعتماد التثبيت." });
+    return json(200, { ok: true, data: { storeId: registeredStore.store_id, storeName: registeredStore.display_name, credentialEnrolled: true } });
   }
 
   const { data: existing, error: nameError } = await db.from("cloud_stores")
@@ -149,7 +180,8 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
   // the original installation_id stored on cloud_stores.
   const { error: bindError } = await db.from("cloud_installations").insert({
     installation_id: installationId, store_id: store.store_id, platform: "windows",
-    status: "active", registered_by: ownerId, first_seen_at: now, last_seen_at: now
+    status: "active", registered_by: ownerId, first_seen_at: now, last_seen_at: now,
+    installation_hmac_key: installationHmacKey
   });
   if (bindError) {
     const { data: raced } = await db.from("cloud_installations")
@@ -158,7 +190,7 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
         raced.platform !== "windows" || raced.status !== "active")
       return json(409, { ok: false, code: "STORE_INSTALLATION_CONFLICT", error: "تعذر ربط هذا التثبيت بالمتجر بأمان." });
   }
-  return json(200, { ok: true, data: { storeId: store.store_id, storeName: store.display_name } });
+  return json(200, { ok: true, data: { storeId: store.store_id, storeName: store.display_name, credentialEnrolled: true } });
 }
 async function ownerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return { error: json(401,{ok:false,error:"توقيع Windows غير صالح."}) };
