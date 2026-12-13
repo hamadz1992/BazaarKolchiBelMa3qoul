@@ -258,7 +258,7 @@ test('an unchanged store snapshot is not uploaded again until it expires', async
 test('cloud store identity supports multiple independent Windows installations without replacing the store identity', () => {
   const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202612130002_cloud_installation_registry.sql'), 'utf8');
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.cloud_installations/);
-  assert.match(migration, /PRIMARY KEY \(installation_id\)/);
+  assert.match(migration, /installation_id uuid PRIMARY KEY/);
   assert.match(migration, /FOREIGN KEY \(store_id\) REFERENCES public\.cloud_stores/);
   assert.match(migration, /INSERT INTO public\.cloud_installations[\s\S]*FROM public\.cloud_stores[\s\S]*ON CONFLICT \(installation_id\) DO NOTHING/);
   assert.match(relayFunction, /\.from\("cloud_installations"\)/);
