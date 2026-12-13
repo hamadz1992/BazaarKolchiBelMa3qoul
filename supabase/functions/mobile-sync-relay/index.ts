@@ -251,11 +251,11 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
   const type = String(event.event_type), entityType = String(event.entity_type);
   const requiredByEntity: Record<string, string> = {
     product: "products.create", customer: "customers.create", sale: "sales.create",
-    customer_payment: "customers.payment", return: "sales.return"
+    customer_payment: "customers.payment", return: "sales.return", supplier: "expenses.create", supplier_debt: "expenses.create", supplier_payment: "expenses.create"
   };
   const allowedTypes: Record<string, string[]> = {
     product: ["product.created", "product.updated"], customer: ["customer.created", "customer.updated"], sale: ["sale.created"],
-    customer_payment: ["customer_payment.created"], return: ["return.created"]
+    customer_payment: ["customer_payment.created"], return: ["return.created"], supplier: ["supplier.created"], supplier_debt: ["supplier.debt.created"], supplier_payment: ["supplier.payment.created"]
   };
   const required = type === "product.updated" ? "products.update"
     : type === "customer.updated" ? "customers.update" : (requiredByEntity[entityType] || "");
@@ -293,6 +293,13 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
     const items = Array.isArray(payload.items) ? payload.items as Record<string, unknown>[] : [];
     validPayload = String(ret.id || "") === entityId && Boolean(payload.saleId) && items.length > 0 &&
       items.every(item => Boolean(item.saleItemId) && Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0);
+  } else if (entityType === "supplier") {
+    const supplier = (payload.supplier && typeof payload.supplier === "object" ? payload.supplier : {}) as Record<string, unknown>;
+    validPayload = String(supplier.id || "") === entityId && Boolean(String(supplier.name || "").trim());
+  } else if (entityType === "supplier_debt" || entityType === "supplier_payment") {
+    const row = (entityType === "supplier_debt" ? payload.debt : payload.payment) as Record<string, unknown> | undefined;
+    validPayload = String(row?.id || "") === entityId && Boolean(payload.supplierId) &&
+      Number.isFinite(Number(row?.amount)) && Number(row?.amount) > 0;
   }
   if (!validPayload) return json(400, { ok: false, error: "محتوى عملية المزامنة غير صالح." });
   const { data, error } = await db.rpc("append_sync_event", {
@@ -526,6 +533,82 @@ function reportNumber(value: unknown) {
   const n = Number(value ?? 0);
   return Number.isFinite(n) ? n : 0;
 }
+async function supplierSnapshotForSession(session: Record<string, unknown>) {
+  if (!(session.permissions as string[]).includes("expenses.view")) return { error: json(403,{ok:false,error:"لا تملك صلاحية عرض الموردين."}) };
+  const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload")
+    .eq("store_id", session.store_id).maybeSingle();
+  if (error || !stored?.payload || stored.payload?.relaySnapshot?.complete !== true)
+    return { error: json(503,{ok:false,error:"لم تكتمل مزامنة بيانات الموردين السحابية بعد."}) };
+  const snapshot = stored.payload as Record<string, unknown>;
+  return { snapshot };
+}
+async function mobileSuppliers(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  const result = await supplierSnapshotForSession(session);
+  if ("error" in result) return result.error;
+  const snapshot = result.snapshot as Record<string, unknown>;
+  const debts = Array.isArray(snapshot.supplierDebts) ? snapshot.supplierDebts as Record<string, unknown>[] : [];
+  const payments = Array.isArray(snapshot.supplierPayments) ? snapshot.supplierPayments as Record<string, unknown>[] : [];
+  const suppliers = (Array.isArray(snapshot.suppliers) ? snapshot.suppliers as Record<string, unknown>[] : [])
+    .filter(row => row.active !== false).map(supplier => {
+      const totalDebt = debts.filter(row => String(row.supplier_id) === String(supplier.id) && row.status !== "cancelled")
+        .reduce((sum,row) => sum + Number(row.amount || 0),0);
+      const totalPaid = payments.filter(row => String(row.supplier_id) === String(supplier.id) && row.status !== "cancelled")
+        .reduce((sum,row) => sum + Number(row.amount || 0),0);
+      return { ...supplier, total_debt: totalDebt, total_paid: totalPaid, balance: Math.max(0,totalDebt-totalPaid) };
+    });
+  return json(200,{ok:true,data:suppliers});
+}
+async function mobileSupplierLedger(req: Request, supplierId: string) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  const result = await supplierSnapshotForSession(session);
+  if ("error" in result) return result.error;
+  const snapshot = result.snapshot as Record<string, unknown>;
+  const supplier = (Array.isArray(snapshot.suppliers) ? snapshot.suppliers as Record<string, unknown>[] : [])
+    .find(row => String(row.id) === supplierId && row.active !== false);
+  if (!supplier) return json(404,{ok:false,error:"المورد غير موجود."});
+  const debts = (Array.isArray(snapshot.supplierDebts) ? snapshot.supplierDebts as Record<string, unknown>[] : [])
+    .filter(row => String(row.supplier_id) === supplierId && row.status !== "cancelled")
+    .map(row => ({...row,type:"debt"}));
+  const payments = (Array.isArray(snapshot.supplierPayments) ? snapshot.supplierPayments as Record<string, unknown>[] : [])
+    .filter(row => String(row.supplier_id) === supplierId && row.status !== "cancelled")
+    .map(row => ({...row,type:"payment"}));
+  const entries = [...debts,...payments].sort((a,b) => String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id)));
+  const totalDebt = debts.reduce((sum,row) => sum + Number(row.amount || 0),0);
+  const totalPaid = payments.reduce((sum,row) => sum + Number(row.amount || 0),0);
+  return json(200,{ok:true,data:{supplier,entries,totalDebt,totalPaid,balance:Math.max(0,totalDebt-totalPaid)}});
+}
+async function appendSupplierOperation(req: Request, entityType: string, eventType: string, body: Record<string, unknown>, supplierId: string | null = null) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  if (!(session.permissions as string[]).includes("expenses.create")) return json(403,{ok:false,error:"لا تملك صلاحية تسجيل عمليات الموردين."});
+  const id = String(body.id || ""), operationId = String(body.operationId || "");
+  if (!isUuidV4(id) || !isUuidV4(operationId)) return json(400,{ok:false,error:"معرّف العملية أو السجل غير صالح."});
+  let entityId = id;
+  let payload: Record<string, unknown>;
+  if (entityType === "supplier") {
+    const name = String(body.name || "").trim();
+    if (name.length < 2 || name.length > 180) return json(400,{ok:false,error:"اسم المورد غير صالح."});
+    payload = { supplier: { id, name, phone: String(body.phone || "").trim() || null } };
+  } else {
+    const amount = Number(body.amount);
+    if (!supplierId || !isUuidV4(supplierId) || !Number.isFinite(amount) || amount <= 0)
+      return json(400,{ok:false,error:"بيانات حركة المورد غير صالحة."});
+    payload = entityType === "supplier_debt"
+      ? { supplierId, debt: { id, amount, note: String(body.note || "").trim() || null } }
+      : { supplierId, payment: { id, amount, note: String(body.note || "").trim() || null } };
+  }
+  const { data, error } = await db.rpc("append_sync_event", {
+    p_store_id: session.store_id, p_device_id: session.device_id, p_operation_id: operationId,
+    p_entity_type: entityType, p_entity_id: entityId, p_event_type: eventType, p_schema_version: 1,
+    p_aggregate_version: null, p_payload: payload, p_actor_user_id: session.accountId,
+    p_created_at: new Date().toISOString(), p_bootstrap_token: null
+  });
+  if (error) return json(409,{ok:false,error:"تعذر إرسال عملية المورد للمزامنة.",code:error.message.includes("BOOTSTRAP_BARRIER_ACTIVE")?"BOOTSTRAP_BARRIER_ACTIVE":"SYNC_REJECTED"});
+  return json(202,{ok:true,data:{queued:true,event:Array.isArray(data)?data[0]:data}});
+}
 async function mobileReport(req: Request, route: string) {
   const session = await authenticatedSession(req);
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
@@ -664,6 +747,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const requestUrl = new URL(req.url);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, service: "bazaar-cloud", data: { service: "bazaar-cloud", database: "supabase" } });
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/suppliers")) return await mobileSuppliers(req);
+  const supplierLedgerMatch = requestUrl.pathname.match(/\\/api\\/suppliers\\/([0-9a-f-]{36})\\/ledger$/i);
+  if (req.method === "GET" && supplierLedgerMatch) return await mobileSupplierLedger(req,supplierLedgerMatch[1]);
+  if (req.method === "POST" && requestUrl.pathname.endsWith("/api/suppliers")) {
+    let body: Record<string,unknown>; try { body=await req.json(); } catch { return json(400,{ok:false,error:"بيانات المورد غير صالحة."}); }
+    return await appendSupplierOperation(req,"supplier","supplier.created",body);
+  }
+  const supplierMutationMatch = requestUrl.pathname.match(/\\/api\\/suppliers\\/([0-9a-f-]{36})\\/(debts|payments)$/i);
+  if (req.method === "POST" && supplierMutationMatch) {
+    let body: Record<string,unknown>; try { body=await req.json(); } catch { return json(400,{ok:false,error:"بيانات حركة المورد غير صالحة."}); }
+    const debt = supplierMutationMatch[2] === "debts";
+    return await appendSupplierOperation(req,debt?"supplier_debt":"supplier_payment",debt?"supplier.debt.created":"supplier.payment.created",body,supplierMutationMatch[1]);
+  }
   const reportRoutes = ["/api/reports/dashboard", "/api/reports/top-products", "/api/reports/daily-sales", "/api/reports/expense-summary", "/api/reports/debtors", "/api/reports/stagnant-products"];
   if (req.method === "GET" && reportRoutes.some(route => requestUrl.pathname.endsWith(route))) {
     const route = reportRoutes.find(candidate => requestUrl.pathname.endsWith(candidate))!;
