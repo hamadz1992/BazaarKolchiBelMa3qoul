@@ -284,7 +284,7 @@ async function changeDevicePassword(body: Record<string, unknown>, req: Request)
   const session=await authenticatedSession(req);
   if(!session)return json(401,{ok:false,error:"الجلسة غير صالحة."});
   const password=normalizePasswordDigits(String(body.newPassword||""));
-  if(!/^\\d{4,15}$/.test(password))return json(400,{ok:false,error:"كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً."});
+  if(!/^\d{4,15}$/.test(password))return json(400,{ok:false,error:"كلمة المرور يجب أن تتكون من 4 إلى 15 رقماً."});
   const now=new Date().toISOString();
   const {data,error}=await db.from("cloud_installation_accounts").update({
     password_hash:hashPassword(password),source_updated_at:now,synced_at:now
