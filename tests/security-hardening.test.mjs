@@ -145,7 +145,7 @@ test('returns persist discounted refund values and reports consume them', () => 
   const migration = fs.readFileSync(path.join(root, 'database/migrations/019_reconciliation_and_return_pricing.sql'), 'utf8');
   assert.match(returns, /refund_total/);
   assert.match(returns, /discountFactor/);
-  assert.match(reports, /COALESCE\(ri\.refund_total,ri\.line_total\)/);
+  assert.match(reports, /COALESCE\(ri\.refund_total,\s*ri\.line_total\s*\*\s*CASE WHEN s\.subtotal > 0 THEN s\.total \/ s\.subtotal ELSE 1 END\)/);
   assert.match(migration, /return_items ADD COLUMN IF NOT EXISTS refund_total/);
 });
 
