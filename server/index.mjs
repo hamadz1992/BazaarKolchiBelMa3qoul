@@ -58,23 +58,57 @@ if(req.method==='POST'&&path==='/api/mobile/push-token'){
 if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   const u=await requireAuth(req);
   const since=url.searchParams.get('since');
-  const limit=Math.min(Math.max(Number(url.searchParams.get('limit')||500),50),2000);
   const permissions=await getUserPermissions(u.id);
   const can=code=>permissions.has(code);
-  if(since){
-    const changes=await getMobileChanges({since,limit,can});
-    const favorites=await listFavorites(u.id);
-    return sendJson(res,200,{ok:true,data:{...changes,favorites,user:u,permissions:[...permissions]}});
-  }
-  const [products,customers,sales,debtors,expenses,favorites]=await Promise.all([
-    can('products.view') ? listProducts({search:''}) : [],
-    can('customers.view') ? listCustomers('') : [],
-    can('sales.view') ? listSales({limit}) : [],
-    can('reports.view') ? listDebtors() : [],
-    can('expenses.view') ? listExpenses(null,null) : [],
-    listFavorites(u.id)
+  // Until every supplemental ledger has a durable incremental cursor, force a
+  // full bootstrap instead of silently leaving supplier/cash/payment data stale.
+  if(since)return sendJson(res,200,{ok:true,data:{mode:'incremental',fullSyncRequired:true,serverTime:new Date().toISOString()}});
+  const [
+    products,customers,salesRows,debtors,expenses,favorites,returns,customerPayments,
+    inventoryMovements,categories,units,settings,payments,cashSessions,cashMovements,
+    suppliers,supplierDebts,supplierPayments,saleRevisions,productBarcodes
+  ]=await Promise.all([
+    can('products.view')?listProducts({search:'',includeInactive:true}):[],
+    can('customers.view')?query('SELECT * FROM customers ORDER BY created_at,id').then(r=>r.rows):[],
+    can('sales.view')?query(`SELECT s.*,COALESCE(c.name,'زبون') AS customer_name,COALESCE(c.is_default,true) AS customer_is_default
+      FROM sales s LEFT JOIN customers c ON c.id=s.customer_id ORDER BY s.created_at,s.id`).then(r=>r.rows):[],
+    can('reports.view')?listDebtors():[],
+    can('expenses.view')?query('SELECT * FROM expenses ORDER BY created_at,id').then(r=>r.rows):[],
+    listFavorites(u.id),
+    can('sales.view')?query(`SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items
+      FROM returns r ORDER BY r.created_at,r.id`).then(r=>r.rows):[],
+    can('customers.view')?query(`SELECT cp.*,COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sale_id) FROM customer_payment_allocations a WHERE a.customer_payment_id=cp.id),'[]'::jsonb) AS allocations
+      FROM customer_payments cp ORDER BY cp.created_at,cp.id`).then(r=>r.rows):[],
+    can('products.view')?query(`SELECT sm.*,p.name AS product_name,p.barcode FROM stock_movements sm
+      LEFT JOIN products p ON p.id=sm.product_id ORDER BY sm.created_at,sm.id`).then(r=>r.rows):[],
+    can('products.view')?query('SELECT * FROM categories ORDER BY name,id').then(r=>r.rows):[],
+    can('products.view')?query('SELECT * FROM units ORDER BY name,id').then(r=>r.rows):[],
+    (can('settings.view')||can('settings.manage'))?getSettings():{},
+    can('sales.view')?query('SELECT * FROM payments ORDER BY created_at,id').then(r=>r.rows):[],
+    can('cash.view')?query('SELECT * FROM cash_sessions ORDER BY opened_at,id').then(r=>r.rows):[],
+    can('cash.view')?query('SELECT * FROM cash_movements ORDER BY created_at,id').then(r=>r.rows):[],
+    can('reports.view')?query('SELECT * FROM suppliers ORDER BY created_at,id').then(r=>r.rows):[],
+    can('reports.view')?query('SELECT * FROM supplier_debts ORDER BY created_at,id').then(r=>r.rows):[],
+    can('reports.view')?query('SELECT * FROM supplier_payments ORDER BY created_at,id').then(r=>r.rows):[],
+    can('sales.view')?query('SELECT * FROM sale_revisions ORDER BY created_at,id').then(r=>r.rows):[],
+    can('products.view')?query('SELECT * FROM product_barcodes ORDER BY product_id,barcode').then(r=>r.rows):[]
   ]);
-  return sendJson(res,200,{ok:true,data:{serverTime:new Date().toISOString(),since:null,products,customers,sales,debtors,expenses,favorites,user:u,permissions:[...permissions],fullSyncRequired:false}});
+  const saleIds=salesRows.map(row=>row.id);
+  const [saleItems,allPayments]=await Promise.all([
+    saleIds.length?query(`SELECT id,sale_id,product_id,product_name AS name,barcode,unit_price AS price,purchase_price,quantity,line_total,item_type
+      FROM sale_items WHERE sale_id=ANY($1::uuid[]) ORDER BY sale_id,id`,[saleIds]).then(r=>r.rows):[],
+    can('sales.view')?query('SELECT * FROM payments ORDER BY created_at,id').then(r=>r.rows):[]
+  ]);
+  const itemsBySale=new Map(),paymentsBySale=new Map();
+  for(const item of saleItems){const k=String(item.sale_id);if(!itemsBySale.has(k))itemsBySale.set(k,[]);itemsBySale.get(k).push(item);}
+  for(const payment of allPayments){const k=String(payment.sale_id);if(!paymentsBySale.has(k))paymentsBySale.set(k,[]);paymentsBySale.get(k).push(payment);}
+  const sales=salesRows.map(s=>({...s,items:itemsBySale.get(String(s.id))||[],payments:paymentsBySale.get(String(s.id))||[]}));
+  return sendJson(res,200,{ok:true,data:{
+    serverTime:new Date().toISOString(),since:null,products,customers,sales,debtors,expenses,favorites,
+    returns,customerPayments,inventoryMovements,categories,units,settings,payments:allPayments,
+    cashSessions,cashMovements,suppliers,supplierDebts,supplierPayments,saleRevisions,productBarcodes,
+    user:u,permissions:[...permissions],fullSyncRequired:false
+  }});
 }
 if(req.method==='GET'&&path==='/api/discovery'){return sendJson(res,200,{ok:true,service:'bazaar-pos',name:'بازار كل شيء بالمعقول',port,version:'1'});}
 if(req.method==='GET'&&path==='/api/health'){await query('SELECT 1');return sendJson(res,200,{ok:true,service:'bazaar-api',database:'postgresql'});}
