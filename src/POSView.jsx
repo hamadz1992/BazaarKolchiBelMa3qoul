@@ -30,8 +30,25 @@ export default function POSView() {
   const [notification, setNotification] = useState(null);
   const notificationTimerRef = useRef(null);
   const [customers, setCustomers] = useState([]);
-  const [customer, setCustomer] = useState("زبون");
-  const [customerId, setCustomerId] = useState(null);
+  const createCartMeta = () => ({
+    customer: "زبون",
+    customerId: null,
+    discountValue: 0,
+    paidValue: 0,
+    paidEdited: false,
+    editingInvoice: null
+  });
+  const [cartMeta, setCartMeta] = useState(() => Array.from({ length: 5 }, createCartMeta));
+  const activeCartMeta = cartMeta[activeCart] || createCartMeta();
+  const updateActiveCartMeta = patch => setCartMeta(current => current.map((meta, index) =>
+    index === activeCart
+      ? { ...meta, ...(typeof patch === "function" ? patch(meta) : patch) }
+      : meta
+  ));
+  const customer = activeCartMeta.customer;
+  const customerId = activeCartMeta.customerId;
+  const setCustomer = value => updateActiveCartMeta({ customer: value });
+  const setCustomerId = value => updateActiveCartMeta({ customerId: value });
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [newCustomerName, setNewCustomerName] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
@@ -39,9 +56,14 @@ export default function POSView() {
   const [directAmountValue, setDirectAmountValue] = useState("");
   const [quantityModalOpen, setQuantityModalOpen] = useState(false);
   const [directQuantityValue, setDirectQuantityValue] = useState("");
-  const [discountValue, setDiscountValue] = useState(0);
-  const [paidValue, setPaidValue] = useState(0);
-  const paidEditedRef = useRef(false);
+  const discountValue = activeCartMeta.discountValue;
+  const paidValue = activeCartMeta.paidValue;
+  const paidEdited = activeCartMeta.paidEdited;
+  const editingInvoice = activeCartMeta.editingInvoice;
+  const setDiscountValue = value => updateActiveCartMeta({ discountValue: value });
+  const setPaidValue = value => updateActiveCartMeta({ paidValue: value });
+  const setPaidEdited = value => updateActiveCartMeta({ paidEdited: value });
+  const setEditingInvoice = value => updateActiveCartMeta({ editingInvoice: value });
   const [customerDebts, setCustomerDebts] = useState([]);
   const [customerDebtLoading, setCustomerDebtLoading] = useState(false);
   const [debtModalOpen, setDebtModalOpen] = useState(false);
@@ -396,9 +418,9 @@ const submitProductReturn = async () => {
   // النقدي الافتراضي: عند بدء فاتورة جديدة يكون المدفوع مساويًا للصافي،
   // مع السماح للمستخدم بتغييره يدويًا إلى دفع جزئي أو صفر.
   useEffect(() => {
-    if (!cart.length || paidEditedRef.current) return;
+    if (!cart.length || paidEdited) return;
     setPaidValue(netTotal);
-  }, [cart.length, netTotal]);
+  }, [activeCart, cart.length, netTotal, paidEdited]);
   const isFavorite = p => favorites.includes(String(p.id));
   const toggleFavorite = async p => {
     if (!remote) { notify('الاتصال بـ PostgreSQL/API مطلوب لإدارة المفضلة.'); return; }
@@ -979,7 +1001,15 @@ if (e.key === "F8") {
       // إظهار الفاتورة فورًا بمجرد نجاح تسجيل البيع، دون انتظار أي طلبات خلفية
       // (تحديث قائمة المنتجات، الإشعارات...) حتى لا يؤدي بطء أو تعطل أحدها
       // إلى بقاء الفاتورة بلا ظهور دون أي رسالة خطأ.
-      setCart([]);setCustomer('زبون');setCustomerId(null);setDiscountValue(0);paidEditedRef.current=false;setPaidValue(0);
+      setCart([]);
+      updateActiveCartMeta({
+        customer: "زبون",
+        customerId: null,
+        discountValue: 0,
+        paidValue: 0,
+        paidEdited: false,
+        editingInvoice: null
+      });
       notify(`✓ تم تسجيل البيع بنجاح — ${sale.invoice}`, "success");
 playPOSSound("success");setPrintError('');setLastSale(sale);setEditingInvoice(null);setSelectedIndex(-1);focusBarcode();
       try {
@@ -1115,6 +1145,7 @@ const getTodayInvoices = () => todayInvoices.filter(sale => {
     setCustomer(sale.customer_name || sale.customer || 'زبون');setCustomerId(sale.customer_id || null);
     setDiscountValue(Number(sale.discount||0));
     setPaidValue(Number(sale.paid||0));
+    setPaidEdited(true);
     setEditingInvoice({id:sale.id,invoice:sale.invoice_number||sale.invoice});
     setTodayInvoicesOpen(false);
     setLastSale(null);
@@ -1280,8 +1311,9 @@ const confirmClearCart = () => {
   setCustomer("زبون");
   setCustomerId(null);
   setDiscountValue(0);
-  paidEditedRef.current = false;
+  setPaidEdited(false);
   setPaidValue(0);
+  setEditingInvoice(null);
   setQuery("");
   setClearCartConfirmOpen(false);
 
@@ -1537,7 +1569,7 @@ const confirmClearCart = () => {
         <section className="posSaleDetails" data-pos-layout="posSaleDetails">
           <div className="posPanelTitle"><span>تفاصيل البيع</span><Banknote size={19} /></div>
           <div className="posPayLine"><span>المجموع الكلي</span><strong>{dzd(total)}</strong></div>
-          <div className="posPayLine"><label>المدفوع</label><input type="number" min="0" value={paidValue} onChange={e => { paidEditedRef.current=true; setPaidValue(e.target.value); }} /></div>
+          <div className="posPayLine"><label>المدفوع</label><input type="number" min="0" value={paidValue} onChange={e => { setPaidEdited(true); setPaidValue(e.target.value); }} /></div>
           <div className="posPayLine"><span>{changeAmount > 0 ? "الباقي" : "المتبقي"}</span><strong>{dzd(changeAmount > 0 ? changeAmount : debtAmount)}</strong></div>
           <button className="posCompleteSale" onClick={() => complete()} disabled={!cart.length || completingSale}><CheckCircle2 size={22} />{completingSale ? "جاري الإتمام..." : "إتمام البيع"}</button>
           <div className="posKeyboardShortcuts" dir="rtl">
