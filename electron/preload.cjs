@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   getInfo: () => ipcRenderer.invoke('desktop:get-info'),
   loadPOSLayout: () => ipcRenderer.invoke('desktop:pos-layout-load'),
   savePOSLayout: (layout) => ipcRenderer.invoke('desktop:pos-layout-save', layout),
+  getAuthToken: () => ipcRenderer.invoke('desktop:get-auth-token'),
   setAuthToken: (token) => ipcRenderer.invoke('desktop:set-auth-token', token),
   checkForUpdates: () => ipcRenderer.invoke('desktop:update-check'),
   listPreviousVersions: () => ipcRenderer.invoke('desktop:update-versions'),

@@ -5,6 +5,9 @@ import path from 'node:path';
 
 const root = path.resolve(process.cwd());
 const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+const preload = fs.readFileSync(path.join(root, 'electron', 'preload.cjs'), 'utf8');
+const apiClient = fs.readFileSync(path.join(root, 'src', 'api-client.js'), 'utf8');
+const renderer = fs.readFileSync(path.join(root, 'src', 'main.jsx'), 'utf8');
 const auth = fs.readFileSync(path.join(root, 'server', 'auth.mjs'), 'utf8');
 const http = fs.readFileSync(path.join(root, 'server', 'http.mjs'), 'utf8');
 const server = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
@@ -19,6 +22,18 @@ test('Electron main and POS windows are sandboxed', () => {
   assert.match(main, /contextIsolation:\s*true/);
   assert.match(main, /nodeIntegration:\s*false/);
   assert.match(main, /sandbox:\s*true/);
+});
+
+test('Electron bearer tokens are stored with OS-backed encryption, not renderer localStorage', () => {
+  assert.match(main, /safeStorage\.encryptString/);
+  assert.match(main, /safeStorage\.decryptString/);
+  assert.match(main, /auth-token\.enc/);
+  assert.match(main, /event\.senderFrame === event\.sender\.mainFrame/);
+  assert.match(preload, /getAuthToken: \(\) => ipcRenderer\.invoke\('desktop:get-auth-token'\)/);
+  assert.match(apiClient, /const token=await readAuthToken\(\)/);
+  assert.match(apiClient, /await window\.desktopAPI\.setAuthToken\(d\.token\)/);
+  assert.match(apiClient, /if\(window\.desktopAPI\?\.setAuthToken\)[\s\S]*?else localStorage\.setItem\(TOKEN_KEY,d\.token\)/);
+  assert.match(renderer, /localStorage\.removeItem\('bazaar_api_token'\)/);
 });
 
 test('production Electron CSP is strict and does not allow eval', () => {
@@ -178,6 +193,14 @@ test('Windows desktop polls relay events every 5 seconds and reconciles snapshot
   assert.doesNotMatch(server, /5\*60\*1000/);
 });
 
+
+test('mobile cloud bootstrap uses an explicit permission-scoped allowlist and never leaks other users favorites', () => {
+  assert.match(relayFunction, /const ownFavorites = can\("products\.view"\) && Array\.isArray\(snapshot\.favoriteProducts\)/);
+  assert.match(relayFunction, /String\(row\.user_id\) === String\(session\.accountId\)/);
+  assert.match(relayFunction, /favorites: ownFavorites/);
+  assert.doesNotMatch(relayFunction, /const data = \{\s*\.\.\.snapshot/);
+  assert.doesNotMatch(relayFunction, /favoriteProducts:\s*snapshot\.favoriteProducts/);
+});
 
 test('mobile relay login failures do not log password or hash diagnostics', () => {
   assert.doesNotMatch(relayFunction, /console\.(?:log|warn|error)\([^\n]*(?:passwordMatches|passwordCodePointClasses|scryptRuntime|password_hash)/);

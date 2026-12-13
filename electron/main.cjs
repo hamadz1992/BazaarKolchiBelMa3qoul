@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, session } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, session, safeStorage } = require('electron');
 const { spawn } = require('child_process');
 const http = require('http');
 const { checkForUpdates } = require('./auto-updater.cjs');
@@ -10,6 +10,37 @@ const isDev = !app.isPackaged;
 let appCloseApproved = false;
 let mainWindow = null;
 let authToken = '';
+const authTokenFile = () => path.join(app.getPath('userData'), 'auth-token.enc');
+function loadEncryptedAuthToken() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return '';
+    const file = authTokenFile();
+    if (!fs.existsSync(file)) return '';
+    return safeStorage.decryptString(fs.readFileSync(file));
+  } catch (error) {
+    console.warn('[desktop] Encrypted session could not be restored; requiring login.');
+    try { fs.unlinkSync(authTokenFile()); } catch {}
+    return '';
+  }
+}
+function persistEncryptedAuthToken(token) {
+  const file = authTokenFile();
+  if (!token) {
+    try { fs.unlinkSync(file); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+    return;
+  }
+  if (!safeStorage.isEncryptionAvailable()) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const encrypted = safeStorage.encryptString(token);
+  const temporary = file + '.tmp';
+  fs.writeFileSync(temporary, encrypted, { mode: 0o600 });
+  fs.renameSync(temporary, file);
+}
+function isTrustedAuthIpc(event) {
+  return Boolean(mainWindow && !mainWindow.isDestroyed() &&
+    event.sender === mainWindow.webContents &&
+    event.senderFrame === event.sender.mainFrame);
+}
 let startupUpdateCheckState = 'idle';
 let startupUpdateCheckTimer = null;
 
@@ -425,8 +456,15 @@ function createWindow() {
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 }
 
-ipcMain.handle('desktop:set-auth-token', async (_event, token) => {
-  authToken = typeof token === 'string' ? token.trim() : '';
+ipcMain.handle('desktop:set-auth-token', async (event, token) => {
+  if (!isTrustedAuthIpc(event)) return false;
+  authToken = typeof token === 'string' ? token.trim().slice(0, 8192) : '';
+  try { persistEncryptedAuthToken(authToken); }
+  catch (error) {
+    authToken = '';
+    console.error('[desktop] Could not persist encrypted session token:', error?.message || error);
+    return false;
+  }
 
   // React may send the saved token on mount and send it again after login.
   // Schedule at most one automatic update check per Electron process.
@@ -487,6 +525,10 @@ ipcMain.handle('desktop:focus-window', (event) => {
   win.focus();
   if (typeof win.moveTop === 'function') win.moveTop();
   return true;
+});
+ipcMain.handle('desktop:get-auth-token', (event) => {
+  if (!isTrustedAuthIpc(event)) return '';
+  return authToken;
 });
 ipcMain.handle('desktop:get-info', () => ({ platform: process.platform, arch: process.arch, version: app.getVersion(), isPackaged: app.isPackaged }));
 
@@ -692,6 +734,7 @@ ipcMain.handle('desktop:open-path', async (_event, target) => {
 });
 
 app.whenReady().then(() => {
+  authToken = loadEncryptedAuthToken();
   registerWindowsStartup();
   ensureProductionEnv();
   installProductionCSP();
