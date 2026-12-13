@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - fix/mobile-device-rebind-push-authorization
+      - feat/device-scoped-store-installations
     paths:
       - "supabase/functions/**"
       - ".github/workflows/supabase-edge-functions-check.yml"
