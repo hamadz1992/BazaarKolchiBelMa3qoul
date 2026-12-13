@@ -179,6 +179,14 @@ test('Windows desktop polls relay events every 5 seconds and reconciles snapshot
 });
 
 
+test('mobile cloud bootstrap uses an explicit permission-scoped allowlist and never leaks other users favorites', () => {
+  assert.match(relayFunction, /const ownFavorites = can\("products\.view"\) && Array\.isArray\(snapshot\.favoriteProducts\)/);
+  assert.match(relayFunction, /String\(row\.user_id\) === String\(session\.accountId\)/);
+  assert.match(relayFunction, /favorites: ownFavorites/);
+  assert.doesNotMatch(relayFunction, /const data = \{\s*\.\.\.snapshot/);
+  assert.doesNotMatch(relayFunction, /favoriteProducts:\s*snapshot\.favoriteProducts/);
+});
+
 test('mobile relay login failures do not log password or hash diagnostics', () => {
   assert.doesNotMatch(relayFunction, /console\.(?:log|warn|error)\([^\n]*(?:passwordMatches|passwordCodePointClasses|scryptRuntime|password_hash)/);
   assert.doesNotMatch(relayFunction, /scryptRuntimeSelfTest|scryptRuntimeTestActual|passwordCodePointClasses/);
