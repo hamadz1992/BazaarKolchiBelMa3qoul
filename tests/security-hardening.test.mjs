@@ -194,6 +194,15 @@ test('Windows desktop polls relay events every 5 seconds and reconciles snapshot
 });
 
 
+test('cloud snapshots include every local product and validate the independent catalogue count', () => {
+  assert.match(cloudSync, /listProducts\(\{ search: '', active: undefined \}\)/);
+  assert.match(cloudSync, /SELECT count\(\*\)::int AS total FROM products/);
+  assert.match(cloudSync, /products\.length !== productCount/);
+  assert.match(cloudSync, /recordCounts: \{ products: productCount \}/);
+  assert.match(relayFunction, /declaredProductCount !== \(snapshot\.products as unknown\[\]\)\.length/);
+  assert.match(relayFunction, /products: can\("products\.view"\) \? snapshot\.products : undefined/);
+});
+
 test('mobile cloud bootstrap uses an explicit permission-scoped allowlist and never leaks other users favorites', () => {
   assert.match(relayFunction, /const ownFavorites = can\("products\.view"\) && Array\.isArray\(snapshot\.favoriteProducts\)/);
   assert.match(relayFunction, /String\(row\.user_id\) === String\(session\.accountId\)/);
