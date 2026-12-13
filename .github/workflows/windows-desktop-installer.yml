@@ -46,7 +46,7 @@ jobs:
           if (-not (Test-Path "runtime/node-bin/node.exe")) { throw "Bundled Node runtime is missing." }
 
       - name: Build Windows installer
-        run: npm run dist:win
+        run: npm run build && npx electron-builder --win --publish never
 
       - name: Verify installer output
         shell: pwsh
