@@ -188,9 +188,9 @@ export async function syncCloudStoreSnapshot() {
   try {
     await syncCloudEventsFromRelay({ throughSequence: startSequence });
     const [serverTime, products, customers, sales, debtors, expenses, returns, customerPayments,
-      inventoryMovements, categories, units, settings, favoriteProducts] = await Promise.all([
+      inventoryMovements, categories, units, settings, favoriteProducts, productCount] = await Promise.all([
       query('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
-      listProducts({ search: '', active: true }),
+      listProducts({ search: '', active: undefined }),
       listCustomers(''),
       listSales({ limit: 500 }),
       listDebtors(),
@@ -201,12 +201,20 @@ export async function syncCloudStoreSnapshot() {
       listCategories(),
       listUnits(),
       getSettings(),
-      query('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id WHERE p.active=true ORDER BY f.created_at DESC').then(r => r.rows)
+      query('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id WHERE p.active=true ORDER BY f.created_at DESC').then(r => r.rows),
+      query('SELECT count(*)::int AS total FROM products').then(r => Number(r.rows[0]?.total ?? -1))
     ]);
+    // A cloud snapshot must contain the complete local product catalogue,
+    // including inactive rows. Mobile uses active=false as a soft-delete marker;
+    // omitting those rows makes a full snapshot ambiguous and can hide records.
+    if (!Number.isSafeInteger(productCount) || productCount < 0 || products.length !== productCount) {
+      throw new Error(`Cloud snapshot product count mismatch: fetched ${products.length}, local database has ${productCount}.`);
+    }
     const snapshot = {
       serverTime: new Date(serverTime).toISOString(), since: null, fullSyncRequired: false,
       products, customers, sales, debtors, expenses, favorites: [], favoriteProducts,
-      returns, customerPayments, inventoryMovements, categories, units, settings
+      returns, customerPayments, inventoryMovements, categories, units, settings,
+      recordCounts: { products: productCount }
     };
     const completed = await signedCloudRequest('complete_snapshot', { bootstrapToken: token, storeId, snapshot });
     return { synced: true, storeId, relaySequence: Number(completed.relaySequence || 0),
