@@ -306,3 +306,12 @@ test('Android login, refresh and password changes use credentials scoped to the 
   assert.match(changePassword, /\.eq\("installation_id",session\.device_id\)/);
   assert.match(changePassword, /password_hash:hashPassword\(password\)/);
 });
+
+test('Android device password accepts only 4 to 15 decimal digits', () => {
+  const changePassword = relayFunction.slice(
+    relayFunction.indexOf('async function changeDevicePassword('),
+    relayFunction.indexOf('async function me(')
+  );
+  assert.ok(changePassword.includes('if(!/^\\d{4,15}$/.test(password))'));
+  assert.doesNotMatch(changePassword, /\\\\d\{4,15\}/);
+});
