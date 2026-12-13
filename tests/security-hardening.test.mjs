@@ -343,3 +343,13 @@ test('Windows relay uses a secure per-installation HMAC credential and replay no
   assert.match(relayFunction, /cloud_installation_request_nonces/);
   assert.match(relayFunction, /timestamp \+ "\." \+ nonce \+ "\." \+ rawBody/);
 });
+
+
+test('full cloud snapshot rejects duplicate identifiers and orphaned business references before saving', () => {
+  assert.match(relayFunction, /function validateSnapshotIntegrity\(snapshot: Record<string, unknown>\)/);
+  assert.match(relayFunction, /مرجع تصنيف أو وحدة غير موجود لسلعة/);
+  assert.match(relayFunction, /مرجع فاتورة غير موجود في تسديد/);
+  assert.match(relayFunction, /مرجع عنصر فاتورة غير موجود في الإرجاع/);
+  assert.match(relayFunction, /مرجع مورد غير موجود في دين مورد/);
+  assert.match(relayFunction, /const integrityError = validateSnapshotIntegrity\(snapshot\)/);
+});
