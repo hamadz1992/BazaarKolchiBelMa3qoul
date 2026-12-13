@@ -4,6 +4,14 @@
 
 Supabase PostgreSQL will become the single operational source of truth for the Bazaar store. Windows and Android will use the same store-scoped backend. The Windows application must retain its existing business rules and transactional service layer; Android must call authenticated server endpoints and must not receive a service-role key.
 
+## Tenant identity contract
+
+- `store_id` is the permanent UUID v4 for one store and is created/owned by the cloud service; it must never be regenerated during app updates or device replacement.
+- `installation_id` is a separate UUID v4 for one Windows installation. A phone has its own device identity but joins the same `store_id` after owner-approved authentication.
+- `user_id` identifies an account, not a store or a device.
+- Windows registration, snapshot upload, and relay resolution must reject malformed UUID v4 store/installation identifiers and fail closed on identity mismatch.
+- A cloned development database must not be treated as a new customer tenant automatically. Customer onboarding must verify the local backup and identity before any cloud registration or upload.
+
 ## Current verified baseline
 
 - Windows currently runs the full operational schema in its own PostgreSQL database through `DATABASE_URL`.
