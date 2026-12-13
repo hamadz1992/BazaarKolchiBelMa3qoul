@@ -39,7 +39,7 @@ async function attemptBlocked(key: string) { const { data } = await db.from("clo
 async function recordFailure(keys: string[]) { for (const key of keys) await db.rpc("cloud_record_login_failure", { p_key: key }); }
 async function clearFailures(keys: string[]) { for (const key of keys) await db.rpc("cloud_clear_login_failures", { p_key: key }); }
 function requestIp(req: Request) { const forwarded = req.headers.get("x-forwarded-for") || ""; return (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || forwarded.split(",").at(-1) || "unknown").trim().slice(0, 80); }
-function normalizeStoreKey(value: unknown) {
+function isUuidV4(value: unknown) {\n  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n}\nfunction normalizeStoreKey(value: unknown) {
   return String(value || "").normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("und");
 }
 async function findStoreByName(value: unknown) {
@@ -60,14 +60,14 @@ async function resolveWindowsStore(body: Record<string, unknown>) {
     return legacy.store;
   }
   const { store, error } = await findStoreByName(body.storeName);
-  if (error || !store || store.status !== "active" || !/^[0-9a-f-]{36}$/i.test(installationId) || String(store.installation_id || "") !== installationId) return null;
+  if (error || !store || store.status !== "active" || !isUuidV4(installationId) || String(store.installation_id || "") !== installationId) return null;
   return store;
 }
 async function registerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
   const displayName = String(body.storeName || "").normalize("NFKC").trim().replace(/\s+/gu, " ");
   const key = normalizeStoreKey(displayName), installationId = String(body.installationId || ""), ownerId = String(body.ownerSourceUserId || "");
-  if (displayName.length < 2 || displayName.length > 160 || !/^[0-9a-f-]{36}$/i.test(installationId) || !/^[0-9a-f-]{36}$/i.test(ownerId))
+  if (displayName.length < 2 || displayName.length > 160 || !isUuidV4(installationId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId))
     return json(400, { ok: false, error: "بيانات تسجيل المحل غير صالحة." });
   const { data: installed, error: installError } = await db.from("cloud_stores").select("*").eq("installation_id", installationId).maybeSingle();
   if (installError) return json(503, { ok: false, error: "تعذر التحقق من تثبيت Windows." });
