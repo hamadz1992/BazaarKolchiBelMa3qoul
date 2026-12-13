@@ -17,6 +17,7 @@ const expenses = fs.readFileSync(path.join(root, 'server', 'expenses.mjs'), 'utf
 const cloudSync = fs.readFileSync(path.join(root, 'server', 'cloud-account-sync.mjs'), 'utf8');
 const sync = fs.readFileSync(path.join(root, 'server', 'sync.mjs'), 'utf8');
 const relayFunction = fs.readFileSync(path.join(root, 'supabase', 'functions', 'mobile-sync-relay', 'index.ts'), 'utf8');
+const snapshotValidation = fs.readFileSync(path.join(root, 'supabase', 'functions', 'mobile-sync-relay', 'snapshot-validation.ts'), 'utf8');
 
 test('Electron main and POS windows are sandboxed', () => {
   assert.match(main, /contextIsolation:\s*true/);
@@ -349,13 +350,13 @@ test('Windows relay uses a secure per-installation HMAC credential and replay no
 
 
 test('full cloud snapshot rejects duplicate identifiers and orphaned business references before saving', () => {
-  assert.match(relayFunction, /function validateSnapshotIntegrity\(snapshot: Record<string, unknown>\)/);
-  assert.match(relayFunction, /مرجع تصنيف أو وحدة غير موجود لسلعة/);
-  assert.match(relayFunction, /مرجع فاتورة غير موجود في تسديد/);
-  assert.match(relayFunction, /const payments = ids\("payments", rows\("payments"\)\)/);
-  assert.match(relayFunction, /باركود مكرر أو مرتبط بسلعة غير موجودة/);
-  assert.match(relayFunction, /مرجع عنصر فاتورة غير موجود في الإرجاع/);
-  assert.match(relayFunction, /مرجع مورد غير موجود في دين مورد/);
-  assert.match(relayFunction, /const requires = \(set: Set<string> \| null, value: unknown\)/);
+  assert.match(snapshotValidation, /function validateSnapshotIntegrity\(snapshot: Record<string, unknown>\)/);
+  assert.match(snapshotValidation, /مرجع تصنيف أو وحدة غير موجود لسلعة/);
+  assert.match(snapshotValidation, /مرجع فاتورة غير موجود في تسديد/);
+  assert.match(snapshotValidation, /const payments = ids\("payments", rows\("payments"\)\)/);
+  assert.match(snapshotValidation, /باركود مكرر أو مرتبط بسلعة غير موجودة/);
+  assert.match(snapshotValidation, /مرجع عنصر فاتورة غير موجود في الإرجاع/);
+  assert.match(snapshotValidation, /مرجع مورد غير موجود في دين مورد/);
+  assert.match(snapshotValidation, /const requires = \(set: Set<string> \| null, value: unknown\)/);
   assert.match(relayFunction, /const integrityError = validateSnapshotIntegrity\(snapshot\)/);
 });
