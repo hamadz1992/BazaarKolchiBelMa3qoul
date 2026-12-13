@@ -350,7 +350,7 @@ test('Windows relay uses a secure per-installation HMAC credential and replay no
 
 
 test('full cloud snapshot rejects duplicate identifiers and orphaned business references before saving', () => {
-  assert.match(snapshotValidation, /function validateSnapshotIntegrity\(snapshot: Record<string, unknown>\)/);
+  assert.match(snapshotValidation, /export function validateSnapshotIntegrity\(snapshot: Record<string, unknown>\)/);
   assert.match(snapshotValidation, /مرجع تصنيف أو وحدة غير موجود لسلعة/);
   assert.match(snapshotValidation, /مرجع فاتورة غير موجود في تسديد/);
   assert.match(snapshotValidation, /const payments = ids\("payments", rows\("payments"\)\)/);
