@@ -344,9 +344,14 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
   const token = String(body.bootstrapToken || ""), storeId = String(body.storeId || "");
   const snapshot = body.snapshot && typeof body.snapshot === "object" ? body.snapshot as Record<string, unknown> : null;
+  const requiredSnapshotArrays = [
+    "products","customers","sales","expenses","returns","customerPayments","inventoryMovements",
+    "categories","units","favoriteProducts","payments","cashSessions","cashMovements","suppliers",
+    "supplierDebts","supplierPayments","saleRevisions","productBarcodes"
+  ];
   if (!token || !isUuidV4(storeId) || !snapshot ||
-      !["products","customers","sales","expenses","returns","customerPayments","inventoryMovements"].every(k => Array.isArray(snapshot[k]))) {
-    return json(400, { ok: false, error: "محتوى النسخة السحابية غير مكتمل." });
+      !requiredSnapshotArrays.every(k => Array.isArray(snapshot[k]))) {
+    return json(400, { ok: false, error: "محتوى النسخة السحابية غير مكتمل؛ لن نعتمد لقطة ناقصة." });
   }
   // Product rows are the catalogue source of truth for mobile bootstrap.
   // Refuse snapshots whose independently queried local count does not match
@@ -354,9 +359,20 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
   const recordCounts = snapshot.recordCounts && typeof snapshot.recordCounts === "object"
     ? snapshot.recordCounts as Record<string, unknown> : null;
   const declaredProductCount = Number(recordCounts?.products);
-  if (!Number.isSafeInteger(declaredProductCount) || declaredProductCount < 0 ||
-      declaredProductCount !== (snapshot.products as unknown[]).length) {
-    return json(400, { ok: false, error: "عدد المنتجات في النسخة السحابية لا يطابق قاعدة بيانات Windows." });
+  const expectedCounts: Record<string, string> = {
+    products:"products", customers:"customers", sales:"sales", saleItems:"saleItems",
+    payments:"payments", returns:"returns", customerPayments:"customerPayments",
+    inventoryMovements:"inventoryMovements", expenses:"expenses", categories:"categories",
+    units:"units", favoriteProducts:"favoriteProducts", cashSessions:"cashSessions",
+    cashMovements:"cashMovements", suppliers:"suppliers", supplierDebts:"supplierDebts",
+    supplierPayments:"supplierPayments", saleRevisions:"saleRevisions", productBarcodes:"productBarcodes"
+  };
+  for (const [field, countKey] of Object.entries(expectedCounts)) {
+    const expected = Number(recordCounts?.[countKey]);
+    const actual = (snapshot[field] as unknown[]).length;
+    if (!Number.isSafeInteger(expected) || expected < 0 || expected !== actual) {
+      return json(400, { ok: false, error: `عدد سجلات ${field} لا يطابق قاعدة بيانات Windows.` });
+    }
   }
   const store = await resolveWindowsStore(body);
   if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
@@ -446,9 +462,17 @@ async function cloudBootstrap(req: Request) {
     returns: can("sales.view") ? snapshot.returns : [],
     customerPayments: can("customers.view") ? snapshot.customerPayments : [],
     inventoryMovements: can("products.view") ? snapshot.inventoryMovements : [],
-    categories: snapshot.categories ?? [],
-    units: snapshot.units ?? [],
+    categories: can("products.view") ? snapshot.categories ?? [] : [],
+    units: can("products.view") ? snapshot.units ?? [] : [],
     favorites: ownFavorites,
+    payments: can("sales.view") ? snapshot.payments ?? [] : [],
+    cashSessions: can("cash.view") ? snapshot.cashSessions ?? [] : [],
+    cashMovements: can("cash.view") ? snapshot.cashMovements ?? [] : [],
+    suppliers: can("reports.view") ? snapshot.suppliers ?? [] : [],
+    supplierDebts: can("reports.view") ? snapshot.supplierDebts ?? [] : [],
+    supplierPayments: can("reports.view") ? snapshot.supplierPayments ?? [] : [],
+    saleRevisions: can("sales.view") ? snapshot.saleRevisions ?? [] : [],
+    productBarcodes: can("products.view") ? snapshot.productBarcodes ?? [] : [],
     settings: (can("settings.view") || can("settings.manage")) ? snapshot.settings : {},
     user: { id: session.accountId, username: session.username, name: session.displayName },
     permissions
