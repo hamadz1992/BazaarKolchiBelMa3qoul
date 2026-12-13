@@ -289,3 +289,20 @@ test('Windows account sync is isolated by installation and cannot overwrite anot
   assert.doesNotMatch(accountSync, /\.from\("cloud_accounts"\)\.update\(/);
   assert.doesNotMatch(accountSync, /\.from\("cloud_sessions"\)/);
 });
+
+
+test('Android login, refresh and password changes use credentials scoped to the same installation', () => {
+  const login = relayFunction.slice(relayFunction.indexOf('async function login('), relayFunction.indexOf('async function refresh('));
+  const refresh = relayFunction.slice(relayFunction.indexOf('async function refresh('), relayFunction.indexOf('async function me('));
+  const auth = relayFunction.slice(relayFunction.indexOf('async function authenticatedSession('), relayFunction.indexOf('async function appendEvent('));
+  const changePassword = relayFunction.slice(relayFunction.indexOf('async function changeDevicePassword('), relayFunction.indexOf('async function me('));
+  assert.match(login, /\.from\("cloud_installation_accounts"\)/);
+  assert.match(login, /\.eq\("installation_id",deviceId\)/);
+  assert.match(login, /const account=deviceAccount\|\|bootstrapAccount/);
+  assert.match(login, /platform:"android"/);
+  assert.match(login, /\.from\("cloud_installation_accounts"\)\.upsert/);
+  assert.match(refresh, /\.eq\("installation_id",session\.device_id\)/);
+  assert.match(auth, /\.eq\("installation_id",session\.device_id\)/);
+  assert.match(changePassword, /\.eq\("installation_id",session\.device_id\)/);
+  assert.match(changePassword, /password_hash:hashPassword\(password\)/);
+});
