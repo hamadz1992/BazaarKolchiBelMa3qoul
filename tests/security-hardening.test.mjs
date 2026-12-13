@@ -276,3 +276,16 @@ test('device-local cloud credentials are modeled separately from store-wide acco
   assert.match(migration, /password_hash text NOT NULL/);
   assert.match(migration, /REVOKE ALL[\s\S]*FROM anon, authenticated/);
 });
+
+
+test('Windows account sync is isolated by installation and cannot overwrite another device password', () => {
+  const accountSync = relayFunction.slice(relayFunction.indexOf('async function syncAccounts('), relayFunction.indexOf('async function authenticatedSession('));
+  assert.match(accountSync, /\.from\("cloud_installations"\)/);
+  assert.match(accountSync, /\.eq\("installation_id",installationId\)/);
+  assert.match(accountSync, /\.eq\("store_id",String\(store\.store_id\)\)/);
+  assert.match(accountSync, /\.from\("cloud_installation_accounts"\)\.upsert\(rows,\{onConflict:"store_id,installation_id,source_user_id"\}\)/);
+  assert.match(accountSync, /\.eq\("installation_id",installationId\)\.in\("source_user_id",removedIds\)/);
+  assert.match(accountSync, /\.from\("cloud_accounts"\)\.upsert\(bootstrapRows,\{onConflict:"source_user_id",ignoreDuplicates:true\}\)/);
+  assert.doesNotMatch(accountSync, /\.from\("cloud_accounts"\)\.update\(/);
+  assert.doesNotMatch(accountSync, /\.from\("cloud_sessions"\)/);
+});
