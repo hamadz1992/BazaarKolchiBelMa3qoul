@@ -188,34 +188,84 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
   return { applied, pages };
 }
 async function readSnapshotData() {
-  const [serverTime, products, customers, sales, debtors, expenses, returns, customerPayments,
-    inventoryMovements, categories, units, settings, favoriteProducts, productCount] = await Promise.all([
+  const [
+    serverTime, products, productCount, customers, salesRows, expenses, returns,
+    customerPayments, inventoryMovements, categories, units, settings,
+    favoriteProducts, payments, cashSessions, cashMovements, suppliers,
+    supplierDebts, supplierPayments, saleRevisions, productBarcodes
+  ] = await Promise.all([
     query('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
     listProducts({ search: '', includeInactive: true }),
-    listCustomers(''),
-    listSales({ limit: 500 }),
-    listDebtors(),
-    listExpenses(null, null),
-    query("SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items FROM returns r ORDER BY r.created_at DESC LIMIT 2000").then(r => r.rows),
-    query("SELECT cp.*,COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sale_id) FROM customer_payment_allocations a WHERE a.customer_payment_id=cp.id),'[]'::jsonb) AS allocations FROM customer_payments cp ORDER BY cp.created_at DESC LIMIT 2000").then(r => r.rows),
-    listMovements(2000),
-    listCategories(),
-    listUnits(),
+    query('SELECT count(*)::int AS total FROM products').then(r => Number(r.rows[0]?.total ?? -1)),
+    query('SELECT * FROM customers ORDER BY created_at,id').then(r => r.rows),
+    query(`SELECT s.*,COALESCE(c.name,'زبون') AS customer_name,COALESCE(c.is_default,true) AS customer_is_default
+      FROM sales s LEFT JOIN customers c ON c.id=s.customer_id ORDER BY s.created_at,s.id`).then(r => r.rows),
+    query('SELECT * FROM expenses ORDER BY created_at,id').then(r => r.rows),
+    query(`SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items
+      FROM returns r ORDER BY r.created_at,r.id`).then(r => r.rows),
+    query(`SELECT cp.*,COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sale_id) FROM customer_payment_allocations a WHERE a.customer_payment_id=cp.id),'[]'::jsonb) AS allocations
+      FROM customer_payments cp ORDER BY cp.created_at,cp.id`).then(r => r.rows),
+    query(`SELECT sm.*,p.name AS product_name,p.barcode FROM stock_movements sm
+      LEFT JOIN products p ON p.id=sm.product_id ORDER BY sm.created_at,sm.id`).then(r => r.rows),
+    query('SELECT * FROM categories ORDER BY name,id').then(r => r.rows),
+    query('SELECT * FROM units ORDER BY name,id').then(r => r.rows),
     getSettings(),
-    query('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id WHERE p.active=true ORDER BY f.created_at DESC').then(r => r.rows),
-    query('SELECT count(*)::int AS total FROM products').then(r => Number(r.rows[0]?.total ?? -1))
+    query('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id ORDER BY f.created_at,f.user_id,f.product_id').then(r => r.rows),
+    query('SELECT * FROM payments ORDER BY created_at,id').then(r => r.rows),
+    query('SELECT * FROM cash_sessions ORDER BY opened_at,id').then(r => r.rows),
+    query('SELECT * FROM cash_movements ORDER BY created_at,id').then(r => r.rows),
+    query('SELECT * FROM suppliers ORDER BY created_at,id').then(r => r.rows),
+    query('SELECT * FROM supplier_debts ORDER BY created_at,id').then(r => r.rows),
+    query('SELECT * FROM supplier_payments ORDER BY created_at,id').then(r => r.rows),
+    query('SELECT * FROM sale_revisions ORDER BY created_at,id').then(r => r.rows),
+    query('SELECT * FROM product_barcodes ORDER BY product_id,barcode').then(r => r.rows)
   ]);
-  // A cloud snapshot must contain the complete local product catalogue,
-  // including inactive rows. Mobile uses active=false as a soft-delete marker;
-  // omitting those rows makes a full snapshot ambiguous and can hide records.
+
   if (!Number.isSafeInteger(productCount) || productCount < 0 || products.length !== productCount) {
     throw new Error(`Cloud snapshot product count mismatch: fetched ${products.length}, local database has ${productCount}.`);
   }
+
+  const saleIds = salesRows.map(row => row.id);
+  const saleItems = saleIds.length
+    ? (await query(`SELECT id,sale_id,product_id,product_name AS name,barcode,unit_price AS price,
+        purchase_price,quantity,line_total,item_type
+      FROM sale_items WHERE sale_id=ANY($1::uuid[]) ORDER BY sale_id,id`, [saleIds])).rows
+    : [];
+  const paymentsBySale = new Map();
+  for (const payment of payments) {
+    const key = String(payment.sale_id);
+    if (!paymentsBySale.has(key)) paymentsBySale.set(key, []);
+    paymentsBySale.get(key).push(payment);
+  }
+  const itemsBySale = new Map();
+  for (const item of saleItems) {
+    const key = String(item.sale_id);
+    if (!itemsBySale.has(key)) itemsBySale.set(key, []);
+    itemsBySale.get(key).push(item);
+  }
+  const sales = salesRows.map(sale => ({
+    ...sale,
+    items: itemsBySale.get(String(sale.id)) || [],
+    payments: paymentsBySale.get(String(sale.id)) || []
+  }));
+
+  const recordCounts = {
+    products: products.length, customers: customers.length, sales: sales.length,
+    saleItems: saleItems.length, payments: payments.length, returns: returns.length,
+    customerPayments: customerPayments.length, inventoryMovements: inventoryMovements.length,
+    expenses: expenses.length, categories: categories.length, units: units.length,
+    favoriteProducts: favoriteProducts.length, cashSessions: cashSessions.length,
+    cashMovements: cashMovements.length, suppliers: suppliers.length,
+    supplierDebts: supplierDebts.length, supplierPayments: supplierPayments.length,
+    saleRevisions: saleRevisions.length, productBarcodes: productBarcodes.length
+  };
+
   return {
     serverTime: new Date(serverTime).toISOString(), since: null, fullSyncRequired: false,
-    products, customers, sales, debtors, expenses, favorites: [], favoriteProducts,
-    returns, customerPayments, inventoryMovements, categories, units, settings,
-    recordCounts: { products: productCount }
+    products, customers, sales, debtors: await listDebtors(), expenses,
+    favorites: [], favoriteProducts, returns, customerPayments, inventoryMovements,
+    categories, units, settings, payments, cashSessions, cashMovements, suppliers,
+    supplierDebts, supplierPayments, saleRevisions, productBarcodes, recordCounts
   };
 }
 export async function syncCloudStoreSnapshot({ skipUnchanged = false } = {}) {
