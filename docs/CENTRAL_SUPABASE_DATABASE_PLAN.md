@@ -12,6 +12,12 @@ Supabase PostgreSQL will become the single operational source of truth for the B
 - Windows registration, snapshot upload, and relay resolution must reject malformed UUID v4 store/installation identifiers and fail closed on identity mismatch.
 - A cloned development database must not be treated as a new customer tenant automatically. Customer onboarding must verify the local backup and identity before any cloud registration or upload.
 
+## Snapshot coverage update (implementation in review)
+
+The Windows snapshot builder now reads the complete operational record sets needed by the initial mobile bootstrap: products (including inactive), customers, sales and sale items (including cancelled sales), sale payments, returns and return items, customer payments and allocations, stock movements, expenses (including cancelled), categories and units (including inactive), product barcode aliases, cash sessions and movements, suppliers and supplier debts/payments, sale revisions, favorites, and store/print/zakat settings. The Edge Function rejects snapshots missing any required array or whose independently declared per-table counts do not match the transmitted arrays. The authenticated mobile bootstrap exposes these fields through an explicit permission-scoped allowlist.
+
+This is still a versioned JSON bootstrap snapshot, not a normalized operational mirror in Supabase `app` tables and not a complete cloud CRUD API. The Windows application continues to use its local PostgreSQL database for writes; the full write-through and conflict-safe bidirectional synchronization stages remain release blockers.
+
 ## Current verified baseline
 
 - Windows currently runs the full operational schema in its own PostgreSQL database through `DATABASE_URL`.
