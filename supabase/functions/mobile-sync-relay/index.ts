@@ -140,6 +140,10 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
       last_seen_at: new Date().toISOString(), installation_hmac_key: installationHmacKey
     }).eq("installation_id", installationId).is("installation_hmac_key", null);
     if (credentialError) return json(503, { ok: false, error: "تعذر حفظ اعتماد التثبيت." });
+    const { data: enrolled, error: enrolledError } = await db.from("cloud_installations")
+      .select("installation_hmac_key").eq("installation_id", installationId).maybeSingle();
+    if (enrolledError || String(enrolled?.installation_hmac_key || "") !== installationHmacKey)
+      return json(409, { ok: false, code: "INSTALLATION_CREDENTIAL_CONFLICT", error: "تعذر تأكيد اعتماد هذا التثبيت." });
     return json(200, { ok: true, data: { storeId: registeredStore.store_id, storeName: registeredStore.display_name, credentialEnrolled: true } });
   }
 
@@ -185,9 +189,10 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
   });
   if (bindError) {
     const { data: raced } = await db.from("cloud_installations")
-      .select("store_id,platform,status").eq("installation_id", installationId).maybeSingle();
+      .select("store_id,platform,status,installation_hmac_key").eq("installation_id", installationId).maybeSingle();
     if (!raced || String(raced.store_id) !== String(store.store_id) ||
-        raced.platform !== "windows" || raced.status !== "active")
+        raced.platform !== "windows" || raced.status !== "active" ||
+        String(raced.installation_hmac_key || "") !== installationHmacKey)
       return json(409, { ok: false, code: "STORE_INSTALLATION_CONFLICT", error: "تعذر ربط هذا التثبيت بالمتجر بأمان." });
   }
   return json(200, { ok: true, data: { storeId: store.store_id, storeName: store.display_name, credentialEnrolled: true } });
