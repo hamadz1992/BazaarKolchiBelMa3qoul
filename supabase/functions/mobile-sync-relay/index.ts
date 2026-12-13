@@ -345,6 +345,16 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
       !["products","customers","sales","expenses","returns","customerPayments","inventoryMovements"].every(k => Array.isArray(snapshot[k]))) {
     return json(400, { ok: false, error: "محتوى النسخة السحابية غير مكتمل." });
   }
+  // Product rows are the catalogue source of truth for mobile bootstrap.
+  // Refuse snapshots whose independently queried local count does not match
+  // the transmitted array; never mark a partial catalogue as complete.
+  const recordCounts = snapshot.recordCounts && typeof snapshot.recordCounts === "object"
+    ? snapshot.recordCounts as Record<string, unknown> : null;
+  const declaredProductCount = Number(recordCounts?.products);
+  if (!Number.isSafeInteger(declaredProductCount) || declaredProductCount < 0 ||
+      declaredProductCount !== (snapshot.products as unknown[]).length) {
+    return json(400, { ok: false, error: "عدد المنتجات في النسخة السحابية لا يطابق قاعدة بيانات Windows." });
+  }
   const store = await resolveWindowsStore(body);
   if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
   const { data: barrier } = await db.from("sync_store_bootstrap_barriers").select("active_token,started_sequence,expires_at")
@@ -406,7 +416,10 @@ async function cloudBootstrap(req: Request) {
     since: snapshot.since ?? null,
     relaySnapshot: snapshot.relaySnapshot,
     fullSyncRequired: incrementalRequest,
-    products: can("products.view") ? snapshot.products : [],
+    // Omit unauthorized stores instead of returning []: an empty array is
+    // an authoritative replacement instruction to offline clients.
+    products: can("products.view") ? snapshot.products : undefined,
+    recordCounts: can("products.view") ? snapshot.recordCounts : undefined,
     customers: can("customers.view") ? snapshot.customers : [],
     sales: can("sales.view") ? snapshot.sales : [],
     debtors: can("reports.view") ? snapshot.debtors : [],
