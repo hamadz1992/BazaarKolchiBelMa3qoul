@@ -195,6 +195,9 @@ test('Windows desktop polls relay events every 5 seconds and reconciles snapshot
 
 
 test('cloud snapshots include every local product and validate the independent catalogue count', () => {
+  const productsModule = fs.readFileSync(path.join(root, 'server', 'products.mjs'), 'utf8');
+  assert.match(productsModule, /includeInactive=false/);
+  assert.match(productsModule, /if\(!includeInactive&&active!==undefined\)/);
   assert.match(cloudSync, /listProducts\(\{ search: '', includeInactive: true \}\)/);
   assert.match(cloudSync, /SELECT count\(\*\)::int AS total FROM products/);
   assert.match(cloudSync, /products\.length !== productCount/);
