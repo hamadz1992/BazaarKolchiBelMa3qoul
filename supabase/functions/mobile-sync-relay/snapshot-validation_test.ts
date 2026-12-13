@@ -12,7 +12,7 @@ const ids = {
   supplierDebt: "90000000-0000-4000-8000-000000000001"
 };
 
-function validSnapshot() {
+function validSnapshot(): any {
   return {
     categories: [{ id: ids.category }],
     units: [{ id: ids.unit }],
