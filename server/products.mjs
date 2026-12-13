@@ -32,9 +32,9 @@ async function normalizeExtraBarcodes(c, productId, primaryBarcode, codes = []) 
 }
 
 
-export async function listProducts({search='',active=true}={}) {
+export async function listProducts({search='',active=true,includeInactive=false}={}) {
   const v=[], w=[];
-  if(active!==undefined){v.push(Boolean(active));w.push(`p.active=$${v.length}`)}
+  if(!includeInactive&&active!==undefined){v.push(Boolean(active));w.push(`p.active=${v.length}`)}
   if(search.trim()){
     v.push(`%${search.trim()}%`);
     w.push(`(p.name ILIKE $${v.length} OR COALESCE(p.barcode,'') ILIKE $${v.length} OR EXISTS (SELECT 1 FROM product_barcodes pb WHERE pb.product_id=p.id AND pb.barcode ILIKE $${v.length}))`);
