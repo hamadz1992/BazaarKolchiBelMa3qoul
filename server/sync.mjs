@@ -18,6 +18,9 @@ export const SYNC_PERMISSIONS = {
   inventory_adjustment: 'inventory.adjust',
   expense: 'expenses.create',
   favorite: 'products.view',
+  supplier: 'expenses.create',
+  supplier_debt: 'expenses.create',
+  supplier_payment: 'expenses.create',
 };
 
 export const SUPPORTED_SYNC_TYPES = Object.keys(SYNC_PERMISSIONS);
@@ -83,6 +86,40 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
       data = await adjustStock(payload.productId, payload.quantity, payload.type, payload.note, userId, client);
     } else if (entityType === 'expense') {
       data = await createExpense(payload || {}, userId, client);
+    } else if (entityType === 'supplier') {
+      const result = await client.query(
+        `INSERT INTO suppliers(id,name,phone,active,created_by)
+         VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,true,$4)
+         ON CONFLICT(id) DO NOTHING RETURNING *`,
+        [payload.id || null, String(payload.name || '').trim(), payload.phone || null, userId]
+      );
+      data = result.rows[0] || (await client.query('SELECT * FROM suppliers WHERE id=$1',[payload.id])).rows[0];
+    } else if (entityType === 'supplier_debt') {
+      const supplier = (await client.query('SELECT id FROM suppliers WHERE id=$1 AND active=true FOR UPDATE',[payload.supplierId])).rows[0];
+      if (!supplier) throw Object.assign(new Error('المورد غير موجود.'),{statusCode:404});
+      const result = await client.query(
+        `INSERT INTO supplier_debts(id,supplier_id,amount,note,user_id)
+         VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5)
+         ON CONFLICT(id) DO NOTHING RETURNING *`,
+        [payload.id || null,payload.supplierId,Number(payload.amount),payload.note || null,userId]
+      );
+      data = result.rows[0] || (await client.query('SELECT * FROM supplier_debts WHERE id=$1',[payload.id])).rows[0];
+    } else if (entityType === 'supplier_payment') {
+      const supplier = (await client.query('SELECT id FROM suppliers WHERE id=$1 AND active=true FOR UPDATE',[payload.supplierId])).rows[0];
+      if (!supplier) throw Object.assign(new Error('المورد غير موجود.'),{statusCode:404});
+      const amount = Number(payload.amount);
+      const balance = (await client.query(`
+        SELECT COALESCE((SELECT SUM(amount) FROM supplier_debts WHERE supplier_id=$1 AND status='active'),0)
+             - COALESCE((SELECT SUM(amount) FROM supplier_payments WHERE supplier_id=$1 AND status='active'),0) AS balance
+      `,[payload.supplierId])).rows[0]?.balance;
+      if (amount > Number(balance || 0) + 0.0001) throw Object.assign(new Error('قيمة التسديد أكبر من الدين المتبقي.'),{statusCode:400});
+      const result = await client.query(
+        `INSERT INTO supplier_payments(id,supplier_id,amount,note,user_id)
+         VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5)
+         ON CONFLICT(id) DO NOTHING RETURNING *`,
+        [payload.id || null,payload.supplierId,amount,payload.note || null,userId]
+      );
+      data = result.rows[0] || (await client.query('SELECT * FROM supplier_payments WHERE id=$1',[payload.id])).rows[0];
     } else if (entityType === 'favorite') {
       data = await toggleFavorite(userId, payload.productId, client);
     }

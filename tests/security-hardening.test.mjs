@@ -96,13 +96,16 @@ test('admin password is bootstrap-only after the account exists', async () => {
   assert.doesNotMatch(auth, /verifyPassword\(ADMIN_PASSWORD, currentHash\)/);
 });
 
-test('mobile bootstrap is permission-scoped', () => {
+test('mobile bootstrap is permission-scoped and includes supplemental operational ledgers', () => {
   assert.match(server, /getUserPermissions\(u\.id\)/);
-  assert.match(server, /can\('products\.view'\) \? listProducts/);
-  assert.match(server, /can\('customers\.view'\) \? listCustomers/);
-  assert.match(server, /can\('sales\.view'\) \? listSales/);
-  assert.match(server, /can\('reports\.view'\) \? listDebtors/);
-  assert.match(server, /can\('expenses\.view'\) \? listExpenses/);
+  assert.match(server, /can\('products\.view'\)\?listProducts\(\{search:'',includeInactive:true\}\)/);
+  assert.match(server, /can\('customers\.view'\)\?query\('SELECT \* FROM customers/);
+  assert.match(server, /can\('sales\.view'\)\?query\([\s\S]*?FROM sales/);
+  assert.match(server, /can\('reports\.view'\)\?listDebtors/);
+  assert.match(server, /can\('expenses\.view'\)\?query\('SELECT \* FROM expenses/);
+  for (const field of ['returns','customerPayments','inventoryMovements','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes']) {
+    assert.match(server, new RegExp('\\b' + field + '\\b'));
+  }
 });
 
 test('sale settlement is shared by create and update and tracked by source sale', () => {
@@ -201,9 +204,25 @@ test('cloud snapshots include every local product and validate the independent c
   assert.match(cloudSync, /listProducts\(\{ search: '', includeInactive: true \}\)/);
   assert.match(cloudSync, /SELECT count\(\*\)::int AS total FROM products/);
   assert.match(cloudSync, /products\.length !== productCount/);
-  assert.match(cloudSync, /recordCounts: \{ products: productCount \}/);
-  assert.match(relayFunction, /declaredProductCount !== \(snapshot\.products as unknown\[\]\)\.length/);
+  assert.match(cloudSync, /const recordCounts = \{/);
+  assert.match(cloudSync, /products: products\.length/);
+  assert.match(cloudSync, /saleItems: saleItems\.length/);
+  assert.match(cloudSync, /supplierDebts: supplierDebts\.length/);
+  assert.match(relayFunction, /requiredSnapshotArrays/);
+  assert.match(relayFunction, /expectedCounts/);
+  assert.match(relayFunction, /actual\)/);
   assert.match(relayFunction, /products: can\("products\.view"\) \? snapshot\.products : undefined/);
+});
+
+test('supplier ledger writes are authenticated, idempotent relay events and apply transactionally on Windows', () => {
+  assert.match(relayFunction, /supplier\.debt\.created/);
+  assert.match(relayFunction, /supplier\.payment\.created/);
+  assert.match(relayFunction, /appendSupplierOperation/);
+  assert.match(cloudSync, /entityType === 'supplier_debt'/);
+  assert.match(cloudSync, /entityType === 'supplier_payment'/);
+  assert.match(sync, /INSERT INTO supplier_debts/);
+  assert.match(sync, /INSERT INTO supplier_payments/);
+  assert.match(sync, /قيمة التسديد أكبر من الدين المتبقي/);
 });
 
 test('mobile cloud bootstrap uses an explicit permission-scoped allowlist and never leaks other users favorites', () => {
