@@ -38,7 +38,7 @@ for (const full of sourceFiles) {
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
 const electronVersion = pkg.devDependencies?.electron;
-assert(typeof electronVersion === 'string' && /^43\.2\.0$/.test(electronVersion), 'package.json Electron version changed unexpectedly; update the approved baseline and lockfile together.');
+assert(typeof electronVersion === 'string' && /^43\.9\.2$/.test(electronVersion), 'package.json Electron version changed unexpectedly; update the approved baseline and lockfile together.');
 assert(lock.packages?.['']?.devDependencies?.electron === electronVersion, 'package-lock root Electron version does not match package.json.');
 assert(lock.packages?.['node_modules/electron']?.version === electronVersion, 'package-lock Electron node does not match package.json.');
 assert(fs.readFileSync(path.join(root, 'server/auth.mjs'), 'utf8').includes('auth_login_attempts'), 'Login rate limiting is missing.');
