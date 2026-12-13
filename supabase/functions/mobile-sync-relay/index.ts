@@ -533,7 +533,7 @@ function reportNumber(value: unknown) {
   const n = Number(value ?? 0);
   return Number.isFinite(n) ? n : 0;
 }
-async function supplierSnapshotForSession(session: Record<string, unknown>) {
+async function supplierSnapshotForSession(session: Record<string, unknown>): Promise<{ error: Response } | { snapshot: Record<string, unknown> }> {
   if (!(session.permissions as string[]).includes("expenses.view")) return { error: json(403,{ok:false,error:"لا تملك صلاحية عرض الموردين."}) };
   const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload")
     .eq("store_id", session.store_id).maybeSingle();
@@ -569,13 +569,13 @@ async function mobileSupplierLedger(req: Request, supplierId: string) {
   const supplier = (Array.isArray(snapshot.suppliers) ? snapshot.suppliers as Record<string, unknown>[] : [])
     .find(row => String(row.id) === supplierId && row.active !== false);
   if (!supplier) return json(404,{ok:false,error:"المورد غير موجود."});
-  const debts = (Array.isArray(snapshot.supplierDebts) ? snapshot.supplierDebts as Record<string, unknown>[] : [])
+  const debts: Record<string, unknown>[] = (Array.isArray(snapshot.supplierDebts) ? snapshot.supplierDebts as Record<string, unknown>[] : [])
     .filter(row => String(row.supplier_id) === supplierId && row.status !== "cancelled")
     .map(row => ({...row,type:"debt"}));
-  const payments = (Array.isArray(snapshot.supplierPayments) ? snapshot.supplierPayments as Record<string, unknown>[] : [])
+  const payments: Record<string, unknown>[] = (Array.isArray(snapshot.supplierPayments) ? snapshot.supplierPayments as Record<string, unknown>[] : [])
     .filter(row => String(row.supplier_id) === supplierId && row.status !== "cancelled")
     .map(row => ({...row,type:"payment"}));
-  const entries = [...debts,...payments].sort((a,b) => String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id)));
+  const entries: Record<string, unknown>[] = [...debts,...payments].sort((a,b) => String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id)));
   const totalDebt = debts.reduce((sum,row) => sum + Number(row.amount || 0),0);
   const totalPaid = payments.reduce((sum,row) => sum + Number(row.amount || 0),0);
   return json(200,{ok:true,data:{supplier,entries,totalDebt,totalPaid,balance:Math.max(0,totalDebt-totalPaid)}});
