@@ -334,6 +334,8 @@ test('Android refresh and authenticated requests require the installation-scoped
 test('Windows relay uses a secure per-installation HMAC credential and replay nonce', () => {
   assert.match(cloudSync, /BAZAAR_INSTALLATION_SYNC_SECRET/);
   assert.match(cloudSync, /X-Bazaar-Installation-Signature/);
+  assert.match(cloudSync, /X-Bazaar-Bootstrap-Signature/);
+  assert.match(cloudSync, /legacyMessage = timestamp \+ '\.' \+ body/);
   assert.match(cloudSync, /X-Bazaar-Nonce/);
   assert.match(cloudSync, /crypto\.createHash\('sha256'\)\.update\(config\.installationSecret/);
   assert.match(main, /safeStorage\.encryptString\(secret\)/);
@@ -341,6 +343,7 @@ test('Windows relay uses a secure per-installation HMAC credential and replay no
   assert.match(main, /crypto\.randomBytes\(32\)\.toString\('base64url'\)/);
   assert.match(relayFunction, /installation_hmac_key/);
   assert.match(relayFunction, /cloud_installation_request_nonces/);
+  assert.match(relayFunction, /Backward compatibility: allow the previous desktop build to keep syncing/);
   assert.match(relayFunction, /timestamp \+ "\." \+ nonce \+ "\." \+ rawBody/);
 });
 
