@@ -190,7 +190,7 @@ export async function syncCloudStoreSnapshot() {
     const [serverTime, products, customers, sales, debtors, expenses, returns, customerPayments,
       inventoryMovements, categories, units, settings, favoriteProducts, productCount] = await Promise.all([
       query('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
-      listProducts({ search: '', active: undefined }),
+      listProducts({ search: '', includeInactive: true }),
       listCustomers(''),
       listSales({ limit: 500 }),
       listDebtors(),
