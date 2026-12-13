@@ -18,8 +18,10 @@ const CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
 const uploads = createUploadTracker();
 function cloudConfig() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const secret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
-  return baseUrl && secret ? { baseUrl, secret } : null;
+  const legacySecret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
+  const installationSecret = String(process.env.BAZAAR_INSTALLATION_SYNC_SECRET || '');
+  return baseUrl && legacySecret && /^[A-Za-z0-9_-]{43}$/.test(installationSecret)
+    ? { baseUrl, legacySecret, installationSecret } : null;
 }
 async function readLocalStoreIdentity() {
   const result = await query(`
@@ -45,7 +47,8 @@ async function ensureCloudStoreRegistered() {
   const identity = await readLocalStoreIdentity();
   const registered = await signedCloudRequest('register_store', {
     storeName:identity.storeName, installationId:identity.installationId,
-    ownerSourceUserId:identity.ownerSourceUserId
+    ownerSourceUserId:identity.ownerSourceUserId,
+    installationSecret: cloudConfig()?.installationSecret
   });
   if (registered.skipped) return registered;
   const storeId = String(registered.storeId || '');
@@ -58,15 +61,20 @@ async function ensureCloudStoreRegistered() {
 async function signedCloudRequest(action, extra = {}) {
   const config = cloudConfig();
   if (!config) return { skipped: true, reason: 'Cloud sync environment is not configured' };
-  const identity = action === 'register_store' ? {} : await readLocalStoreIdentity();
-  const body = JSON.stringify({ action, ...(action === 'register_store' ? {} : {
-    storeName:identity.storeName, installationId:identity.installationId, ownerSourceUserId:identity.ownerSourceUserId
-  }), ...extra });
+  const identity = await readLocalStoreIdentity();
+  const body = JSON.stringify({ action, storeName:identity.storeName, installationId:identity.installationId,
+    ownerSourceUserId:identity.ownerSourceUserId, ...extra });
   const timestamp = String(Math.floor(Date.now() / 1000));
-  const signature = crypto.createHmac('sha256', config.secret).update(timestamp + '.' + body, 'utf8').digest('hex');
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const message = timestamp + '.' + nonce + '.' + body;
+  const legacySignature = crypto.createHmac('sha256', config.legacySecret).update(message, 'utf8').digest('hex');
+  const installationKey = crypto.createHash('sha256').update(config.installationSecret, 'utf8').digest('hex');
+  const installationSignature = crypto.createHmac('sha256', installationKey).update(message, 'utf8').digest('hex');
   const response = await fetch(config.baseUrl + CLOUD_FUNCTION, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Bazaar-Timestamp': timestamp, 'X-Bazaar-Signature': signature },
+    headers: { 'Content-Type': 'application/json', 'X-Bazaar-Timestamp': timestamp,
+      'X-Bazaar-Nonce': nonce, 'X-Bazaar-Signature': legacySignature,
+      'X-Bazaar-Installation-Signature': installationSignature },
     body,
     signal: AbortSignal.timeout(45000)
   });
