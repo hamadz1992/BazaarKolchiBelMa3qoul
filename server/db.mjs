@@ -5,6 +5,11 @@ const { Pool } = pg;
 
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
+  // Opt in for managed PostgreSQL (for example Supabase). Keep local PostgreSQL
+  // unchanged by default; never disable certificate verification for TLS.
+  ...(String(process.env.DB_SSL || '').toLowerCase() === 'true'
+    ? { ssl: { rejectUnauthorized: true } }
+    : {}),
   max: Number(process.env.DB_POOL_MAX || 10),
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000

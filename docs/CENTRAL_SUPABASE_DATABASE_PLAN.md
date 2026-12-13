@@ -1,0 +1,35 @@
+# Central Supabase database migration
+
+## Decision
+
+Supabase PostgreSQL will become the single operational source of truth for the Bazaar store. Windows and Android will use the same store-scoped backend. The Windows application must retain its existing business rules and transactional service layer; Android must call authenticated server endpoints and must not receive a service-role key.
+
+## Current verified baseline
+
+- Windows currently runs the full operational schema in its own PostgreSQL database through `DATABASE_URL`.
+- Supabase currently contains cloud identity, device/session, relay event, and snapshot tables; it does not yet contain the full operational schema.
+- Android currently uses the `mobile-sync-relay` Edge Function for cloud bootstrap and relay events, while retaining business records in IndexedDB.
+- The existing relay snapshot is not a substitute for the operational relational schema or transactional CRUD API.
+
+## Implementation stages
+
+1. **Connection foundation (started):** Windows PostgreSQL pool supports opt-in TLS using `DB_SSL=true`; default local PostgreSQL behavior is unchanged.
+2. **Schema foundation:** port the current operational migrations into a new Supabase migration sequence, review every object and dependency, enable RLS on exposed tables, and keep direct client access denied by default. Preserve financial constraints, audit history, and transaction semantics.
+3. **Safe data migration:** take and verify a backup, import the store's existing operational data with stable UUIDs and foreign-key ordering, reconcile row counts and financial totals, and keep the old database intact for rollback. Do not overwrite a non-empty cloud tenant.
+4. **Windows cutover:** configure Windows to use the Supabase PostgreSQL connection string with TLS, run read-only integrity checks, then validate all financial and inventory workflows before switching the active installation.
+5. **Android API:** add authenticated, store-scoped Edge Function routes for all required reads and writes. Enforce user permissions and idempotency server-side; never expose a Supabase secret/service-role key in Android.
+6. **Android thin client:** replace business-data IndexedDB reads/writes with remote API calls and Realtime invalidation/refresh. Keep only non-business preferences and ephemeral UI state locally. Remove old business caches only after verified cloud parity and a rollback window.
+7. **Realtime and release:** subscribe to authorized store changes, handle reconnect/replay safely, test concurrent edits and financial transactions, and release only after staging and real-device acceptance.
+
+## Non-negotiable safety gates
+
+- No production schema migration or deployment until the migration has been reviewed and explicitly approved.
+- No deletion or truncation of local or cloud business data during migration.
+- No automatic merge of conflicting financial records; stop and report conflicts.
+- No Android service-role/secret key.
+- Online-only behavior must fail closed: disable sale/edit/save actions when the server is unreachable and show a clear connection error.
+- Keep backups and the original Windows database unchanged until post-cutover reconciliation is accepted.
+
+## First code change
+
+The Windows database pool now supports opt-in verified TLS. This is only connection preparation; it does not change the configured database, migrate data, deploy Supabase schema, or switch production traffic.
