@@ -258,22 +258,70 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
   const accounts=Array.isArray(body.accounts)?body.accounts:[];
   if(!accounts.length)return json(400,{ok:false,error:"مزامنة الحسابات فارغة؛ لن يتم تعديل الحسابات السحابية."});
   if(accounts.length>2000)return json(413,{ok:false,error:"حجم مزامنة الحسابات أكبر من الحد المسموح."});
-  for(const item of accounts){const a=item as Record<string,unknown>,username=String(a.username||"");if(!/^[0-9a-f-]{36}$/i.test(String(a.source_user_id||""))||!username.trim()||username.length>80||/[\u0000-\u001f]/.test(username)||!/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(String(a.password_hash||""))||typeof a.active!=="boolean"||!Array.isArray(a.roles)||!Array.isArray(a.permissions))return json(400,{ok:false,error:"بيانات حساب غير صالحة."});}
+  for(const item of accounts){const a=item as Record<string,unknown>,username=String(a.username||"");if(!/^[0-9a-f-]{36}$/i.test(String(a.source_user_id||""))||!username.trim()||username.length>80||/[\\u0000-\\u001f]/.test(username)||!/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(String(a.password_hash||""))||typeof a.active!=="boolean"||!Array.isArray(a.roles)||!Array.isArray(a.permissions))return json(400,{ok:false,error:"بيانات حساب غير صالحة."});}
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
+  const installationId=String(body.installationId||"");
+  if(!isUuidV4(installationId))return json(400,{ok:false,error:"بصمة تثبيت Windows غير صالحة."});
+  const {data:installation,error:installationError}=await db.from("cloud_installations")
+    .select("installation_id,store_id,platform,status").eq("installation_id",installationId).maybeSingle();
+  if(installationError)return json(503,{ok:false,error:"تعذر التحقق من تثبيت Windows."});
+  if(!installation||String(installation.store_id)!==String(store.store_id)||installation.platform!=="windows"||installation.status!=="active")
+    return json(403,{ok:false,error:"هذا التثبيت غير مسجل ضمن المتجر."});
+
   const ids=accounts.map((a:Record<string,unknown>)=>String(a.source_user_id));
   const {data:identityCollisions,error:collisionError}=await db.from("cloud_accounts").select("source_user_id,store_id").in("source_user_id",ids);
   if(collisionError)return json(503,{ok:false,error:"تعذر التحقق من هوية حسابات المتجر."});
   if((identityCollisions||[]).some((row:Record<string,unknown>)=>String(row.store_id)!==String(store.store_id)))
     return json(409,{ok:false,error:"تعارض في معرّف حساب محلي بين متجرين. أوقفنا المزامنة لمنع نقل الحساب أو خلط البيانات."});
-  const {data:allExisting}=await db.from("cloud_accounts").select("source_user_id").eq("store_id",store.store_id);
-  const {data:previous}=await db.from("cloud_accounts").select("source_user_id,password_hash,active,roles,permissions").eq("store_id",store.store_id).in("source_user_id",ids);
-  const oldById=new Map((previous||[]).map((row:Record<string,unknown>)=>[String(row.source_user_id),row])),revokeIds:string[]=[];
-  const rows=accounts.map((a:Record<string,unknown>)=>{const old=oldById.get(String(a.source_user_id)) as Record<string,unknown>|undefined;if(old&&(old.password_hash!==a.password_hash||old.active!==a.active||JSON.stringify(old.roles||[])!==JSON.stringify(a.roles||[])||JSON.stringify(old.permissions||[])!==JSON.stringify(a.permissions||[])))revokeIds.push(String(a.source_user_id));return{store_id:store.store_id,source_user_id:a.source_user_id,username:a.username,display_name:String(a.display_name||a.username).slice(0,160),password_hash:a.password_hash,active:a.active,roles:a.roles,permissions:a.permissions,source_updated_at:a.source_updated_at||new Date().toISOString(),synced_at:new Date().toISOString()};});
-  const {error}=await db.from("cloud_accounts").upsert(rows,{onConflict:"source_user_id"});if(error)return json(503,{ok:false,error:"تعذر حفظ حسابات Windows في السحابة."});
-  const incoming=new Set(ids),removedIds=(allExisting||[]).map((row:Record<string,unknown>)=>String(row.source_user_id)).filter((id:string)=>!incoming.has(id)),revoke=[...new Set([...revokeIds,...removedIds])];
-  if(removedIds.length)await db.from("cloud_accounts").update({active:false,synced_at:new Date().toISOString()}).eq("store_id",store.store_id).in("source_user_id",removedIds);
-  if(revoke.length)await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("store_id",store.store_id).in("source_user_id",revoke).is("revoked_at",null);
-  return json(200,{ok:true,data:{synced:accounts.length,storeId:store.store_id}});
+
+  const now=new Date().toISOString();
+  const rows=accounts.map((a:Record<string,unknown>)=>({
+    store_id:store.store_id,installation_id:installationId,source_user_id:a.source_user_id,
+    username:a.username,display_name:String(a.display_name||a.username).slice(0,160),
+    password_hash:a.password_hash,active:a.active,roles:a.roles,permissions:a.permissions,
+    source_updated_at:a.source_updated_at||now,synced_at:now
+  }));
+  const {error:scopedError}=await db.from("cloud_installation_accounts").upsert(rows,{onConflict:"store_id,installation_id,source_user_id"});
+  if(scopedError)return json(503,{ok:false,error:"تعذر حفظ حسابات هذا التثبيت في السحابة."});
+
+  // Keep the original cloud_accounts credential as a one-time Android login
+  // bootstrap for older mobile builds. Never overwrite its password or revoke
+  // its sessions when another Windows installation syncs its own credentials.
+  const bootstrapRows=accounts.map((a:Record<string,unknown>)=>({
+    store_id:store.store_id,source_user_id:a.source_user_id,username:a.username,
+    display_name:String(a.display_name||a.username).slice(0,160),password_hash:a.password_hash,
+    active:a.active,roles:a.roles,permissions:a.permissions,
+    source_updated_at:a.source_updated_at||now,synced_at:now
+  }));
+  const {error:bootstrapError}=await db.from("cloud_accounts").upsert(bootstrapRows,{onConflict:"source_user_id",ignoreDuplicates:true});
+  if(bootstrapError)return json(503,{ok:false,error:"تعذر تجهيز حساب الدخول الأولي للهاتف."});
+
+  const {data:previous,error:previousError}=await db.from("cloud_installation_accounts")
+    .select("source_user_id,password_hash,active,roles,permissions")
+    .eq("store_id",store.store_id).eq("installation_id",installationId);
+  if(previousError)return json(503,{ok:false,error:"تعذر مقارنة حسابات هذا التثبيت."});
+  const oldById=new Map((previous||[]).map((row:Record<string,unknown>)=>[String(row.source_user_id),row]));
+  const changedIds:string[]=[];
+  for(const a of accounts){
+    const old=oldById.get(String(a.source_user_id)) as Record<string,unknown>|undefined;
+    if(old&&(old.password_hash!==a.password_hash||old.active!==a.active||
+      JSON.stringify(old.roles||[])!==JSON.stringify(a.roles||[])||
+      JSON.stringify(old.permissions||[])!==JSON.stringify(a.permissions||[])))changedIds.push(String(a.source_user_id));
+  }
+  const incoming=new Set(ids);
+  const removedIds=(previous||[]).map((row:Record<string,unknown>)=>String(row.source_user_id)).filter((id:string)=>!incoming.has(id));
+  if(removedIds.length){
+    const {error}=await db.from("cloud_installation_accounts").update({active:false,synced_at:now})
+      .eq("store_id",store.store_id).eq("installation_id",installationId).in("source_user_id",removedIds);
+    if(error)return json(503,{ok:false,error:"تعذر تعطيل الحسابات المحذوفة من هذا التثبيت."});
+    changedIds.push(...removedIds);
+  }
+  if(changedIds.length){
+    const {error}=await db.from("cloud_sessions").update({revoked_at:now})
+      .eq("store_id",store.store_id).in("source_user_id",[...new Set(changedIds)]).is("revoked_at",null);
+    if(error)return json(503,{ok:false,error:"تم حفظ الحسابات، لكن تعذر إبطال بعض الجلسات القديمة."});
+  }
+  return json(200,{ok:true,data:{synced:accounts.length,storeId:store.store_id,installationId,scope:"installation"}});
 }
 async function authenticatedSession(req: Request) {
   const h=req.headers.get("authorization")||"",token=h.startsWith("Bearer ")?h.slice(7).trim():"";if(!token)return null;
