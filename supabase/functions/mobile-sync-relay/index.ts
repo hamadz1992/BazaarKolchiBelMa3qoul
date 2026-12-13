@@ -475,11 +475,26 @@ async function mobileReport(req: Request, route: string) {
   if ((url.searchParams.has("from") && from == null) || (url.searchParams.has("to") && to == null) || (from != null && to != null && from >= to))
     return json(400, { ok: false, error: "فترة التقرير غير صالحة." });
   const sales = salesAll.filter(row => reportInRange(row, from, to));
+  const returnsAll = (can("sales.view") && Array.isArray(snapshot.returns) ? snapshot.returns : []) as Record<string, unknown>[];
+  const returnedBySale = new Map<string, number>();
+  const refundBySaleItem = new Map<string, number>();
+  const returnedQtyBySaleItem = new Map<string, number>();
+  for (const ret of returnsAll) {
+    const saleId = String(ret.sale_id ?? ret.saleId ?? "");
+    if (saleId) returnedBySale.set(saleId, (returnedBySale.get(saleId) || 0) + reportNumber(ret.total));
+    const returnItems = Array.isArray(ret.items) ? ret.items as Record<string, unknown>[] : [];
+    for (const item of returnItems) {
+      const saleItemId = String(item.sale_item_id ?? item.saleItemId ?? "");
+      if (!saleItemId) continue;
+      refundBySaleItem.set(saleItemId, (refundBySaleItem.get(saleItemId) || 0) + reportNumber(item.refund_total ?? item.refundTotal ?? item.line_total ?? item.lineTotal));
+      returnedQtyBySaleItem.set(saleItemId, (returnedQtyBySaleItem.get(saleItemId) || 0) + reportNumber(item.quantity));
+    }
+  }
   const expenses = expensesAll.filter(row => reportInRange(row, from, to));
   const productById = new Map(products.map(p => [String(p.id ?? ""), p]));
-  const netSales = sales.reduce((sum, sale) => sum + reportNumber(sale.total ?? sale.net_total), 0);
+  const netSales = sales.reduce((sum, sale) => sum + reportNumber(sale.total ?? sale.net_total) - (returnedBySale.get(String(sale.id ?? "")) || 0), 0);
   const totalPaid = sales.reduce((sum, sale) => sum + reportNumber(sale.paid ?? sale.total_paid), 0);
-  const debt = sales.reduce((sum, sale) => sum + Math.max(0, reportNumber(sale.total ?? sale.net_total) - reportNumber(sale.paid ?? sale.total_paid)), 0);
+  const debt = sales.reduce((sum, sale) => sum + Math.max(0, reportNumber(sale.total ?? sale.net_total) - reportNumber(sale.paid ?? sale.total_paid) - (returnedBySale.get(String(sale.id ?? "")) || 0)), 0);
   const expenseTotal = expenses.reduce((sum, expense) => sum + reportNumber(expense.amount), 0);
   let cost = 0;
   const quantities = new Map<string, { product_name: string; quantity: number; revenue: number }>();
@@ -487,19 +502,28 @@ async function mobileReport(req: Request, route: string) {
   for (const sale of sales) {
     const saleAt = reportDate(sale.created_at ?? sale.createdAt);
     const items = Array.isArray(sale.items) ? sale.items as Record<string, unknown>[] : [];
+    const subtotal = reportNumber(sale.subtotal);
+    const total = reportNumber(sale.total ?? sale.net_total);
+    const discountFactor = subtotal > 0 ? Math.max(0, Math.min(1, total / subtotal)) : 1;
     for (const item of items) {
+      if (String(item.item_type ?? item.itemType ?? "product") !== "product") continue;
       const productId = String(item.product_id ?? item.productId ?? "");
+      const itemId = String(item.id ?? item.sale_item_id ?? item.saleItemId ?? "");
       const product = productById.get(productId);
       const quantity = reportNumber(item.quantity);
+      const returnedQty = returnedQtyBySaleItem.get(itemId) || 0;
+      const netQuantity = Math.max(0, quantity - returnedQty);
       const unitPrice = reportNumber(item.unit_price ?? item.unitPrice ?? item.price);
-      const itemRevenue = reportNumber(item.total ?? item.subtotal) || unitPrice * quantity;
-      cost += reportNumber(product?.purchase_price ?? product?.purchasePrice ?? item.purchase_price ?? item.purchasePrice) * quantity;
+      const lineGross = reportNumber(item.line_total ?? item.lineTotal) || unitPrice * quantity;
+      const itemRevenue = lineGross * discountFactor - (refundBySaleItem.get(itemId) || 0);
+      const historicalPurchasePrice = item.purchase_price ?? item.purchasePrice;
+      cost += reportNumber(historicalPurchasePrice ?? product?.purchase_price ?? product?.purchasePrice) * netQuantity;
       if (productId) {
-        const current = quantities.get(productId) || { product_name: String(product?.name ?? item.name ?? "سلعة"), quantity: 0, revenue: 0 };
-        current.quantity += quantity;
+        const current = quantities.get(productId) || { product_name: String(product?.name ?? item.product_name ?? item.name ?? "سلعة"), quantity: 0, revenue: 0 };
+        current.quantity += netQuantity;
         current.revenue += itemRevenue;
         quantities.set(productId, current);
-        if (saleAt != null) lastSale.set(productId, Math.max(lastSale.get(productId) ?? 0, saleAt));
+        if (netQuantity > 0 && saleAt != null) lastSale.set(productId, Math.max(lastSale.get(productId) ?? 0, saleAt));
       }
     }
   }
@@ -518,7 +542,7 @@ async function mobileReport(req: Request, route: string) {
       const at = reportDate(sale.created_at ?? sale.createdAt);
       if (at == null) continue;
       const day = new Date(at).toISOString().slice(0, 10);
-      totals.set(day, (totals.get(day) || 0) + reportNumber(sale.total ?? sale.net_total));
+      totals.set(day, (totals.get(day) || 0) + reportNumber(sale.total ?? sale.net_total) - (returnedBySale.get(String(sale.id ?? "")) || 0));
     }
     return json(200, { ok: true, data: [...totals.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([sale_day, total]) => ({ sale_day, total })) });
   }
