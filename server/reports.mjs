@@ -12,7 +12,7 @@ export async function dashboard(from, to) {
   const where = saleWhere(from, to, args);
   const sales = (await query(`
     SELECT COUNT(*)::int count,
-      COALESCE(SUM(s.total),0) gross_total,
+      COALESCE(SUM(s.subtotal),0) gross_total,
       COALESCE(SUM(COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0)),0) returned_total,
       COALESCE(SUM(s.total-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0)),0) total,
       COALESCE(SUM(s.subtotal-s.discount-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0)),0) net
@@ -21,7 +21,14 @@ export async function dashboard(from, to) {
   const items = (await query(`
     SELECT
       COALESCE(SUM(si.quantity-COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0)),0) quantity,
-      COALESCE(SUM(si.line_total-COALESCE((SELECT SUM(ri.line_total) FROM return_items ri WHERE ri.sale_item_id=si.id),0)),0) revenue,
+      COALESCE(SUM(
+        si.line_total * CASE WHEN s.subtotal > 0 THEN s.total / s.subtotal ELSE 1 END
+        - COALESCE((
+          SELECT SUM(COALESCE(ri.refund_total,
+            ri.line_total * CASE WHEN s.subtotal > 0 THEN s.total / s.subtotal ELSE 1 END))
+          FROM return_items ri WHERE ri.sale_item_id=si.id
+        ),0)
+      ),0) revenue,
       COALESCE(SUM(si.purchase_price*(si.quantity-COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0))),0) cost
     FROM sale_items si JOIN sales s ON s.id=si.sale_id ${where} AND si.item_type='product'
   `, args)).rows[0];
@@ -56,7 +63,7 @@ export async function dashboard(from, to) {
   if (from) { dailyArgs.push(from); dailyWhere += ` AND s.created_at >= $${dailyArgs.length}`; }
   if (to) { dailyArgs.push(to); dailyWhere += ` AND s.created_at < $${dailyArgs.length}`; }
   const daily = (await query(`
-    SELECT DATE(s.created_at) AS sale_day, COALESCE(SUM(s.total),0) AS total
+    SELECT DATE(s.created_at) AS sale_day, COALESCE(SUM(s.total-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0)),0) AS total
     FROM sales s ${dailyWhere}
     GROUP BY 1
     ORDER BY 1 ASC
@@ -110,7 +117,14 @@ export async function topProducts(limit=10, from, to) {
   const r = await query(`
     SELECT si.product_id, si.product_name,
       SUM(si.quantity-COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0)) quantity,
-      SUM(si.line_total-COALESCE((SELECT SUM(COALESCE(ri.refund_total,ri.line_total)) FROM return_items ri WHERE ri.sale_item_id=si.id),0)) revenue
+      SUM(
+        si.line_total * CASE WHEN s.subtotal > 0 THEN s.total / s.subtotal ELSE 1 END
+        - COALESCE((
+          SELECT SUM(COALESCE(ri.refund_total,
+            ri.line_total * CASE WHEN s.subtotal > 0 THEN s.total / s.subtotal ELSE 1 END))
+          FROM return_items ri WHERE ri.sale_item_id=si.id
+        ),0)
+      ) revenue
     FROM sale_items si
     JOIN sales s ON s.id=si.sale_id
     ${where}
