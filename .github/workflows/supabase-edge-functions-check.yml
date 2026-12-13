@@ -27,6 +27,8 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Test cloud snapshot integrity validation
+        run: deno test supabase/functions/mobile-sync-relay/snapshot-validation_test.ts
       - name: Type-check mobile sync relay
         run: deno check --node-modules-dir=auto supabase/functions/mobile-sync-relay/index.ts
       - name: Type-check FCM function
