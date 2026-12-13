@@ -532,6 +532,7 @@ function validateSnapshotIntegrity(snapshot: Record<string, unknown>): string | 
   const customers = ids("customers", rows("customers"));
   const sales = ids("sales", rows("sales"));
   const expenses = ids("expenses", rows("expenses"));
+  const payments = ids("payments", rows("payments"));
   const returns = ids("returns", rows("returns"));
   const customerPayments = ids("customerPayments", rows("customerPayments"));
   const inventoryMovements = ids("inventoryMovements", rows("inventoryMovements"));
@@ -541,11 +542,10 @@ function validateSnapshotIntegrity(snapshot: Record<string, unknown>): string | 
   const supplierDebts = ids("supplierDebts", rows("supplierDebts"));
   const supplierPayments = ids("supplierPayments", rows("supplierPayments"));
   const saleRevisions = ids("saleRevisions", rows("saleRevisions"));
-  const uniqueSets = [categories, units, products, customers, sales, expenses, returns, customerPayments,
+  const uniqueSets = [categories, units, products, customers, sales, expenses, payments, returns, customerPayments,
     inventoryMovements, cashSessions, cashMovements, suppliers, supplierDebts, supplierPayments, saleRevisions];
   if (uniqueSets.some(set => set === null)) return "توجد معرّفات مفقودة أو مكررة في النسخة.";
   const has = (set: Set<string> | null, value: unknown) => value == null || value === "" || Boolean(set?.has(String(value)));
-  const fail = (condition: boolean, label: string) => condition ? null : "مرجع غير صالح في " + label + ".";
   for (const row of rows("products")) {
     if (!has(categories, row.category_id) || !has(units, row.unit_id)) return "مرجع تصنيف أو وحدة غير موجود لسلعة.";
   }
@@ -561,6 +561,13 @@ function validateSnapshotIntegrity(snapshot: Record<string, unknown>): string | 
     }
   }
   for (const row of rows("payments")) if (!has(sales, row.sale_id)) return "مرجع فاتورة غير موجود في تسديد.";
+  const barcodeKeys = new Set<string>();
+  for (const row of rows("productBarcodes")) {
+    const key = String(row.product_id || "") + "|" + String(row.barcode || "");
+    if (!has(products, row.product_id) || !String(row.barcode || "").trim() || barcodeKeys.has(key))
+      return "باركود مكرر أو مرتبط بسلعة غير موجودة.";
+    barcodeKeys.add(key);
+  }
   for (const row of rows("returns")) {
     if (!has(sales, row.sale_id) || !has(customers, row.customer_id) || !Array.isArray(row.items))
       return "مرجع أو عناصر إرجاع غير صالحة.";
