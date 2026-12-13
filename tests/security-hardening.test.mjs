@@ -282,7 +282,7 @@ test('Windows account sync is isolated by installation and cannot overwrite anot
   const accountSync = relayFunction.slice(relayFunction.indexOf('async function syncAccounts('), relayFunction.indexOf('async function authenticatedSession('));
   assert.match(accountSync, /\.from\("cloud_installations"\)/);
   assert.match(accountSync, /\.eq\("installation_id",installationId\)/);
-  assert.match(accountSync, /String\\(installation.store_id\\)!==String\\(store.store_id\\)/);
+  assert.match(accountSync, /installation\.store_id\)!==String\(store\.store_id/);
   assert.match(accountSync, /\.from\("cloud_installation_accounts"\)\.upsert\(rows,\{onConflict:"store_id,installation_id,source_user_id"\}\)/);
   assert.match(accountSync, /\.eq\("installation_id",installationId\)\.in\("source_user_id",removedIds\)/);
   assert.match(accountSync, /\.from\("cloud_accounts"\)\.upsert\(bootstrapRows,\{onConflict:"source_user_id",ignoreDuplicates:true\}\)/);
