@@ -349,6 +349,8 @@ test('full cloud snapshot rejects duplicate identifiers and orphaned business re
   assert.match(relayFunction, /function validateSnapshotIntegrity\(snapshot: Record<string, unknown>\)/);
   assert.match(relayFunction, /مرجع تصنيف أو وحدة غير موجود لسلعة/);
   assert.match(relayFunction, /مرجع فاتورة غير موجود في تسديد/);
+  assert.match(relayFunction, /const payments = ids\("payments", rows\("payments"\)\)/);
+  assert.match(relayFunction, /باركود مكرر أو مرتبط بسلعة غير موجودة/);
   assert.match(relayFunction, /مرجع عنصر فاتورة غير موجود في الإرجاع/);
   assert.match(relayFunction, /مرجع مورد غير موجود في دين مورد/);
   assert.match(relayFunction, /const integrityError = validateSnapshotIntegrity\(snapshot\)/);
