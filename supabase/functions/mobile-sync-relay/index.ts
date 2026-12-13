@@ -505,12 +505,12 @@ async function mobileReport(req: Request, route: string) {
   }
   if (route === "/api/reports/dashboard") {
     const grossProfit = netSales - cost;
-    return json(200, { ok: true, netSales, grossProfit, profit: grossProfit, netProfit: grossProfit - expenseTotal, expenses: expenseTotal, debt, totalPaid });
+    return json(200, { ok: true, data: { netSales, grossProfit, profit: grossProfit, netProfit: grossProfit - expenseTotal, expenses: expenseTotal, debt, totalPaid } });
   }
   if (route === "/api/reports/top-products") {
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 10)));
     const rows = [...quantities.values()].sort((a, b) => b.quantity - a.quantity).slice(0, limit);
-    return json(200, rows);
+    return json(200, { ok: true, data: rows });
   }
   if (route === "/api/reports/daily-sales") {
     const totals = new Map<string, number>();
@@ -520,7 +520,7 @@ async function mobileReport(req: Request, route: string) {
       const day = new Date(at).toISOString().slice(0, 10);
       totals.set(day, (totals.get(day) || 0) + reportNumber(sale.total ?? sale.net_total));
     }
-    return json(200, [...totals.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([sale_day, total]) => ({ sale_day, total })));
+    return json(200, { ok: true, data: [...totals.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([sale_day, total]) => ({ sale_day, total })) });
   }
   if (route === "/api/reports/expense-summary") {
     const grouped = new Map<string, { category: string; count: number; amount: number }>();
@@ -531,14 +531,14 @@ async function mobileReport(req: Request, route: string) {
       row.amount += reportNumber(expense.amount);
       grouped.set(category, row);
     }
-    return json(200, [...grouped.values()].sort((a, b) => b.amount - a.amount));
+    return json(200, { ok: true, data: [...grouped.values()].sort((a, b) => b.amount - a.amount) });
   }
   if (route === "/api/reports/debtors") {
     const storedDebtors = Array.isArray(snapshot.debtors) ? snapshot.debtors as Record<string, unknown>[] : [];
     const rows = storedDebtors.length ? storedDebtors.map(row => ({ name: String(row.name ?? row.customer_name ?? "عميل"), balance: reportNumber(row.balance ?? row.debt) }))
       : customers.map(row => ({ name: String(row.name ?? "عميل"), balance: reportNumber(row.balance ?? row.debt ?? row.outstanding_balance) }));
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 10)));
-    return json(200, rows.filter(row => row.balance > 0).sort((a, b) => b.balance - a.balance).slice(0, limit));
+    return json(200, { ok: true, data: rows.filter(row => row.balance > 0).sort((a, b) => b.balance - a.balance).slice(0, limit) });
   }
   if (route === "/api/reports/stagnant-products") {
     const now = Date.now();
@@ -551,7 +551,7 @@ async function mobileReport(req: Request, route: string) {
         current_stock: reportNumber(product.current_stock ?? product.currentStock), unit: String(product.unit ?? ""),
         sale_price: price, suggested_sale_price: price };
     }).filter(row => row.current_stock > 0).sort((a, b) => (a.days_since_sale ?? Number.MAX_SAFE_INTEGER) - (b.days_since_sale ?? Number.MAX_SAFE_INTEGER));
-    return json(200, rows.slice(0, limit));
+    return json(200, { ok: true, data: rows.slice(0, limit) });
   }
   return json(404, { ok: false, error: "مسار التقرير غير معروف." });
 }
