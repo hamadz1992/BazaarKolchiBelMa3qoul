@@ -1,0 +1,63 @@
+name: Windows Desktop Installer
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'server/**'
+      - 'src/**'
+      - 'electron/**'
+      - 'database/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/windows-desktop-installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Bundle the pinned Node runtime for the desktop app
+        shell: pwsh
+        run: |
+          $nodeExe = (Get-Command node).Source
+          if (-not (Test-Path $nodeExe)) { throw "Node runtime not found: $nodeExe" }
+          New-Item -ItemType Directory -Force -Path "runtime/node-bin" | Out-Null
+          Copy-Item $nodeExe "runtime/node-bin/node.exe" -Force
+          if (-not (Test-Path "runtime/node-bin/node.exe")) { throw "Bundled Node runtime is missing." }
+
+      - name: Build Windows installer
+        run: npm run dist:win
+
+      - name: Verify installer output
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "release" -Filter "*.exe" -File | Select-Object -First 1
+          if (-not $installer) { throw "Windows installer was not produced." }
+          Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: bazaar-kolchi-windows-installer
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 14
