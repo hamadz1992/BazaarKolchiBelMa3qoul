@@ -20,7 +20,7 @@ function cloudConfig() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const legacySecret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
   const installationSecret = String(process.env.BAZAAR_INSTALLATION_SYNC_SECRET || '');
-  return baseUrl && legacySecret && /^[A-Za-z0-9_-]{43}$/.test(installationSecret)
+  return baseUrl && /^[A-Za-z0-9_-]{43}$/.test(installationSecret)
     ? { baseUrl, legacySecret, installationSecret } : null;
 }
 async function readLocalStoreIdentity() {
@@ -67,7 +67,8 @@ async function signedCloudRequest(action, extra = {}) {
   const timestamp = String(Math.floor(Date.now() / 1000));
   const nonce = crypto.randomBytes(16).toString('hex');
   const message = timestamp + '.' + nonce + '.' + body;
-  const legacySignature = crypto.createHmac('sha256', config.legacySecret).update(message, 'utf8').digest('hex');
+  const legacySignature = config.legacySecret
+    ? crypto.createHmac('sha256', config.legacySecret).update(message, 'utf8').digest('hex') : '';
   const installationKey = crypto.createHash('sha256').update(config.installationSecret, 'utf8').digest('hex');
   const installationSignature = crypto.createHmac('sha256', installationKey).update(message, 'utf8').digest('hex');
   const response = await fetch(config.baseUrl + CLOUD_FUNCTION, {
