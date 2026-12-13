@@ -66,7 +66,14 @@ export async function updateProduct(id,d,userId,client=null){
   const work=async c=>{
     const old=await c.query(`SELECT * FROM products WHERE id=$1 FOR UPDATE`,[id]);
     if(!old.rows[0]){const e=new Error('المنتج غير موجود.');e.statusCode=404;throw e;}
-    const stock=d.stock===undefined?Number(old.rows[0].current_stock):Number(d.stock);
+    const stockInput = d.stock;
+    const stock = stockInput === undefined ? Number(old.rows[0].current_stock) : Number(stockInput);
+    if (stockInput !== undefined && (stockInput === null || String(stockInput).trim() === '' || !Number.isFinite(stock) || stock < 0)) {
+      const e = new Error('كمية المخزون يجب أن تكون رقمًا صالحًا وغير سالب.'); e.statusCode = 400; throw e;
+    }
+    if (!Number.isFinite(stock) || stock < 0) {
+      const e = new Error('كمية المخزون الحالية غير صالحة.'); e.statusCode = 400; throw e;
+    }
     const categoryId=d.categoryId??(d.category?(await c.query(`SELECT id FROM categories WHERE name=$1 LIMIT 1`,[d.category])).rows[0]?.id:null);
     const unitId=d.unitId??(d.unit?(await c.query(`SELECT id FROM units WHERE name=$1 LIMIT 1`,[d.unit])).rows[0]?.id:null);
     const primary=d.barcode??old.rows[0].barcode;
@@ -74,7 +81,14 @@ export async function updateProduct(id,d,userId,client=null){
     if(Array.isArray(d.barcodes)) await normalizeExtraBarcodes(c,id,primary,d.barcodes);
     const diff=stock-Number(old.rows[0].current_stock);if(diff)await c.query(`INSERT INTO stock_movements(product_id,type,quantity,note,user_id) VALUES($1,$2,$3,'تعديل مباشر للرصيد',$4)`,[id,diff>0?'ADJUSTMENT_IN':'ADJUSTMENT_OUT',diff,userId]);
     const extras=(await c.query(`SELECT barcode FROM product_barcodes WHERE product_id=$1 ORDER BY barcode`,[id])).rows.map(x=>x.barcode);
-    return {...r.rows[0],barcodes:[primary,...extras]};
+    const labels = (await c.query(`
+      SELECT c.name AS category, u.name AS unit
+      FROM products p
+      LEFT JOIN categories c ON c.id=p.category_id
+      LEFT JOIN units u ON u.id=p.unit_id
+      WHERE p.id=$1
+    `, [id])).rows[0] || {};
+    return {...r.rows[0], category:labels.category || '', unit:labels.unit || '', barcodes:[primary,...extras]};
   };
   return withOptionalTransaction(client,work);
 }

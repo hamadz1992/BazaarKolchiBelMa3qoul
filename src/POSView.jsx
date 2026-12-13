@@ -186,12 +186,23 @@ const [returnSubmitting, setReturnSubmitting] = useState(false);
   useEffect(() => {
     if (!remote) { notify('قاعدة البيانات PostgreSQL/API غير متصلة. البيانات التشغيلية لا تُحفظ محليًا.'); return; }
     let cancelled = false;
-    const loadCatalog = () => Promise.all([api('/products'), api('/customers'), api('/favorites')]).then(([ps, cs, favs]) => {
-      if (cancelled) return;
-      setProducts(ps.map(p => ({ id:p.id, name:p.name, barcode:p.barcode||"", barcodes:Array.isArray(p.barcodes)?p.barcodes.map(String):[String(p.barcode||"")], category:p.category||"", unit:p.unit||"", purchase:Number(p.purchase_price||0), price:Number(p.sale_price||0), stock:Number(p.current_stock||0), min:Number(p.minimum_stock||0) })));
-      setCustomers(cs);
-      setFavorites(favs.map(p => String(p.id)));
-    }).catch(err => notify(err?.message || 'تعذر تحميل بيانات نقطة البيع'));
+    let catalogRequestInFlight = false;
+    const loadCatalog = async () => {
+      // لا نسمح بتداخل طلبات المزامنة الدورية حتى لا تستبدل استجابة أقدم بيانات أحدث.
+      if (cancelled || catalogRequestInFlight) return;
+      catalogRequestInFlight = true;
+      try {
+        const [ps, cs, favs] = await Promise.all([api('/products'), api('/customers'), api('/favorites')]);
+        if (cancelled) return;
+        setProducts(ps.map(p => ({ id:p.id, name:p.name, barcode:p.barcode||"", barcodes:Array.isArray(p.barcodes)?p.barcodes.map(String):[String(p.barcode||"")], category:p.category||"", unit:p.unit||"", purchase:Number(p.purchase_price||0), price:Number(p.sale_price||0), stock:Number(p.current_stock||0), min:Number(p.minimum_stock||0) })));
+        setCustomers(cs);
+        setFavorites(favs.map(p => String(p.id)));
+      } catch (err) {
+        if (!cancelled) notify(err?.message || 'تعذر تحميل بيانات نقطة البيع');
+      } finally {
+        catalogRequestInFlight = false;
+      }
+    };
     loadCatalog();
     // مزامنة دورية للأسعار/المخزون/الزبائن (مثلاً بعد تعديل من تطبيق الهاتف) دون
     // لمس الفاتورة الحالية التي يجهّزها الكاشير.
@@ -582,13 +593,16 @@ const lookupBarcode = value => {
     const value = handleBarcodeInput(e.target.value);
     setBarcodeValue(value);
     const code = normalizeBarcode(value);
-    if (!code) { setBarcodeProduct(null); return; }
-    const found = products.find(p => (Array.isArray(p.barcodes) ? p.barcodes : [p.barcode]).some(b => normalizeBarcode(b) === code)) || null;
-    if (found) {
-      setBarcodeProduct(found);
+    if (!code) {
+      setBarcodeProduct(null);
       setBarcodeEditMode(false);
-      notify("");
+      return;
     }
+    const found = products.find(p => (Array.isArray(p.barcodes) ? p.barcodes : [p.barcode]).some(b => normalizeBarcode(b) === code)) || null;
+    // لا نترك بيانات نتيجة سابقة ظاهرة عندما لا يطابق الإدخال الحالي أي باركود.
+    setBarcodeProduct(found);
+    setBarcodeEditMode(false);
+    if (found) notify("");
   };
 
   const handleBarcodeModalKeyDown = e => {
@@ -620,6 +634,12 @@ const lookupBarcode = value => {
     e.preventDefault();
     if (!remote) { notify('الاتصال بـ PostgreSQL/API مطلوب لتعديل السلع.'); return; }
     if (!barcodeProduct || !String(barcodeEditForm.name).trim() || barcodeEditForm.price === '') return;
+    const stockText = String(barcodeEditForm.stock ?? '').trim();
+    const stockValue = Number(stockText);
+    if (!stockText || !Number.isFinite(stockValue) || stockValue < 0) {
+      notify('أدخل كمية مخزون صحيحة وغير سالبة.', 'error');
+      return;
+    }
     try {
       const nextBarcode=String(barcodeEditForm.barcode||'').trim()||null;
       const existingBarcodes=Array.isArray(barcodeProduct.barcodes)
