@@ -144,10 +144,10 @@ function fixScannerInput(id){
 
 function openDB(){
   return new Promise((resolve,reject)=>{
-    const r=indexedDB.open(DB_NAME,1);
+    const r=indexedDB.open(DB_NAME,2);
     r.onupgradeneeded=()=>{
       const db=r.result;
-      for(const name of ['queue','products','customers','sales','debtors','expenses','favorites','meta']) if(!db.objectStoreNames.contains(name)) db.createObjectStore(name,{keyPath:'id'});
+      for(const name of ['queue','products','customers','sales','debtors','expenses','favorites','meta','returns','customerPayments','inventoryMovements','categories','units','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes','settings']) if(!db.objectStoreNames.contains(name)) db.createObjectStore(name,{keyPath:'id'});
     };
     r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error);
   });
@@ -227,7 +227,7 @@ async function bootstrap(force=false,silent=false){
     }
     const previousSales=await all('sales');
     state={...state,...data,online:true};
-    const stores=['products','customers','sales','expenses'];
+    const stores=['products','customers','sales','expenses','returns','customerPayments','inventoryMovements','categories','units','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes'];
     if(data.mode==='incremental' && !data.fullSyncRequired){
       for(const store of stores){
         const existing=new Map((await all(store)).map(row=>[String(row.id),row]));
@@ -245,8 +245,14 @@ async function bootstrap(force=false,silent=false){
       if(previousCursor) notifyNewDesktopSales(previousSales,data.sales||[]);
     }else{
       for(const store of [...stores,'debtors','favorites']){
-        await clear(store);for(const row of (data[store]||[])) await put(store,{...row,id:row.id});
+        await clear(store);
+        for(const row of (data[store]||[])){
+          const id=store==='productBarcodes'?(row.id||`${row.product_id||row.productId}:${row.barcode}`):row.id;
+          if(id!=null)await put(store,{...row,id});
+        }
       }
+      await clear('settings');
+      if(data.settings&&typeof data.settings==='object')await put('settings',{id:'settings',value:data.settings});
       // A full initial sync establishes the baseline; it must not notify old sales.
     }
     await loadLocal();
@@ -273,7 +279,9 @@ function notifyNewDesktopSales(previousSales,changedSales){
 }
 
 async function loadLocal(){
-  for(const s of ['products','customers','sales','debtors','expenses','favorites']) state[s]=await all(s);
+  for(const s of ['products','customers','sales','debtors','expenses','favorites','returns','customerPayments','inventoryMovements','categories','units','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes']) state[s]=await all(s);
+  const settings=(await all('settings')).find(x=>x.id==='settings');
+  if(settings)state.settings=settings.value;
 }
 async function enqueue(entityType,payload){
   const row={id:uid(),entityType,payload,createdAt:new Date().toISOString(),deviceId:deviceId()};
