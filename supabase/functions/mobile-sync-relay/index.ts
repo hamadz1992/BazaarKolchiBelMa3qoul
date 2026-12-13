@@ -562,6 +562,7 @@ function validateSnapshotIntegrity(snapshot: Record<string, unknown>): string | 
     inventoryMovements, cashSessions, cashMovements, suppliers, supplierDebts, supplierPayments, saleRevisions];
   if (uniqueSets.some(set => set === null)) return "توجد معرّفات مفقودة أو مكررة في النسخة.";
   const has = (set: Set<string> | null, value: unknown) => value == null || value === "" || Boolean(set?.has(String(value)));
+  const requires = (set: Set<string> | null, value: unknown) => value != null && value !== "" && Boolean(set?.has(String(value)));
   for (const row of rows("products")) {
     if (!has(categories, row.category_id) || !has(units, row.unit_id)) return "مرجع تصنيف أو وحدة غير موجود لسلعة.";
   }
@@ -576,16 +577,16 @@ function validateSnapshotIntegrity(snapshot: Record<string, unknown>): string | 
       saleItems.add(id);
     }
   }
-  for (const row of rows("payments")) if (!has(sales, row.sale_id)) return "مرجع فاتورة غير موجود في تسديد.";
+  for (const row of rows("payments")) if (!requires(sales, row.sale_id)) return "مرجع فاتورة غير موجود في تسديد.";
   const barcodeKeys = new Set<string>();
   for (const row of rows("productBarcodes")) {
     const key = String(row.product_id || "") + "|" + String(row.barcode || "");
-    if (!has(products, row.product_id) || !String(row.barcode || "").trim() || barcodeKeys.has(key))
+    if (!requires(products, row.product_id) || !String(row.barcode || "").trim() || barcodeKeys.has(key))
       return "باركود مكرر أو مرتبط بسلعة غير موجودة.";
     barcodeKeys.add(key);
   }
   for (const row of rows("returns")) {
-    if (!has(sales, row.sale_id) || !has(customers, row.customer_id) || !Array.isArray(row.items))
+    if (!requires(sales, row.sale_id) || !has(customers, row.customer_id) || !Array.isArray(row.items))
       return "مرجع أو عناصر إرجاع غير صالحة.";
     for (const item of row.items as Record<string, unknown>[]) {
       if (!saleItems.has(String(item.sale_item_id || "")) || !has(products, item.product_id))
@@ -593,20 +594,20 @@ function validateSnapshotIntegrity(snapshot: Record<string, unknown>): string | 
     }
   }
   for (const row of rows("customerPayments")) {
-    if (!has(customers, row.customer_id) || !Array.isArray(row.allocations)) return "مرجع أو توزيعات تسديد زبون غير صالحة.";
+    if (!requires(customers, row.customer_id) || !Array.isArray(row.allocations)) return "مرجع أو توزيعات تسديد زبون غير صالحة.";
     for (const allocation of row.allocations as Record<string, unknown>[]) {
-      if (!has(sales, allocation.sale_id)) return "مرجع فاتورة غير موجود في توزيع تسديد زبون.";
+      if (!requires(sales, allocation.sale_id)) return "مرجع فاتورة غير موجود في توزيع تسديد زبون.";
     }
   }
-  for (const row of rows("inventoryMovements")) if (!has(products, row.product_id)) return "مرجع سلعة غير موجود في حركة مخزون.";
+  for (const row of rows("inventoryMovements")) if (!requires(products, row.product_id)) return "مرجع سلعة غير موجود في حركة مخزون.";
   for (const row of rows("cashMovements")) if (!has(cashSessions, row.session_id)) return "مرجع جلسة نقدية غير موجود في حركة صندوق.";
-  for (const row of rows("supplierDebts")) if (!has(suppliers, row.supplier_id)) return "مرجع مورد غير موجود في دين مورد.";
-  for (const row of rows("supplierPayments")) if (!has(suppliers, row.supplier_id)) return "مرجع مورد غير موجود في تسديد مورد.";
-  for (const row of rows("saleRevisions")) if (!has(sales, row.sale_id)) return "مرجع فاتورة غير موجود في سجل تعديل.";
+  for (const row of rows("supplierDebts")) if (!requires(suppliers, row.supplier_id)) return "مرجع مورد غير موجود في دين مورد.";
+  for (const row of rows("supplierPayments")) if (!requires(suppliers, row.supplier_id)) return "مرجع مورد غير موجود في تسديد مورد.";
+  for (const row of rows("saleRevisions")) if (!requires(sales, row.sale_id)) return "مرجع فاتورة غير موجود في سجل تعديل.";
   for (const row of rows("productBarcodes")) if (!has(products, row.product_id)) return "مرجع سلعة غير موجود في باركود.";
   for (const row of rows("favoriteProducts")) {
     const product = row.product && typeof row.product === "object" ? row.product as Record<string, unknown> : {};
-    if (!has(products, product.id)) return "مرجع سلعة غير موجود في المفضلة.";
+    if (!requires(products, product.id)) return "مرجع سلعة غير موجود في المفضلة.";
   }
   return null;
 }
