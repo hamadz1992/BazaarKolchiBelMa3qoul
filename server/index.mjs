@@ -94,18 +94,17 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
     can('products.view')?query('SELECT * FROM product_barcodes ORDER BY product_id,barcode').then(r=>r.rows):[]
   ]);
   const saleIds=salesRows.map(row=>row.id);
-  const [saleItems,allPayments]=await Promise.all([
-    saleIds.length?query(`SELECT id,sale_id,product_id,product_name AS name,barcode,unit_price AS price,purchase_price,quantity,line_total,item_type
-      FROM sale_items WHERE sale_id=ANY($1::uuid[]) ORDER BY sale_id,id`,[saleIds]).then(r=>r.rows):[],
-    can('sales.view')?query('SELECT * FROM payments ORDER BY created_at,id').then(r=>r.rows):[]
-  ]);
+  const saleItems=saleIds.length
+    ?await query(`SELECT id,sale_id,product_id,product_name AS name,barcode,unit_price AS price,purchase_price,quantity,line_total,item_type
+      FROM sale_items WHERE sale_id=ANY($1::uuid[]) ORDER BY sale_id,id`,[saleIds]).then(r=>r.rows)
+    :[];
   const itemsBySale=new Map(),paymentsBySale=new Map();
   for(const item of saleItems){const k=String(item.sale_id);if(!itemsBySale.has(k))itemsBySale.set(k,[]);itemsBySale.get(k).push(item);}
-  for(const payment of allPayments){const k=String(payment.sale_id);if(!paymentsBySale.has(k))paymentsBySale.set(k,[]);paymentsBySale.get(k).push(payment);}
+  for(const payment of payments){const k=String(payment.sale_id);if(!paymentsBySale.has(k))paymentsBySale.set(k,[]);paymentsBySale.get(k).push(payment);}
   const sales=salesRows.map(s=>({...s,items:itemsBySale.get(String(s.id))||[],payments:paymentsBySale.get(String(s.id))||[]}));
   return sendJson(res,200,{ok:true,data:{
     serverTime:new Date().toISOString(),since:null,products,customers,sales,debtors,expenses,favorites,
-    returns,customerPayments,inventoryMovements,categories,units,settings,payments:allPayments,
+    returns,customerPayments,inventoryMovements,categories,units,settings,payments,
     cashSessions,cashMovements,suppliers,supplierDebts,supplierPayments,saleRevisions,productBarcodes,
     user:u,permissions:[...permissions],fullSyncRequired:false
   }});
