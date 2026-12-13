@@ -58,7 +58,7 @@ export default function BarcodeModal({
             <label>الوحدة<input value={editForm.unit} onChange={e => onEditFormChange({ ...editForm, unit: e.target.value })} /></label>
             <label>سعر الشراء<input type="number" min="0" value={editForm.purchase} onChange={e => onEditFormChange({ ...editForm, purchase: e.target.value })} /></label>
             <label>سعر البيع<input required type="number" min="0" value={editForm.price} onChange={e => onEditFormChange({ ...editForm, price: e.target.value })} /></label>
-            <label>الكمية الحالية<input type="number" min="0" value={editForm.stock} onChange={e => onEditFormChange({ ...editForm, stock: e.target.value })} /></label>
+            <label>الكمية الحالية<input type="number" min="0" step="any" required value={editForm.stock} onChange={e => onEditFormChange({ ...editForm, stock: e.target.value })} /></label>
             <label>الحد الأدنى<input type="number" min="0" value={editForm.min} onChange={e => onEditFormChange({ ...editForm, min: e.target.value })} /></label>
           </div>
           <div className="barcodeEditActions">
