@@ -367,7 +367,7 @@ async function runCloudSnapshotSync(){
     await syncCloudAccounts();
     const events=await syncCloudEventsFromRelay();
     if(events?.applied)console.log('[cloud-sync] applied '+events.applied+' mobile events');
-    const result=await syncCloudStoreSnapshot();
+    const result=await syncCloudStoreSnapshot({skipUnchanged:true});
     if(result?.synced)console.log('[cloud-sync] periodic snapshot synchronized',result.counts);
   }catch(error){
     console.error('[cloud-sync] snapshot sync failed:',error?.message||error);

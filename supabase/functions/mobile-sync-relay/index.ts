@@ -393,11 +393,26 @@ async function abortSnapshot(body: Record<string, unknown>, req: Request, rawBod
   if (error) return json(503, { ok: false, error: "تعذر إلغاء حاجز النسخة." });
   return json(200, { ok: true, data: { aborted: Boolean(data) } });
 }
+// Changes whenever the stored snapshot, the account or its permissions change.
+function snapshotKey(updatedAt: unknown, accountId: unknown, permissions: string[]) {
+  return [String(updatedAt), String(accountId), [...permissions].sort().join(",")].join("|");
+}
 async function cloudBootstrap(req: Request) {
   const requestUrl = new URL(req.url);
   const incrementalRequest = Boolean(requestUrl.searchParams.get('since'));
   const session = await authenticatedSession(req);
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  // A client that already holds this snapshot gets a tiny answer; the payload is not read.
+  const known = requestUrl.searchParams.get("known");
+  if (known) {
+    const { data: meta } = await db.from("cloud_store_snapshots")
+      .select("updated_at,complete:payload->relaySnapshot->complete")
+      .eq("store_id", session.store_id).maybeSingle();
+    const row = meta as Record<string, unknown> | null;
+    if (row?.complete === true && snapshotKey(row.updated_at, session.accountId, session.permissions as string[]) === known) {
+      return json(200, { ok: true, data: { unchanged: true } });
+    }
+  }
   const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload,updated_at")
     .eq("store_id", session.store_id).maybeSingle();
   if (error || !stored?.payload || stored.payload?.relaySnapshot?.complete !== true) return json(503, { ok: false, error: "لم تكتمل مزامنة بيانات المتجر السحابية بعد." });
@@ -413,6 +428,7 @@ async function cloudBootstrap(req: Request) {
     : [];
   const data = {
     serverTime: new Date().toISOString(),
+    snapshotKey: snapshotKey(stored.updated_at, session.accountId, permissions),
     since: snapshot.since ?? null,
     relaySnapshot: snapshot.relaySnapshot,
     fullSyncRequired: incrementalRequest,

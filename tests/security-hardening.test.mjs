@@ -220,3 +220,17 @@ test('mobile relay login failures do not log password or hash diagnostics', () =
   assert.match(relayFunction, /return json\(401,\s*\{\s*ok:\s*false,\s*error:\s*"اسم المستخدم أو كلمة المرور غير صحيحة\."\s*\}\);/);
 });
 
+
+test('an unchanged store snapshot is not uploaded again until it expires', async () => {
+  const { createUploadTracker, snapshotFingerprint, SNAPSHOT_MAX_AGE_MS } = await import('../server/snapshot-change.mjs');
+  const base = { serverTime: '2026-01-01T00:00:00Z', products: [{ id: 1, current_stock: 5 }] };
+  const first = snapshotFingerprint('store', base);
+  assert.equal(snapshotFingerprint('store', { ...base, serverTime: '2026-01-02T00:00:00Z' }), first);
+  assert.notEqual(snapshotFingerprint('store', { ...base, products: [{ id: 1, current_stock: 4 }] }), first);
+  assert.notEqual(snapshotFingerprint('other', base), first);
+  const uploads = createUploadTracker();
+  assert.equal(uploads.isCurrent(first, 0), false);
+  uploads.remember(first, 0);
+  assert.equal(uploads.isCurrent(first, 1000), true);
+  assert.equal(uploads.isCurrent(first, SNAPSHOT_MAX_AGE_MS), false);
+});

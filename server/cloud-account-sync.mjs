@@ -9,8 +9,10 @@ import { listCategories, listUnits } from './catalog.mjs';
 import { getSettings } from './settings.mjs';
 import { applySyncOperation, SYNC_PERMISSIONS } from './sync.mjs';
 import { getUserPermissions } from './auth.mjs';
+import { createUploadTracker, snapshotFingerprint } from './snapshot-change.mjs';
 
 const CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
+const uploads = createUploadTracker();
 function cloudConfig() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const secret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
@@ -178,7 +180,45 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
   if (hasMore) throw new Error('Cloud relay backlog exceeds 2500 events; snapshot is paused until the backlog is drained.');
   return { applied, pages };
 }
-export async function syncCloudStoreSnapshot() {
+async function readSnapshotData() {
+  const [serverTime, products, customers, sales, debtors, expenses, returns, customerPayments,
+    inventoryMovements, categories, units, settings, favoriteProducts, productCount] = await Promise.all([
+    query('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
+    listProducts({ search: '', includeInactive: true }),
+    listCustomers(''),
+    listSales({ limit: 500 }),
+    listDebtors(),
+    listExpenses(null, null),
+    query("SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items FROM returns r ORDER BY r.created_at DESC LIMIT 2000").then(r => r.rows),
+    query("SELECT cp.*,COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sale_id) FROM customer_payment_allocations a WHERE a.customer_payment_id=cp.id),'[]'::jsonb) AS allocations FROM customer_payments cp ORDER BY cp.created_at DESC LIMIT 2000").then(r => r.rows),
+    listMovements(2000),
+    listCategories(),
+    listUnits(),
+    getSettings(),
+    query('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id WHERE p.active=true ORDER BY f.created_at DESC').then(r => r.rows),
+    query('SELECT count(*)::int AS total FROM products').then(r => Number(r.rows[0]?.total ?? -1))
+  ]);
+  // A cloud snapshot must contain the complete local product catalogue,
+  // including inactive rows. Mobile uses active=false as a soft-delete marker;
+  // omitting those rows makes a full snapshot ambiguous and can hide records.
+  if (!Number.isSafeInteger(productCount) || productCount < 0 || products.length !== productCount) {
+    throw new Error(`Cloud snapshot product count mismatch: fetched ${products.length}, local database has ${productCount}.`);
+  }
+  return {
+    serverTime: new Date(serverTime).toISOString(), since: null, fullSyncRequired: false,
+    products, customers, sales, debtors, expenses, favorites: [], favoriteProducts,
+    returns, customerPayments, inventoryMovements, categories, units, settings,
+    recordCounts: { products: productCount }
+  };
+}
+export async function syncCloudStoreSnapshot({ skipUnchanged = false } = {}) {
+  // Checked before the cloud barrier: an unchanged store sends nothing at all.
+  if (skipUnchanged && cloudConfig()) {
+    const identity = await readLocalStoreIdentity();
+    if (identity.storeId && uploads.isCurrent(snapshotFingerprint(identity.storeId, await readSnapshotData()))) {
+      return { synced: false, unchanged: true };
+    }
+  }
   const begun = await signedCloudRequest('begin_snapshot');
   if (begun.skipped) return begun;
   const token = String(begun.bootstrapToken || '');
@@ -187,38 +227,11 @@ export async function syncCloudStoreSnapshot() {
   if (!token || !storeId) throw new Error('Cloud snapshot barrier response is incomplete.');
   try {
     await syncCloudEventsFromRelay({ throughSequence: startSequence });
-    const [serverTime, products, customers, sales, debtors, expenses, returns, customerPayments,
-      inventoryMovements, categories, units, settings, favoriteProducts, productCount] = await Promise.all([
-      query('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
-      listProducts({ search: '', includeInactive: true }),
-      listCustomers(''),
-      listSales({ limit: 500 }),
-      listDebtors(),
-      listExpenses(null, null),
-      query("SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items FROM returns r ORDER BY r.created_at DESC LIMIT 2000").then(r => r.rows),
-      query("SELECT cp.*,COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sale_id) FROM customer_payment_allocations a WHERE a.customer_payment_id=cp.id),'[]'::jsonb) AS allocations FROM customer_payments cp ORDER BY cp.created_at DESC LIMIT 2000").then(r => r.rows),
-      listMovements(2000),
-      listCategories(),
-      listUnits(),
-      getSettings(),
-      query('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id WHERE p.active=true ORDER BY f.created_at DESC').then(r => r.rows),
-      query('SELECT count(*)::int AS total FROM products').then(r => Number(r.rows[0]?.total ?? -1))
-    ]);
-    // A cloud snapshot must contain the complete local product catalogue,
-    // including inactive rows. Mobile uses active=false as a soft-delete marker;
-    // omitting those rows makes a full snapshot ambiguous and can hide records.
-    if (!Number.isSafeInteger(productCount) || productCount < 0 || products.length !== productCount) {
-      throw new Error(`Cloud snapshot product count mismatch: fetched ${products.length}, local database has ${productCount}.`);
-    }
-    const snapshot = {
-      serverTime: new Date(serverTime).toISOString(), since: null, fullSyncRequired: false,
-      products, customers, sales, debtors, expenses, favorites: [], favoriteProducts,
-      returns, customerPayments, inventoryMovements, categories, units, settings,
-      recordCounts: { products: productCount }
-    };
+    const snapshot = await readSnapshotData();
     const completed = await signedCloudRequest('complete_snapshot', { bootstrapToken: token, storeId, snapshot });
+    uploads.remember(snapshotFingerprint(storeId, snapshot));
     return { synced: true, storeId, relaySequence: Number(completed.relaySequence || 0),
-      counts: { products: products.length, customers: customers.length, sales: sales.length, expenses: expenses.length } };
+      counts: { products: snapshot.products.length, customers: snapshot.customers.length, sales: snapshot.sales.length, expenses: snapshot.expenses.length } };
   } catch (error) {
     try { await signedCloudRequest('abort_snapshot', { bootstrapToken: token, storeId }); } catch { }
     throw error;
