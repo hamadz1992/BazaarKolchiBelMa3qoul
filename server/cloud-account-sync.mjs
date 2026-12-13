@@ -11,7 +11,7 @@ import { applySyncOperation, SYNC_PERMISSIONS } from './sync.mjs';
 import { getUserPermissions } from './auth.mjs';
 import { createUploadTracker, snapshotFingerprint } from './snapshot-change.mjs';
 
-const CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
+function isUuidV4(value) {\n  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n}\nconst CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
 const uploads = createUploadTracker();
 function cloudConfig() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
@@ -31,8 +31,12 @@ async function readLocalStoreIdentity() {
   const storeName = String(row.store_name || row.configured_store_name || '').normalize('NFKC').trim().replace(/\s+/gu,' ');
   const storeKey = storeName.toLocaleLowerCase('und');
   const ownerSourceUserId = String(row.owner_user_id || row.local_admin_id || '');
+  const installationId = String(row.installation_id || '');
+  const storeId = row.store_id == null ? null : String(row.store_id);
   if (storeName.length < 2 || !ownerSourceUserId) throw new Error('يجب تحديد اسم المحل والتأكد من وجود حساب admin المحلي.');
-  return { installationId:String(row.installation_id), storeName, storeKey, ownerSourceUserId, storeId:row.store_id, registrationState:row.registration_state };
+  if (!isUuidV4(installationId)) throw new Error('بصمة تثبيت هذا الجهاز غير صالحة. أوقفنا المزامنة لحماية بيانات المتجر.');
+  if (storeId && !isUuidV4(storeId)) throw new Error('بصمة المتجر السحابية غير صالحة. أوقفنا المزامنة لمنع ربط البيانات بمتجر آخر.');
+  return { installationId, storeName, storeKey, ownerSourceUserId, storeId, registrationState:row.registration_state };
 }
 async function ensureCloudStoreRegistered() {
   const identity = await readLocalStoreIdentity();
