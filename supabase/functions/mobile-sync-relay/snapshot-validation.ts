@@ -1,4 +1,4 @@
-function validateSnapshotIntegrity(snapshot: Record<string, unknown>): string | null {
+export function validateSnapshotIntegrity(snapshot: Record<string, unknown>): string | null {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const rows = (key: string) => Array.isArray(snapshot[key]) ? snapshot[key] as Record<string, unknown>[] : [];
   const ids = (key: string, list: Record<string, unknown>[], idKey = "id") => {
