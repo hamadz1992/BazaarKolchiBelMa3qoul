@@ -336,9 +336,9 @@ test('Windows relay uses a secure per-installation HMAC credential and replay no
   assert.match(cloudSync, /X-Bazaar-Installation-Signature/);
   assert.match(cloudSync, /X-Bazaar-Nonce/);
   assert.match(cloudSync, /crypto\.createHash\('sha256'\)\.update\(config\.installationSecret/);
-  assert.match(electronMain, /safeStorage\.encryptString\(secret\)/);
-  assert.match(electronMain, /safeStorage\.decryptString\(fs\.readFileSync\(file\)\)/);
-  assert.match(electronMain, /crypto\.randomBytes\(32\)\.toString\('base64url'\)/);
+  assert.match(main, /safeStorage\.encryptString\(secret\)/);
+  assert.match(main, /safeStorage\.decryptString\(fs\.readFileSync\(file\)\)/);
+  assert.match(main, /crypto\.randomBytes\(32\)\.toString\('base64url'\)/);
   assert.match(relayFunction, /installation_hmac_key/);
   assert.match(relayFunction, /cloud_installation_request_nonces/);
   assert.match(relayFunction, /timestamp \+ "\." \+ nonce \+ "\." \+ rawBody/);
