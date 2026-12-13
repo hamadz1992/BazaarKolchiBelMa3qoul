@@ -133,6 +133,17 @@ function normalizeRelayOperation(event) {
       }))
     }};
   }
+  if (entityType === 'supplier') {
+    const supplier = p.supplier || p;
+    return { entityType, payload: { id: supplier.id, name: supplier.name, phone: supplier.phone || null } };
+  }
+  if (entityType === 'supplier_debt' || entityType === 'supplier_payment') {
+    const row = p.debt || p.payment || p;
+    return { entityType, payload: {
+      id: row.id, supplierId: p.supplierId || row.supplier_id || row.supplierId,
+      amount: Number(row.amount || 0), note: row.note || null
+    }};
+  }
   if (entityType === 'customer_payment') {
     const payment = p.payment || {};
     return { entityType, payload: {
