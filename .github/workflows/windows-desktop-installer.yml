@@ -10,6 +10,7 @@ on:
       - 'electron/**'
       - 'database/**'
       - 'scripts/**'
+      - 'docs/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/windows-desktop-installer.yml'
