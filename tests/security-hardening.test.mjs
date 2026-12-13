@@ -214,6 +214,17 @@ test('cloud snapshots include every local product and validate the independent c
   assert.match(relayFunction, /products: can\("products\.view"\) \? snapshot\.products : undefined/);
 });
 
+test('supplier ledger writes are authenticated, idempotent relay events and apply transactionally on Windows', () => {
+  assert.match(relayFunction, /supplier\.debt\.created/);
+  assert.match(relayFunction, /supplier\.payment\.created/);
+  assert.match(relayFunction, /appendSupplierOperation/);
+  assert.match(cloudSync, /entityType === 'supplier_debt'/);
+  assert.match(cloudSync, /entityType === 'supplier_payment'/);
+  assert.match(sync, /INSERT INTO supplier_debts/);
+  assert.match(sync, /INSERT INTO supplier_payments/);
+  assert.match(sync, /قيمة التسديد أكبر من الدين المتبقي/);
+});
+
 test('mobile cloud bootstrap uses an explicit permission-scoped allowlist and never leaks other users favorites', () => {
   assert.match(relayFunction, /const ownFavorites = can\("products\.view"\) && Array\.isArray\(snapshot\.favoriteProducts\)/);
   assert.match(relayFunction, /String\(row\.user_id\) === String\(session\.accountId\)/);
