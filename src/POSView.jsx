@@ -420,7 +420,7 @@ const submitProductReturn = async () => {
   useEffect(() => {
     if (!cart.length || paidEdited) return;
     setPaidValue(netTotal);
-  }, [cart.length, netTotal]);
+  }, [activeCart, cart.length, netTotal, paidEdited]);
   const isFavorite = p => favorites.includes(String(p.id));
   const toggleFavorite = async p => {
     if (!remote) { notify('الاتصال بـ PostgreSQL/API مطلوب لإدارة المفضلة.'); return; }
@@ -1145,6 +1145,7 @@ const getTodayInvoices = () => todayInvoices.filter(sale => {
     setCustomer(sale.customer_name || sale.customer || 'زبون');setCustomerId(sale.customer_id || null);
     setDiscountValue(Number(sale.discount||0));
     setPaidValue(Number(sale.paid||0));
+    setPaidEdited(true);
     setEditingInvoice({id:sale.id,invoice:sale.invoice_number||sale.invoice});
     setTodayInvoicesOpen(false);
     setLastSale(null);
@@ -1312,6 +1313,7 @@ const confirmClearCart = () => {
   setDiscountValue(0);
   setPaidEdited(false);
   setPaidValue(0);
+  setEditingInvoice(null);
   setQuery("");
   setClearCartConfirmOpen(false);
 
