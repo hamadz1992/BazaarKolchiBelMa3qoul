@@ -253,3 +253,26 @@ test('an unchanged store snapshot is not uploaded again until it expires', async
   assert.equal(uploads.isCurrent(first, 1000), true);
   assert.equal(uploads.isCurrent(first, SNAPSHOT_MAX_AGE_MS), false);
 });
+
+
+test('cloud store identity supports multiple independent Windows installations without replacing the store identity', () => {
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202612130002_cloud_installation_registry.sql'), 'utf8');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.cloud_installations/);
+  assert.match(migration, /PRIMARY KEY \(installation_id\)/);
+  assert.match(migration, /FOREIGN KEY \(store_id\) REFERENCES public\.cloud_stores/);
+  assert.match(migration, /INSERT INTO public\.cloud_installations[\s\S]*FROM public\.cloud_stores[\s\S]*ON CONFLICT \(installation_id\) DO NOTHING/);
+  assert.match(relayFunction, /\.from\("cloud_installations"\)/);
+  assert.match(relayFunction, /String\(installation\.store_id\) !== String\(store\.store_id\)/);
+  assert.match(relayFunction, /A second Windows installation joins the existing store/);
+  assert.doesNotMatch(relayFunction, /update\(\{ installation_id: installationId/);
+});
+
+test('device-local cloud credentials are modeled separately from store-wide accounts', () => {
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202612130002_cloud_installation_registry.sql'), 'utf8');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.cloud_installation_accounts/);
+  assert.match(migration, /PRIMARY KEY \(store_id, installation_id, source_user_id\)/);
+  assert.match(migration, /cloud_installation_accounts_username_unique/);
+  assert.match(migration, /lower\(username\)/);
+  assert.match(migration, /password_hash text NOT NULL/);
+  assert.match(migration, /REVOKE ALL[\s\S]*FROM anon, authenticated/);
+});
