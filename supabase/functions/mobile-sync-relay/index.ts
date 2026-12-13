@@ -478,6 +478,7 @@ async function mobileReport(req: Request, route: string) {
   const returnsAll = (can("sales.view") && Array.isArray(snapshot.returns) ? snapshot.returns : []) as Record<string, unknown>[];
   const returnedBySale = new Map<string, number>();
   const refundBySaleItem = new Map<string, number>();
+  const returnedGrossBySaleItem = new Map<string, number>();
   const returnedQtyBySaleItem = new Map<string, number>();
   for (const ret of returnsAll) {
     const saleId = String(ret.sale_id ?? ret.saleId ?? "");
@@ -486,7 +487,12 @@ async function mobileReport(req: Request, route: string) {
     for (const item of returnItems) {
       const saleItemId = String(item.sale_item_id ?? item.saleItemId ?? "");
       if (!saleItemId) continue;
-      refundBySaleItem.set(saleItemId, (refundBySaleItem.get(saleItemId) || 0) + reportNumber(item.refund_total ?? item.refundTotal ?? item.line_total ?? item.lineTotal));
+      const explicitRefund = item.refund_total ?? item.refundTotal;
+      if (explicitRefund != null) {
+        refundBySaleItem.set(saleItemId, (refundBySaleItem.get(saleItemId) || 0) + reportNumber(explicitRefund));
+      } else {
+        returnedGrossBySaleItem.set(saleItemId, (returnedGrossBySaleItem.get(saleItemId) || 0) + reportNumber(item.line_total ?? item.lineTotal));
+      }
       returnedQtyBySaleItem.set(saleItemId, (returnedQtyBySaleItem.get(saleItemId) || 0) + reportNumber(item.quantity));
     }
   }
@@ -515,7 +521,8 @@ async function mobileReport(req: Request, route: string) {
       const netQuantity = Math.max(0, quantity - returnedQty);
       const unitPrice = reportNumber(item.unit_price ?? item.unitPrice ?? item.price);
       const lineGross = reportNumber(item.line_total ?? item.lineTotal) || unitPrice * quantity;
-      const itemRevenue = lineGross * discountFactor - (refundBySaleItem.get(itemId) || 0);
+      const returnedRefund = (refundBySaleItem.get(itemId) || 0) + (returnedGrossBySaleItem.get(itemId) || 0) * discountFactor;
+      const itemRevenue = lineGross * discountFactor - returnedRefund;
       const historicalPurchasePrice = item.purchase_price ?? item.purchasePrice;
       cost += reportNumber(historicalPurchasePrice ?? product?.purchase_price ?? product?.purchasePrice) * netQuantity;
       if (productId) {
