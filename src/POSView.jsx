@@ -621,10 +621,24 @@ const lookupBarcode = value => {
     if (!remote) { notify('الاتصال بـ PostgreSQL/API مطلوب لتعديل السلع.'); return; }
     if (!barcodeProduct || !String(barcodeEditForm.name).trim() || barcodeEditForm.price === '') return;
     try {
+      const nextBarcode=String(barcodeEditForm.barcode||'').trim()||null;
+      const existingBarcodes=Array.isArray(barcodeProduct.barcodes)
+        ? barcodeProduct.barcodes.map(String)
+        : [String(barcodeProduct.barcode||'')].filter(Boolean);
+      const extraBarcodes=existingBarcodes.filter(code =>
+        normalizeBarcode(code)!==normalizeBarcode(barcodeProduct.barcode) &&
+        normalizeBarcode(code)!==normalizeBarcode(nextBarcode)
+      );
       const updated=await api(`/products/${barcodeProduct.id}`,{method:'PUT',body:JSON.stringify({
-        name:String(barcodeEditForm.name).trim(),barcode:String(barcodeEditForm.barcode||'').trim()||null,
-        purchase_price:Number(barcodeEditForm.purchase)||0,sale_price:Number(barcodeEditForm.price)||0,
-        minimum_stock:Number(barcodeEditForm.min)||0
+        name:String(barcodeEditForm.name).trim(),
+        barcode:nextBarcode,
+        barcodes:extraBarcodes,
+        category:String(barcodeEditForm.category||'').trim(),
+        unit:String(barcodeEditForm.unit||'').trim(),
+        purchasePrice:Number(barcodeEditForm.purchase)||0,
+        salePrice:Number(barcodeEditForm.price)||0,
+        stock:Number(barcodeEditForm.stock),
+        minimumStock:Number(barcodeEditForm.min)||0
       })});
       const p={id:updated.id,name:updated.name,barcode:updated.barcode||'',barcodes:Array.isArray(updated.barcodes)?updated.barcodes.map(String):[String(updated.barcode||'')],category:updated.category||'',unit:updated.unit||'',purchase:Number(updated.purchase_price||0),price:Number(updated.sale_price||0),stock:Number(updated.current_stock||0),min:Number(updated.minimum_stock||0)};
       setProducts(v=>v.map(x=>x.id===p.id?p:x));setBarcodeProduct(p);setBarcodeValue(p.barcode);setBarcodeEditMode(false);notify('تم تعديل السلعة بنجاح');
