@@ -36,9 +36,7 @@ function hashPassword(password: string) {
 }
 async function verifyWindowsSignature(req: Request, rawBody: string) {
   const timestamp = req.headers.get("x-bazaar-timestamp") || "";
-  const nonce = req.headers.get("x-bazaar-nonce") || "";
-  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
-      !/^[0-9a-f]{32}$/i.test(nonce)) return false;
+  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
   let body: Record<string, unknown>;
   try { body = JSON.parse(rawBody); } catch { return false; }
   const installationId = String(body.installationId || "");
@@ -46,16 +44,28 @@ async function verifyWindowsSignature(req: Request, rawBody: string) {
   const { data: installation, error } = await db.from("cloud_installations")
     .select("installation_hmac_key,status,platform").eq("installation_id", installationId).maybeSingle();
   if (error || (installation && (installation.status !== "active" || installation.platform !== "windows"))) return false;
+  const nonce = req.headers.get("x-bazaar-nonce") || "";
+  const nonceValid = /^[0-9a-f]{32}$/i.test(nonce);
   const message = timestamp + "." + nonce + "." + rawBody;
   let valid = false;
   if (installation?.installation_hmac_key) {
+    if (!nonceValid) return false;
     const signature = req.headers.get("x-bazaar-installation-signature") || "";
     valid = safeEqualHex(createHmac("sha256", String(installation.installation_hmac_key)).update(message, "utf8").digest("hex"), signature);
-  } else if (syncSecret) {
-    const signature = req.headers.get("x-bazaar-signature") || "";
+  } else if (syncSecret && nonceValid) {
+    // New clients send a nonce-protected bootstrap signature while an
+    // installation is being enrolled. The old header remains for old builds.
+    const signature = req.headers.get("x-bazaar-bootstrap-signature") || "";
     valid = safeEqualHex(createHmac("sha256", syncSecret).update(message, "utf8").digest("hex"), signature);
+  } else if (syncSecret && !nonce) {
+    // Backward compatibility: allow the previous desktop build to keep syncing
+    // until it updates. This path is disabled as soon as the installation key
+    // has been enrolled.
+    const signature = req.headers.get("x-bazaar-signature") || "";
+    valid = safeEqualHex(createHmac("sha256", syncSecret).update(timestamp + "." + rawBody, "utf8").digest("hex"), signature);
   }
   if (!valid) return false;
+  if (!nonceValid) return true;
   // Persist each nonce atomically. A captured signed request cannot be replayed.
   await db.from("cloud_installation_request_nonces").delete().lt("expires_at", new Date().toISOString());
   const { error: nonceError } = await db.from("cloud_installation_request_nonces").insert({
@@ -114,8 +124,9 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
   const displayName = String(body.storeName || "").normalize("NFKC").trim().replace(/\s+/gu, " ");
   const key = normalizeStoreKey(displayName), installationId = String(body.installationId || ""), ownerId = String(body.ownerSourceUserId || "");
   const installationSecret = String(body.installationSecret || "");
-  if (!/^[A-Za-z0-9_-]{43}$/.test(installationSecret)) return json(400, { ok: false, error: "اعتماد تثبيت Windows غير صالح." });
-  const installationHmacKey = digest(installationSecret);
+  if (installationSecret && !/^[A-Za-z0-9_-]{43}$/.test(installationSecret))
+    return json(400, { ok: false, error: "اعتماد تثبيت Windows غير صالح." });
+  const installationHmacKey = installationSecret ? digest(installationSecret) : null;
   if (displayName.length < 2 || displayName.length > 160 || !isUuidV4(installationId) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId))
     return json(400, { ok: false, error: "بيانات تسجيل المحل غير صالحة." });
@@ -134,17 +145,22 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
         registeredStore.store_key !== key || String(registeredStore.owner_source_user_id || "") !== ownerId)
       return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "هذا التثبيت مرتبط بهوية متجر أخرى." });
     if (registeredInstallation.installation_hmac_key &&
-        String(registeredInstallation.installation_hmac_key) !== installationHmacKey)
+        String(registeredInstallation.installation_hmac_key) !== String(installationHmacKey || ""))
       return json(409, { ok: false, code: "INSTALLATION_CREDENTIAL_CONFLICT", error: "اعتماد هذا التثبيت لا يطابق السجل السحابي." });
-    const { error: credentialError } = await db.from("cloud_installations").update({
-      last_seen_at: new Date().toISOString(), installation_hmac_key: installationHmacKey
-    }).eq("installation_id", installationId).is("installation_hmac_key", null);
-    if (credentialError) return json(503, { ok: false, error: "تعذر حفظ اعتماد التثبيت." });
+    if (installationHmacKey && !registeredInstallation.installation_hmac_key) {
+      const { error: credentialError } = await db.from("cloud_installations").update({
+        last_seen_at: new Date().toISOString(), installation_hmac_key: installationHmacKey
+      }).eq("installation_id", installationId).is("installation_hmac_key", null);
+      if (credentialError) return json(503, { ok: false, error: "تعذر حفظ اعتماد التثبيت." });
+    } else {
+      await db.from("cloud_installations").update({ last_seen_at: new Date().toISOString() })
+        .eq("installation_id", installationId);
+    }
     const { data: enrolled, error: enrolledError } = await db.from("cloud_installations")
       .select("installation_hmac_key").eq("installation_id", installationId).maybeSingle();
-    if (enrolledError || String(enrolled?.installation_hmac_key || "") !== installationHmacKey)
+    if (enrolledError || (installationHmacKey && String(enrolled?.installation_hmac_key || "") !== installationHmacKey))
       return json(409, { ok: false, code: "INSTALLATION_CREDENTIAL_CONFLICT", error: "تعذر تأكيد اعتماد هذا التثبيت." });
-    return json(200, { ok: true, data: { storeId: registeredStore.store_id, storeName: registeredStore.display_name, credentialEnrolled: true } });
+    return json(200, { ok: true, data: { storeId: registeredStore.store_id, storeName: registeredStore.display_name, credentialEnrolled: Boolean(enrolled?.installation_hmac_key) } });
   }
 
   const { data: existing, error: nameError } = await db.from("cloud_stores")
@@ -192,10 +208,10 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
       .select("store_id,platform,status,installation_hmac_key").eq("installation_id", installationId).maybeSingle();
     if (!raced || String(raced.store_id) !== String(store.store_id) ||
         raced.platform !== "windows" || raced.status !== "active" ||
-        String(raced.installation_hmac_key || "") !== installationHmacKey)
+        String(raced.installation_hmac_key || "") !== String(installationHmacKey || ""))
       return json(409, { ok: false, code: "STORE_INSTALLATION_CONFLICT", error: "تعذر ربط هذا التثبيت بالمتجر بأمان." });
   }
-  return json(200, { ok: true, data: { storeId: store.store_id, storeName: store.display_name, credentialEnrolled: true } });
+  return json(200, { ok: true, data: { storeId: store.store_id, storeName: store.display_name, credentialEnrolled: Boolean(installationHmacKey) } });
 }
 async function ownerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return { error: json(401,{ok:false,error:"توقيع Windows غير صالح."}) };
