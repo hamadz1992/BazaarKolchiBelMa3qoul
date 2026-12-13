@@ -748,13 +748,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, service: "bazaar-cloud", data: { service: "bazaar-cloud", database: "supabase" } });
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/suppliers")) return await mobileSuppliers(req);
-  const supplierLedgerMatch = requestUrl.pathname.match(/\/api\/suppliers\/([0-9a-f-]{36})\\/ledger$/i);
+  const supplierLedgerMatch = requestUrl.pathname.match(/\/api\/suppliers\/([0-9a-f-]{36})\/ledger$/i);
   if (req.method === "GET" && supplierLedgerMatch) return await mobileSupplierLedger(req,supplierLedgerMatch[1]);
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/suppliers")) {
     let body: Record<string,unknown>; try { body=await req.json(); } catch { return json(400,{ok:false,error:"بيانات المورد غير صالحة."}); }
     return await appendSupplierOperation(req,"supplier","supplier.created",body);
   }
-  const supplierMutationMatch = requestUrl.pathname.match(/\/api\/suppliers\/([0-9a-f-]{36})\\/(debts|payments)$/i);
+  const supplierMutationMatch = requestUrl.pathname.match(/\/api\/suppliers\/([0-9a-f-]{36})\/(debts|payments)$/i);
   if (req.method === "POST" && supplierMutationMatch) {
     let body: Record<string,unknown>; try { body=await req.json(); } catch { return json(400,{ok:false,error:"بيانات حركة المورد غير صالحة."}); }
     const debt = supplierMutationMatch[2] === "debts";
