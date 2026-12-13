@@ -96,13 +96,16 @@ test('admin password is bootstrap-only after the account exists', async () => {
   assert.doesNotMatch(auth, /verifyPassword\(ADMIN_PASSWORD, currentHash\)/);
 });
 
-test('mobile bootstrap is permission-scoped', () => {
+test('mobile bootstrap is permission-scoped and includes supplemental operational ledgers', () => {
   assert.match(server, /getUserPermissions\(u\.id\)/);
-  assert.match(server, /can\('products\.view'\) \? listProducts/);
-  assert.match(server, /can\('customers\.view'\) \? listCustomers/);
-  assert.match(server, /can\('sales\.view'\) \? listSales/);
-  assert.match(server, /can\('reports\.view'\) \? listDebtors/);
-  assert.match(server, /can\('expenses\.view'\) \? listExpenses/);
+  assert.match(server, /can\('products\.view'\)\?listProducts\(\{search:'',includeInactive:true\}\)/);
+  assert.match(server, /can\('customers\.view'\)\?query\('SELECT \* FROM customers/);
+  assert.match(server, /can\('sales\.view'\)\?query\([\s\S]*?FROM sales/);
+  assert.match(server, /can\('reports\.view'\)\?listDebtors/);
+  assert.match(server, /can\('expenses\.view'\)\?query\('SELECT \* FROM expenses/);
+  for (const field of ['returns','customerPayments','inventoryMovements','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes']) {
+    assert.match(server, new RegExp('\\b' + field + '\\b'));
+  }
 });
 
 test('sale settlement is shared by create and update and tracked by source sale', () => {
@@ -201,8 +204,8 @@ test('cloud snapshots include every local product and validate the independent c
   assert.match(cloudSync, /listProducts\(\{ search: '', includeInactive: true \}\)/);
   assert.match(cloudSync, /SELECT count\(\*\)::int AS total FROM products/);
   assert.match(cloudSync, /products\.length !== productCount/);
-  assert.match(cloudSync, /recordCounts: \{ products: productCount \}/);
-  assert.match(relayFunction, /declaredProductCount !== \(snapshot\.products as unknown\[\]\)\.length/);
+  assert.match(cloudSync, /recordCounts: \{/);\n  assert.match(cloudSync, /products: products\.length/);\n  assert.match(cloudSync, /saleItems: saleItems\.length/);\n  assert.match(cloudSync, /supplierDebts: supplierDebts\.length/);
+  assert.match(relayFunction, /requiredSnapshotArrays/);\n  assert.match(relayFunction, /expectedCounts/);\n  assert.match(relayFunction, /actual\)/);
   assert.match(relayFunction, /products: can\("products\.view"\) \? snapshot\.products : undefined/);
 });
 
