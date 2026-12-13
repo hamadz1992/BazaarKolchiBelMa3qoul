@@ -394,8 +394,17 @@ async function cloudBootstrap(req: Request) {
   const permissions = session.permissions as string[];
   const can = (permission: string) => permissions.includes(permission);
   const snapshot = stored.payload as Record<string, unknown>;
+  // Build an explicit response allowlist. Never spread the stored snapshot here:
+  // it contains per-user favoriteProducts rows and may gain other private fields.
+  const ownFavorites = can("products.view") && Array.isArray(snapshot.favoriteProducts)
+    ? snapshot.favoriteProducts
+        .filter((row: Record<string, unknown>) => String(row.user_id) === String(session.accountId))
+        .map((row: Record<string, unknown>) => row.product)
+    : [];
   const data = {
-    ...snapshot,
+    serverTime: new Date().toISOString(),
+    since: snapshot.since ?? null,
+    fullSyncRequired: incrementalRequest,
     products: can("products.view") ? snapshot.products : [],
     customers: can("customers.view") ? snapshot.customers : [],
     sales: can("sales.view") ? snapshot.sales : [],
@@ -404,12 +413,12 @@ async function cloudBootstrap(req: Request) {
     returns: can("sales.view") ? snapshot.returns : [],
     customerPayments: can("customers.view") ? snapshot.customerPayments : [],
     inventoryMovements: can("products.view") ? snapshot.inventoryMovements : [],
-    favorites: Array.isArray(snapshot.favoriteProducts) ? snapshot.favoriteProducts.filter((row: Record<string, unknown>) => String(row.user_id) === String(session.accountId)).map((row: Record<string, unknown>) => row.product) : [],
-    fullSyncRequired: incrementalRequest,
+    categories: snapshot.categories ?? [],
+    units: snapshot.units ?? [],
+    favorites: ownFavorites,
     settings: (can("settings.view") || can("settings.manage")) ? snapshot.settings : {},
     user: { id: session.accountId, username: session.username, name: session.displayName },
-    permissions,
-    serverTime: new Date().toISOString()
+    permissions
   };
   return json(200, { ok: true, data });
 }
