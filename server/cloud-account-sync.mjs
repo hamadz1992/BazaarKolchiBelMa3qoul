@@ -66,15 +66,19 @@ async function signedCloudRequest(action, extra = {}) {
     ownerSourceUserId:identity.ownerSourceUserId, ...extra });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const nonce = crypto.randomBytes(16).toString('hex');
-  const message = timestamp + '.' + nonce + '.' + body;
+  const legacyMessage = timestamp + '.' + body;
+  const bootstrapMessage = timestamp + '.' + nonce + '.' + body;
   const legacySignature = config.legacySecret
-    ? crypto.createHmac('sha256', config.legacySecret).update(message, 'utf8').digest('hex') : '';
+    ? crypto.createHmac('sha256', config.legacySecret).update(legacyMessage, 'utf8').digest('hex') : '';
+  const bootstrapSignature = config.legacySecret
+    ? crypto.createHmac('sha256', config.legacySecret).update(bootstrapMessage, 'utf8').digest('hex') : '';
   const installationKey = crypto.createHash('sha256').update(config.installationSecret, 'utf8').digest('hex');
-  const installationSignature = crypto.createHmac('sha256', installationKey).update(message, 'utf8').digest('hex');
+  const installationSignature = crypto.createHmac('sha256', installationKey).update(bootstrapMessage, 'utf8').digest('hex');
   const response = await fetch(config.baseUrl + CLOUD_FUNCTION, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Bazaar-Timestamp': timestamp,
       'X-Bazaar-Nonce': nonce, 'X-Bazaar-Signature': legacySignature,
+      'X-Bazaar-Bootstrap-Signature': bootstrapSignature,
       'X-Bazaar-Installation-Signature': installationSignature },
     body,
     signal: AbortSignal.timeout(45000)
