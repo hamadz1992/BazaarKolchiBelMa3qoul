@@ -344,7 +344,7 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
   const token = String(body.bootstrapToken || ""), storeId = String(body.storeId || "");
   const snapshot = body.snapshot && typeof body.snapshot === "object" ? body.snapshot as Record<string, unknown> : null;
-  if (!token || !/^[0-9a-f-]{36}$/i.test(storeId) || !snapshot ||
+  if (!token || !isUuidV4(storeId) || !snapshot ||
       !["products","customers","sales","expenses","returns","customerPayments","inventoryMovements"].every(k => Array.isArray(snapshot[k]))) {
     return json(400, { ok: false, error: "محتوى النسخة السحابية غير مكتمل." });
   }
