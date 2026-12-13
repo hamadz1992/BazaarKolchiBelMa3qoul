@@ -61,10 +61,8 @@ function hideAccidentalDashboardPink(){
 
 function App(){
   useEffect(()=>{
-    try{
-      const t=localStorage.getItem('bazaar_api_token');
-      if(t)window.desktopAPI?.setAuthToken?.(t);
-    }catch{}
+    // Remove any legacy plaintext bearer token left by earlier desktop versions.
+    try{localStorage.removeItem('bazaar_api_token')}catch{}
   },[]);
   if(new URLSearchParams(window.location.search).get("pos")==="1")return <POSView/>;
 const[view,setView]=useState(null),[auth,setAuth]=useState(false);useEffect(()=>observeAppLayout(),[]);  useEffect(()=>{if(view!=="reports")return; hideAccidentalDashboardPink(); const id=setInterval(hideAccidentalDashboardPink,250); const observer=new MutationObserver(hideAccidentalDashboardPink); observer.observe(document.body,{subtree:true,childList:true,attributes:true}); return()=>{clearInterval(id);observer.disconnect()};},[view]);
