@@ -204,8 +204,13 @@ test('cloud snapshots include every local product and validate the independent c
   assert.match(cloudSync, /listProducts\(\{ search: '', includeInactive: true \}\)/);
   assert.match(cloudSync, /SELECT count\(\*\)::int AS total FROM products/);
   assert.match(cloudSync, /products\.length !== productCount/);
-  assert.match(cloudSync, /recordCounts: \{/);\n  assert.match(cloudSync, /products: products\.length/);\n  assert.match(cloudSync, /saleItems: saleItems\.length/);\n  assert.match(cloudSync, /supplierDebts: supplierDebts\.length/);
-  assert.match(relayFunction, /requiredSnapshotArrays/);\n  assert.match(relayFunction, /expectedCounts/);\n  assert.match(relayFunction, /actual\)/);
+  assert.match(cloudSync, /recordCounts: \{/);
+  assert.match(cloudSync, /products: products\.length/);
+  assert.match(cloudSync, /saleItems: saleItems\.length/);
+  assert.match(cloudSync, /supplierDebts: supplierDebts\.length/);
+  assert.match(relayFunction, /requiredSnapshotArrays/);
+  assert.match(relayFunction, /expectedCounts/);
+  assert.match(relayFunction, /actual\)/);
   assert.match(relayFunction, /products: can\("products\.view"\) \? snapshot\.products : undefined/);
 });
 
