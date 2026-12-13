@@ -439,11 +439,133 @@ async function ackWindowsEvents(body: Record<string, unknown>, req: Request, raw
   if(error)return json(503,{ok:false,error:"تعذر حفظ مؤشر Windows."});
   return json(200,{ok:true,data:{lastAppliedSequence:next}});
 }
+
+function reportDate(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const parsed = new Date(String(value)).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+}
+function reportInRange(row: Record<string, unknown>, from: number | null, to: number | null) {
+  const at = reportDate(row.created_at ?? row.createdAt ?? row.date);
+  if (at == null) return from == null && to == null;
+  return (from == null || at >= from) && (to == null || at < to);
+}
+function reportNumber(value: unknown) {
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+async function mobileReport(req: Request, route: string) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  const permissions = Array.isArray(session.permissions) ? session.permissions as string[] : [];
+  if (!permissions.includes("reports.view")) return json(403, { ok: false, error: "لا تملك صلاحية عرض التقارير." });
+  const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload,updated_at")
+    .eq("store_id", session.store_id).maybeSingle();
+  if (error || !stored?.payload || stored.payload?.relaySnapshot?.complete !== true)
+    return json(503, { ok: false, error: "لم تكتمل مزامنة بيانات المتجر السحابية بعد." });
+  const snapshot = stored.payload as Record<string, unknown>;
+  const can = (permission: string) => permissions.includes(permission);
+  const products = (can("products.view") && Array.isArray(snapshot.products) ? snapshot.products : []) as Record<string, unknown>[];
+  const salesAll = (can("sales.view") && Array.isArray(snapshot.sales) ? snapshot.sales : []) as Record<string, unknown>[];
+  const expensesAll = (can("expenses.view") && Array.isArray(snapshot.expenses) ? snapshot.expenses : []) as Record<string, unknown>[];
+  const customers = (can("customers.view") && Array.isArray(snapshot.customers) ? snapshot.customers : []) as Record<string, unknown>[];
+  const url = new URL(req.url);
+  const from = reportDate(url.searchParams.get("from"));
+  const to = reportDate(url.searchParams.get("to"));
+  if ((url.searchParams.has("from") && from == null) || (url.searchParams.has("to") && to == null) || (from != null && to != null && from >= to))
+    return json(400, { ok: false, error: "فترة التقرير غير صالحة." });
+  const sales = salesAll.filter(row => reportInRange(row, from, to));
+  const expenses = expensesAll.filter(row => reportInRange(row, from, to));
+  const productById = new Map(products.map(p => [String(p.id ?? ""), p]));
+  const netSales = sales.reduce((sum, sale) => sum + reportNumber(sale.total ?? sale.net_total), 0);
+  const totalPaid = sales.reduce((sum, sale) => sum + reportNumber(sale.paid ?? sale.total_paid), 0);
+  const debt = sales.reduce((sum, sale) => sum + Math.max(0, reportNumber(sale.total ?? sale.net_total) - reportNumber(sale.paid ?? sale.total_paid)), 0);
+  const expenseTotal = expenses.reduce((sum, expense) => sum + reportNumber(expense.amount), 0);
+  let cost = 0;
+  const quantities = new Map<string, { product_name: string; quantity: number; revenue: number }>();
+  const lastSale = new Map<string, number>();
+  for (const sale of sales) {
+    const saleAt = reportDate(sale.created_at ?? sale.createdAt);
+    const items = Array.isArray(sale.items) ? sale.items as Record<string, unknown>[] : [];
+    for (const item of items) {
+      const productId = String(item.product_id ?? item.productId ?? "");
+      const product = productById.get(productId);
+      const quantity = reportNumber(item.quantity);
+      const unitPrice = reportNumber(item.unit_price ?? item.unitPrice ?? item.price);
+      const itemRevenue = reportNumber(item.total ?? item.subtotal) || unitPrice * quantity;
+      cost += reportNumber(product?.purchase_price ?? product?.purchasePrice ?? item.purchase_price ?? item.purchasePrice) * quantity;
+      if (productId) {
+        const current = quantities.get(productId) || { product_name: String(product?.name ?? item.name ?? "سلعة"), quantity: 0, revenue: 0 };
+        current.quantity += quantity;
+        current.revenue += itemRevenue;
+        quantities.set(productId, current);
+        if (saleAt != null) lastSale.set(productId, Math.max(lastSale.get(productId) ?? 0, saleAt));
+      }
+    }
+  }
+  if (route === "/api/reports/dashboard") {
+    const grossProfit = netSales - cost;
+    return json(200, { ok: true, netSales, grossProfit, profit: grossProfit, netProfit: grossProfit - expenseTotal, expenses: expenseTotal, debt, totalPaid });
+  }
+  if (route === "/api/reports/top-products") {
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 10)));
+    const rows = [...quantities.values()].sort((a, b) => b.quantity - a.quantity).slice(0, limit);
+    return json(200, rows);
+  }
+  if (route === "/api/reports/daily-sales") {
+    const totals = new Map<string, number>();
+    for (const sale of sales) {
+      const at = reportDate(sale.created_at ?? sale.createdAt);
+      if (at == null) continue;
+      const day = new Date(at).toISOString().slice(0, 10);
+      totals.set(day, (totals.get(day) || 0) + reportNumber(sale.total ?? sale.net_total));
+    }
+    return json(200, [...totals.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([sale_day, total]) => ({ sale_day, total })));
+  }
+  if (route === "/api/reports/expense-summary") {
+    const grouped = new Map<string, { category: string; count: number; amount: number }>();
+    for (const expense of expenses) {
+      const category = String(expense.category || "عام");
+      const row = grouped.get(category) || { category, count: 0, amount: 0 };
+      row.count++;
+      row.amount += reportNumber(expense.amount);
+      grouped.set(category, row);
+    }
+    return json(200, [...grouped.values()].sort((a, b) => b.amount - a.amount));
+  }
+  if (route === "/api/reports/debtors") {
+    const storedDebtors = Array.isArray(snapshot.debtors) ? snapshot.debtors as Record<string, unknown>[] : [];
+    const rows = storedDebtors.length ? storedDebtors.map(row => ({ name: String(row.name ?? row.customer_name ?? "عميل"), balance: reportNumber(row.balance ?? row.debt) }))
+      : customers.map(row => ({ name: String(row.name ?? "عميل"), balance: reportNumber(row.balance ?? row.debt ?? row.outstanding_balance) }));
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 10)));
+    return json(200, rows.filter(row => row.balance > 0).sort((a, b) => b.balance - a.balance).slice(0, limit));
+  }
+  if (route === "/api/reports/stagnant-products") {
+    const now = Date.now();
+    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit") || 20)));
+    const rows = products.map(product => {
+      const at = lastSale.get(String(product.id ?? ""));
+      const days = at == null ? null : Math.max(0, Math.floor((now - at) / 86400000));
+      const price = reportNumber(product.sale_price ?? product.salePrice);
+      return { id: product.id, name: String(product.name ?? "سلعة"), days_since_sale: days,
+        current_stock: reportNumber(product.current_stock ?? product.currentStock), unit: String(product.unit ?? ""),
+        sale_price: price, suggested_sale_price: price };
+    }).filter(row => row.current_stock > 0).sort((a, b) => (a.days_since_sale ?? Number.MAX_SAFE_INTEGER) - (b.days_since_sale ?? Number.MAX_SAFE_INTEGER));
+    return json(200, rows.slice(0, limit));
+  }
+  return json(404, { ok: false, error: "مسار التقرير غير معروف." });
+}
+
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const requestUrl = new URL(req.url);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, service: "bazaar-cloud", data: { service: "bazaar-cloud", database: "supabase" } });
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
+  const reportRoutes = ["/api/reports/dashboard", "/api/reports/top-products", "/api/reports/daily-sales", "/api/reports/expense-summary", "/api/reports/debtors", "/api/reports/stagnant-products"];
+  if (req.method === "GET" && reportRoutes.some(route => requestUrl.pathname.endsWith(route))) {
+    const route = reportRoutes.find(candidate => requestUrl.pathname.endsWith(candidate))!;
+    return await mobileReport(req, route);
+  }
   if (req.method !== "POST") return json(405, { ok: false, error: "Method not allowed" });
   if (!supabaseUrl || !serviceKey) return json(503, { ok: false, error: "Cloud backend is not configured." });
   const raw = await req.text();
