@@ -11,7 +11,10 @@ import { applySyncOperation, SYNC_PERMISSIONS } from './sync.mjs';
 import { getUserPermissions } from './auth.mjs';
 import { createUploadTracker, snapshotFingerprint } from './snapshot-change.mjs';
 
-function isUuidV4(value) {\n  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n}\nconst CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
+function isUuidV4(value) {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+const CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
 const uploads = createUploadTracker();
 function cloudConfig() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
