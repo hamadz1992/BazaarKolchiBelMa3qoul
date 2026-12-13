@@ -216,6 +216,12 @@ async function login(body: Record<string, unknown>, req: Request) {
   if(!account||!account.active||!matches){await recordFailure(keys);return json(401,{ok:false,error:"اسم المستخدم أو كلمة المرور غير صحيحة."});}
   await clearFailures(keys);
   const now=new Date().toISOString();
+  // Validate an existing installation binding before mutating device approval state.
+  const {data:knownInstallation,error:knownInstallationError}=await db.from("cloud_installations")
+    .select("store_id,platform,status").eq("installation_id",deviceId).maybeSingle();
+  if(knownInstallationError)return json(503,{ok:false,error:"تعذر التحقق من بصمة الهاتف."});
+  if(knownInstallation&&(String(knownInstallation.store_id)!==String(store.store_id)||knownInstallation.platform!=="android"||knownInstallation.status!=="active"))
+    return json(403,{ok:false,error:"بصمة الهاتف مرتبطة بمتجر آخر أو تم إيقافها."});
   const {data:device,error:deviceError}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",store.store_id).eq("device_id",deviceId).maybeSingle();
   if(deviceError)return json(503,{ok:false,error:"تعذر التحقق من حالة الجهاز."});
   let deviceStatus=String(device?.status||"");
@@ -235,11 +241,6 @@ async function login(body: Record<string, unknown>, req: Request) {
   }else await db.from("cloud_devices").update({last_seen_at:now,app_version:String(body.appVersion||"").slice(0,40)}).eq("store_id",store.store_id).eq("device_id",deviceId);
   if(deviceStatus==="pending")return json(403,{ok:false,code:"DEVICE_PENDING",error:"طلب تفعيل الهاتف ينتظر موافقة مالك المحل."});
   if(deviceStatus!=="approved")return json(403,{ok:false,code:"DEVICE_REJECTED",error:"هذا الهاتف غير معتمد من مالك المحل."});
-  const {data:knownInstallation,error:knownInstallationError}=await db.from("cloud_installations")
-    .select("store_id,platform,status").eq("installation_id",deviceId).maybeSingle();
-  if(knownInstallationError)return json(503,{ok:false,error:"تعذر التحقق من بصمة الهاتف."});
-  if(knownInstallation&&(String(knownInstallation.store_id)!==String(store.store_id)||knownInstallation.platform!=="android"||knownInstallation.status!=="active"))
-    return json(403,{ok:false,error:"بصمة الهاتف مرتبطة بمتجر آخر أو تم إيقافها."});
   if(!knownInstallation){
     const {error:registerInstallationError}=await db.from("cloud_installations").insert({
       installation_id:deviceId,store_id:store.store_id,platform:"android",status:"active",
@@ -268,12 +269,9 @@ async function refresh(body: Record<string, unknown>) {
   if(!session||String(body.storeId||"")!==String(session.store_id)||String(body.deviceId||"")!==String(session.device_id))return json(401,{ok:false,error:"الجلسة غير صالحة."});
   const {data:device}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();
   if(device?.status!=="approved"||String(device.source_user_id)!==String(session.source_user_id)){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(403,{ok:false,code:device?.status==="pending"?"DEVICE_PENDING":"DEVICE_REJECTED",error:"الجهاز غير معتمد لهذا الحساب."});}
-  const {data:deviceAccount}=await db.from("cloud_installation_accounts").select("source_user_id,username,display_name,active,roles,permissions")
+  const {data:account}=await db.from("cloud_installation_accounts").select("source_user_id,username,display_name,active,roles,permissions")
     .eq("store_id",session.store_id).eq("installation_id",session.device_id).eq("source_user_id",session.source_user_id).maybeSingle();
-  const {data:bootstrapAccount}=deviceAccount?{data:null}:await db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions")
-    .eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();
-  const account=deviceAccount||bootstrapAccount;
-  if(!account?.active){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(401,{ok:false,error:"الحساب غير نشط على هذا الهاتف."});}
+  if(!account?.active){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(401,{ok:false,error:"حساب هذا التثبيت غير نشط أو غير مهيأ."});}
   const accessToken=makeToken(),nextRefresh=makeToken(),expiresAt=new Date(Date.now()+900000).toISOString(),refreshExpiresAt=new Date(Date.now()+2592000000).toISOString();
   const {error}=await db.from("cloud_sessions").update({access_token_hash:digest(accessToken),refresh_token_hash:digest(nextRefresh),expires_at:expiresAt,refresh_expires_at:refreshExpiresAt,last_seen_at:new Date().toISOString()}).eq("id",session.id);
   if(error)return json(503,{ok:false,error:"تعذر تجديد الجلسة."});
@@ -368,11 +366,9 @@ async function authenticatedSession(req: Request) {
   const h=req.headers.get("authorization")||"",token=h.startsWith("Bearer ")?h.slice(7).trim():"";if(!token)return null;
   const {data:session}=await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id").eq("access_token_hash",digest(token)).is("revoked_at",null).gt("expires_at",new Date().toISOString()).maybeSingle();if(!session)return null;
   const {data:device}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();if(device?.status!=="approved"||String(device.source_user_id)!==String(session.source_user_id))return null;
-  const {data:deviceAccount}=await db.from("cloud_installation_accounts").select("active,permissions,roles,username,display_name")
+  const {data:account}=await db.from("cloud_installation_accounts").select("active,permissions,roles,username,display_name")
     .eq("store_id",session.store_id).eq("installation_id",session.device_id).eq("source_user_id",session.source_user_id).maybeSingle();
-  const {data:bootstrapAccount}=deviceAccount?{data:null}:await db.from("cloud_accounts").select("active,permissions,roles,username,display_name")
-    .eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();
-  const account=deviceAccount||bootstrapAccount;if(!account?.active)return null;
+  if(!account?.active)return null;
   return{...session,accountId:session.source_user_id,permissions:account.permissions||[],roles:account.roles||[],username:account.username,displayName:account.display_name};
 }
 async function appendEvent(body: Record<string, unknown>, req: Request) {
