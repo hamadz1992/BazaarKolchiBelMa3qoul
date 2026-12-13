@@ -15,7 +15,7 @@ let productId;
 let saleId;
 let relayProductId;
 let relayCustomerId;
-let relayCreateProductId;
+let relayCreateProductId;\nlet relaySupplierId;\nlet relaySupplierDebtId;\nlet relaySupplierPaymentId;
 const collisionSaleIds = [];
 const collisionCustomerIds = [];
 const collisionOperationIds = [];
@@ -48,6 +48,11 @@ async function cleanup() {
     }
     await query(`DELETE FROM sync_events WHERE device_id=$1 OR operation_id=$2`, [tag, operationId]);
     if (relayCustomerId) await query('DELETE FROM customers WHERE id=$1', [relayCustomerId]);
+    if (relaySupplierId) {
+      await query('DELETE FROM supplier_payments WHERE supplier_id=$1',[relaySupplierId]);
+      await query('DELETE FROM supplier_debts WHERE supplier_id=$1',[relaySupplierId]);
+      await query('DELETE FROM suppliers WHERE id=$1',[relaySupplierId]);
+    }
     if (relayCreateProductId) {
       await query('DELETE FROM stock_movements WHERE product_id=$1', [relayCreateProductId]);
       await query('DELETE FROM products WHERE id=$1', [relayCreateProductId]);
@@ -271,6 +276,49 @@ test('relay credit sale remaps a colliding sale item ID without overwriting the 
   assert.equal(String(savedSale.customer_id), String(customer.id));
   assert.equal(Number(savedSale.total), 15);
   assert.equal(Number(savedSale.paid), 0);
+});
+
+test('supplier creation, debt and payment relay operations are idempotent and enforce balance atomically', async () => {
+  relaySupplierId = crypto.randomUUID();
+  relaySupplierDebtId = crypto.randomUUID();
+  relaySupplierPaymentId = crypto.randomUUID();
+  const created = await applySyncOperation({
+    deviceId: tag, operationId: `${tag}-SUPPLIER-CREATE`, entityType: 'supplier',
+    payload: { id: relaySupplierId, name: `${tag}-supplier`, phone: '0550000000' }, userId: null,
+  });
+  assert.equal(created.data.applied, true);
+  assert.equal(String(created.data.entityId), relaySupplierId);
+
+  const debtPayload = { id: relaySupplierDebtId, supplierId: relaySupplierId, amount: 1200, note: 'initial supplier debt' };
+  const debt = await applySyncOperation({
+    deviceId: tag, operationId: `${tag}-SUPPLIER-DEBT`, entityType: 'supplier_debt', payload: debtPayload, userId: null,
+  });
+  assert.equal(debt.data.applied, true);
+  const debtRetry = await applySyncOperation({
+    deviceId: tag, operationId: `${tag}-SUPPLIER-DEBT`, entityType: 'supplier_debt', payload: debtPayload, userId: null,
+  });
+  assert.equal(debtRetry.data.duplicate, true);
+
+  const paymentPayload = { id: relaySupplierPaymentId, supplierId: relaySupplierId, amount: 500, note: 'partial payment' };
+  const payment = await applySyncOperation({
+    deviceId: tag, operationId: `${tag}-SUPPLIER-PAYMENT`, entityType: 'supplier_payment', payload: paymentPayload, userId: null,
+  });
+  assert.equal(payment.data.applied, true);
+  const balance = Number((await query(`
+    SELECT (SELECT COALESCE(SUM(amount),0) FROM supplier_debts WHERE supplier_id=$1 AND status='active')
+         - (SELECT COALESCE(SUM(amount),0) FROM supplier_payments WHERE supplier_id=$1 AND status='active') AS balance
+  `, [relaySupplierId])).rows[0].balance);
+  assert.equal(balance, 700);
+
+  await assert.rejects(
+    applySyncOperation({
+      deviceId: tag, operationId: `${tag}-SUPPLIER-OVERPAY`, entityType: 'supplier_payment',
+      payload: { id: crypto.randomUUID(), supplierId: relaySupplierId, amount: 900, note: 'must be rejected' }, userId: null,
+    }),
+    /قيمة التسديد أكبر من الدين المتبقي/
+  );
+  const paymentCount = Number((await query('SELECT COUNT(*) n FROM supplier_payments WHERE supplier_id=$1',[relaySupplierId])).rows[0].n);
+  assert.equal(paymentCount, 1);
 });
 
 test.after(cleanup);
