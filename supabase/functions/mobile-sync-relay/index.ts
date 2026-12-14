@@ -347,17 +347,12 @@ async function beginSnapshot(req: Request, rawBody: string) {
   if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
   let body:Record<string,unknown>;try{body=JSON.parse(rawBody);}catch{return json(400,{ok:false,error:"بيانات الطلب غير صالحة."});}
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
-  const {data,error}=await db.rpc("begin_mobile_bootstrap",{p_store_id:store.store_id});
+  const {data,error}=await db.rpc("begin_mobile_bootstrap_v2",{p_store_id:store.store_id});
   if(error)return json(409,{ok:false,error:"تعذر بدء حاجز النسخة السحابية."});
   const row=Array.isArray(data)?data[0]:data;
-  const {data:currentSnapshot,error:snapshotError}=await db.from("cloud_store_snapshots").select("snapshot_version").eq("store_id",store.store_id).maybeSingle();
-  if(snapshotError){
-    await db.rpc("abort_mobile_bootstrap",{p_store_id:store.store_id,p_bootstrap_token:row.bootstrap_token});
-    return json(503,{ok:false,error:"تعذر قراءة إصدار النسخة السحابية الحالي."});
-  }
   return json(200,{ok:true,data:{
     bootstrapToken:row.bootstrap_token,startSequence:Number(row.start_sequence),
-    expectedSnapshotVersion:Number(currentSnapshot?.snapshot_version||0),storeId:store.store_id
+    expectedSnapshotVersion:Number(row.expected_snapshot_version||0),storeId:store.store_id
   }});
 }
 async function completeSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
@@ -402,7 +397,17 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
   }
   const store = await resolveWindowsStore(body);
   if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
-  const expectedSnapshotVersion = Number(body.expectedSnapshotVersion);
+  let expectedSnapshotVersion = Number(body.expectedSnapshotVersion);
+  if (!Number.isSafeInteger(expectedSnapshotVersion) || expectedSnapshotVersion < 0) {
+    // Older Windows clients ignore the extra field returned by beginSnapshot.
+    // The server-captured base in the barrier preserves CAS for those clients.
+    const {data:barrier,error:barrierError}=await db.from("sync_store_bootstrap_barriers")
+      .select("active_token,expected_snapshot_version").eq("store_id",storeId).maybeSingle();
+    if(barrierError||!barrier||barrier.active_token!==token){
+      return json(409,{ok:false,error:"حاجز النسخة السحابية غير صالح أو انتهت صلاحيته."});
+    }
+    expectedSnapshotVersion=Number(barrier.expected_snapshot_version);
+  }
   if (!Number.isSafeInteger(expectedSnapshotVersion) || expectedSnapshotVersion < 0) {
     return json(400, { ok: false, error: "إصدار النسخة الأساسية غير صالح." });
   }
