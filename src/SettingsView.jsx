@@ -171,8 +171,6 @@ export default function SettingsView(){
           <label>اسم المحل<input value={form.shopName||''} onChange={e=>setForm(v=>({...v,shopName:e.target.value}))}/></label>
           <small className="cloudStoreIdentityHint">يُستخدم هذا الاسم عند أول تسجيل سحابي لتعريف المحل، لذلك يجب أن يكون فريداً. بعد التسجيل يبقى معرّف المتجر ثابتاً حتى لو تغيّر الاسم الظاهر على الفواتير.</small>
           <label>رقم الهاتف<input value={form.phone||''} onChange={e=>setForm(v=>({...v,phone:e.target.value}))}/></label>
-          <label className="wide">العنوان<input value={form.address||''} onChange={e=>setForm(v=>({...v,address:e.target.value}))}/></label>
-          <label>العملة<select value={form.currency||'دج'} onChange={e=>setForm(v=>({...v,currency:e.target.value}))}><option value="دج">دج</option><option value="USD">USD</option><option value="EUR">EUR</option></select></label>
         </div>
       </section>
 
