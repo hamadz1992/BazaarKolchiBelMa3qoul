@@ -174,8 +174,7 @@ export default function SettingsView(){
         </div>
       </section>
 
-      <div className="settingsOperationalGrid">
-        <section className="settingsCard updateCard">
+      <section className="settingsCard updateCard">
           <div className="settingsCardHead"><RefreshCw/><div><h2>تحديث البرنامج</h2><p>يفحص البرنامج تلقائيًا بعد تسجيل الدخول، ويسألك قبل التحديث.</p></div></div>
           <div className="updatePanel">
             <div className="updateCurrent"><span>الإصدار الحالي</span><strong>{updateInfo.version||'—'}</strong></div>
