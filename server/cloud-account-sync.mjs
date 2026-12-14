@@ -134,6 +134,13 @@ function normalizeRelayOperation(event) {
       }))
     }};
   }
+  if (entityType === 'expense') {
+    const expense = p.expense || {};
+    return { entityType, payload: {
+      expenseId: expense.id, amount: expense.amount, category: expense.category,
+      note: expense.note, createdAt: expense.created_at
+    }};
+  }
   if (entityType === 'supplier') {
     const supplier = p.supplier || p;
     return { entityType, payload: { id: supplier.id, name: supplier.name, phone: supplier.phone || null } };

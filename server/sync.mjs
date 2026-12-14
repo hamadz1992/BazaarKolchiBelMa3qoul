@@ -85,7 +85,7 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
     } else if (entityType === 'inventory_adjustment') {
       data = await adjustStock(payload.productId, payload.quantity, payload.type, payload.note, userId, client);
     } else if (entityType === 'expense') {
-      data = await createExpense(payload || {}, userId, client);
+      data = await createExpense(payload || {}, userId, client, { id: payload?.expenseId, createdAt: payload?.createdAt });
     } else if (entityType === 'supplier') {
       const result = await client.query(
         `INSERT INTO suppliers(id,name,phone,active,created_by)

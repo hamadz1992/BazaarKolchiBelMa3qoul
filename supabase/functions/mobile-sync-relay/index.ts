@@ -251,11 +251,11 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
   const type = String(event.event_type), entityType = String(event.entity_type);
   const requiredByEntity: Record<string, string> = {
     product: "products.create", customer: "customers.create", sale: "sales.create",
-    customer_payment: "customers.payment", return: "sales.return", supplier: "expenses.create", supplier_debt: "expenses.create", supplier_payment: "expenses.create"
+    customer_payment: "customers.payment", return: "sales.return", supplier: "expenses.create", supplier_debt: "expenses.create", supplier_payment: "expenses.create", expense: "expenses.create"
   };
   const allowedTypes: Record<string, string[]> = {
     product: ["product.created", "product.updated"], customer: ["customer.created", "customer.updated"], sale: ["sale.created"],
-    customer_payment: ["customer_payment.created"], return: ["return.created"], supplier: ["supplier.created"], supplier_debt: ["supplier.debt.created"], supplier_payment: ["supplier.payment.created"]
+    customer_payment: ["customer_payment.created"], return: ["return.created"], supplier: ["supplier.created"], supplier_debt: ["supplier.debt.created"], supplier_payment: ["supplier.payment.created"], expense: ["expense.created"]
   };
   const required = type === "product.updated" ? "products.update"
     : type === "customer.updated" ? "customers.update" : (requiredByEntity[entityType] || "");
@@ -293,6 +293,9 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
     const items = Array.isArray(payload.items) ? payload.items as Record<string, unknown>[] : [];
     validPayload = String(ret.id || "") === entityId && Boolean(payload.saleId) && items.length > 0 &&
       items.every(item => Boolean(item.saleItemId) && Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0);
+  } else if (entityType === "expense") {
+    const expense = (payload.expense && typeof payload.expense === "object" ? payload.expense : {}) as Record<string, unknown>;
+    validPayload = String(expense.id || "") === entityId && Number.isFinite(Number(expense.amount)) && Number(expense.amount) > 0;
   } else if (entityType === "supplier") {
     const supplier = (payload.supplier && typeof payload.supplier === "object" ? payload.supplier : {}) as Record<string, unknown>;
     validPayload = String(supplier.id || "") === entityId && Boolean(String(supplier.name || "").trim());
@@ -330,7 +333,7 @@ async function pullEvents(body: Record<string, unknown>, req: Request) {
   }
   const permissionByEntity: Record<string, string> = {
     product: "products.view", customer: "customers.view", sale: "sales.view",
-    customer_payment: "customers.view", return: "sales.view"
+    customer_payment: "customers.view", return: "sales.view", expense: "expenses.view"
   };
   const visible = (events || []).filter((event: Record<string, unknown>) => {
     const required = permissionByEntity[String(event.entity_type || "")];

@@ -258,3 +258,10 @@ test('a product edit with untouched stock keeps the PC stock figure', () => {
   assert.match(fs.readFileSync(new URL('../server/products.mjs', import.meta.url), 'utf8'), /d\.keepStock === true \? undefined : d\.stock/);
   assert.match(fs.readFileSync(new URL('../server/cloud-account-sync.mjs', import.meta.url), 'utf8'), /keepStock: p\.keepStock === true/);
 });
+
+test('phone expenses are relayed and applied once under the phone id', () => {
+  const read = file => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
+  assert.match(read('../supabase/functions/mobile-sync-relay/index.ts'), /expense: \["expense\.created"\]/);
+  assert.match(read('../server/cloud-account-sync.mjs'), /expenseId: expense\.id/);
+  assert.match(read('../server/expenses.mjs'), /ON CONFLICT\(id\) DO NOTHING/);
+});
