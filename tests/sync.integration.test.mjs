@@ -227,7 +227,8 @@ test('relay product create reconciles an existing stable product ID instead of f
   assert.equal(saved.barcode, payload.barcode);
   assert.equal(Number(saved.purchase_price), 15);
   assert.equal(Number(saved.sale_price), 75);
-  assert.equal(Number(saved.current_stock), 4);
+  // An existing Windows product keeps its stock even if the phone create replay is stale.
+  assert.equal(Number(saved.current_stock), 1);
   assert.equal(Number(saved.minimum_stock), 1);
 });
 
@@ -413,7 +414,7 @@ test('phone sale cannot exceed the Windows stock, including duplicate product li
     await assert.rejects(applySyncOperation(request), /المخزون غير كافٍ/);
     const stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [id])).rows[0].current_stock);
     assert.equal(stock, 1);
-    const sales = Number((await query('SELECT COUNT(*) n FROM sales WHERE invoice_number=$1', [operationId])).rows[0].n);
+    const sales = Number((await query('SELECT COUNT(*) n FROM sales s JOIN sale_items si ON si.sale_id=s.id WHERE si.product_id=$1', [id])).rows[0].n);
     assert.equal(sales, 0);
     const movements = Number((await query(`SELECT COUNT(*) n FROM stock_movements WHERE product_id=$1 AND type='ADJUSTMENT_IN'`, [id])).rows[0].n);
     assert.equal(movements, 0);
