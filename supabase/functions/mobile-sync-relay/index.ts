@@ -531,11 +531,12 @@ async function cloudBootstrap(req: Request) {
   const snapshot = stored.payload as Record<string, unknown>;
   // Build an explicit response allowlist. Never spread the stored snapshot here:
   // it contains per-user favoriteProducts rows and may gain other private fields.
-  const ownFavorites = can("products.view") && Array.isArray(snapshot.favoriteProducts)
-    ? snapshot.favoriteProducts
-        .filter((row: Record<string, unknown>) => String(row.user_id) === String(session.accountId))
-        .map((row: Record<string, unknown>) => row.product)
+  const ownFavoriteRows = can("products.view") && Array.isArray(snapshot.favoriteProducts)
+    ? snapshot.favoriteProducts.filter((row: Record<string, unknown>) => String(row.user_id) === String(session.accountId))
     : [];
+  const ownFavorites = ownFavoriteRows
+    .map((row: Record<string, unknown>) => row.product)
+    .filter((product: unknown) => Boolean(product));
   const data = {
     serverTime: new Date().toISOString(),
     snapshotKey: snapshotKey(stored.updated_at, session.accountId, permissions),
@@ -577,13 +578,33 @@ async function cloudBootstrap(req: Request) {
   if (sameAccess && Number.isSafeInteger(since) && meta && since >= meta.base && since <= Number(stored.snapshot_version)) {
     const out = data as Record<string, unknown>;
     const collections: Record<string, unknown> = {};
+    let deltaComplete = true;
     for (const name of COLLECTIONS) {
-      // Only rows this account may see are the stored arrays themselves.
+      if (name === "favoriteProducts") {
+        // Favorites are user-scoped in storage but exposed to the phone as products.
+        // Translate the private composite keys into the public product IDs only.
+        if (!can("products.view") || !Array.isArray(snapshot.favoriteProducts)) continue;
+        const change = changesSince(meta, ownFavoriteRows, name, since);
+        if (!change) { deltaComplete = false; break; }
+        const prefix = String(session.accountId) + "|";
+        collections.favorites = {
+          upsert: change.upsert.map((row: Record<string, unknown>) => row.product).filter(Boolean),
+          remove: change.remove.filter((key: string) => key.startsWith(prefix)).map((key: string) => key.slice(prefix.length)),
+          count: ownFavorites.length
+        };
+        delete out.favorites;
+        continue;
+      }
+      // Permission-denied collections are already empty in the full base and
+      // are intentionally omitted; sameAccess prevents a permission change
+      // from reusing a base built under different access rights.
       if (out[name] !== snapshot[name] || !Array.isArray(snapshot[name])) continue;
-      collections[name] = changesSince(meta, snapshot[name] as unknown[], name, since);
+      const change = changesSince(meta, snapshot[name] as unknown[], name, since);
+      if (!change) { deltaComplete = false; break; }
+      collections[name] = change;
       delete out[name];
     }
-    out.delta = { from: since, collections };
+    if (deltaComplete) out.delta = { from: since, collections };
   }
   return json(200, { ok: true, data });
 }
