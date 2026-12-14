@@ -193,8 +193,7 @@ emitDataChanged(
 
   return <div className="productsView" dir="rtl">
     <div className="productsControlsRow" style={{display:"flex",alignItems:"center",gap:8,flexWrap:"nowrap",width:"100%",overflowX:"auto",whiteSpace:"nowrap",boxSizing:"border-box"}}>
-      <button className="quickAction" style={{flex:"0 0 auto"}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"categories"}}))}><Tags size={16}/> التصنيفات</button>
-      <button className="quickAction" style={{flex:"0 0 auto"}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"units"}}))}><Ruler size={16}/> الوحدات</button>
+      <button className="quickAction" style={{flex:"0 0 auto"}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"categories"}}))}><Tags size={16}/> التصنيفات والوحدات</button>
       <button className="quickAction" style={{flex:"0 0 auto"}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"barcode"}}))}><ScanBarcode size={16}/> الباركود</button>
       <button className="quickAction" style={{flex:"0 0 auto"}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"excel-import"}}))}><FileSpreadsheet size={16}/> Excel</button>
       <button className="primaryAction" style={{flex:"0 0 auto"}} onClick={openAdd}><Plus size={18}/> إضافة سلعة</button>
