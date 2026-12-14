@@ -253,6 +253,67 @@ async function readSnapshotData() {
         purchase_price,quantity,line_total,item_type
       FROM sale_items WHERE sale_id=ANY($1::uuid[]) ORDER BY sale_id,id`, [saleIds])).rows
     : [];
+  // Read independent source-table counts in the same REPEATABLE READ transaction.
+  // These counts must not be derived from the arrays being uploaded: otherwise a
+  // partial SELECT can make its own truncated payload appear complete.
+  const independentCountResult = await run(`
+    SELECT
+      (SELECT count(*)::int FROM products) AS products,
+      (SELECT count(*)::int FROM customers) AS customers,
+      (SELECT count(*)::int FROM sales) AS sales,
+      (SELECT count(*)::int FROM sale_items) AS "saleItems",
+      (SELECT count(*)::int FROM payments) AS payments,
+      (SELECT count(*)::int FROM returns) AS returns,
+      (SELECT count(*)::int FROM return_items) AS "returnItems",
+      (SELECT count(*)::int FROM customer_payments) AS "customerPayments",
+      (SELECT count(*)::int FROM customer_payment_allocations) AS "customerPaymentAllocations",
+      (SELECT count(*)::int FROM stock_movements) AS "inventoryMovements",
+      (SELECT count(*)::int FROM expenses) AS expenses,
+      (SELECT count(*)::int FROM categories) AS categories,
+      (SELECT count(*)::int FROM units) AS units,
+      (SELECT count(*)::int FROM favorite_products f JOIN products p ON p.id=f.product_id) AS "favoriteProducts",
+      (SELECT count(*)::int FROM cash_sessions) AS "cashSessions",
+      (SELECT count(*)::int FROM cash_movements) AS "cashMovements",
+      (SELECT count(*)::int FROM suppliers) AS suppliers,
+      (SELECT count(*)::int FROM supplier_debts) AS "supplierDebts",
+      (SELECT count(*)::int FROM supplier_payments) AS "supplierPayments",
+      (SELECT count(*)::int FROM sale_revisions) AS "saleRevisions",
+      (SELECT count(*)::int FROM product_barcodes) AS "productBarcodes"
+  `);
+  const independentCounts = independentCountResult.rows[0] || {};
+  const actualCounts = {
+    products: products.length,
+    customers: customers.length,
+    sales: salesRows.length,
+    saleItems: saleItems.length,
+    payments: payments.length,
+    returns: returns.length,
+    returnItems: returns.reduce((total, row) => total + (Array.isArray(row.items) ? row.items.length : 0), 0),
+    customerPayments: customerPayments.length,
+    customerPaymentAllocations: customerPayments.reduce((total, row) => total + (Array.isArray(row.allocations) ? row.allocations.length : 0), 0),
+    inventoryMovements: inventoryMovements.length,
+    expenses: expenses.length,
+    categories: categories.length,
+    units: units.length,
+    favoriteProducts: favoriteProducts.length,
+    cashSessions: cashSessions.length,
+    cashMovements: cashMovements.length,
+    suppliers: suppliers.length,
+    supplierDebts: supplierDebts.length,
+    supplierPayments: supplierPayments.length,
+    saleRevisions: saleRevisions.length,
+    productBarcodes: productBarcodes.length
+  };
+  const countMismatch = Object.entries(actualCounts).find(([field, actual]) =>
+    !Number.isSafeInteger(Number(independentCounts[field])) ||
+    Number(independentCounts[field]) < 0 ||
+    Number(independentCounts[field]) !== actual
+  );
+  if (countMismatch) {
+    const [field, actual] = countMismatch;
+    throw new Error(`Cloud snapshot ${field} count mismatch: fetched ${actual}, local database has ${independentCounts[field]}.`);
+  }
+
   const paymentsBySale = new Map();
   for (const payment of payments) {
     const key = String(payment.sale_id);
@@ -271,15 +332,9 @@ async function readSnapshotData() {
     payments: paymentsBySale.get(String(sale.id)) || []
   }));
 
+  // Send the independently queried counts, including nested child tables.
   const recordCounts = {
-    products: products.length, customers: customers.length, sales: sales.length,
-    saleItems: saleItems.length, payments: payments.length, returns: returns.length,
-    customerPayments: customerPayments.length, inventoryMovements: inventoryMovements.length,
-    expenses: expenses.length, categories: categories.length, units: units.length,
-    favoriteProducts: favoriteProducts.length, cashSessions: cashSessions.length,
-    cashMovements: cashMovements.length, suppliers: suppliers.length,
-    supplierDebts: supplierDebts.length, supplierPayments: supplierPayments.length,
-    saleRevisions: saleRevisions.length, productBarcodes: productBarcodes.length
+    ...Object.fromEntries(Object.entries(independentCounts).map(([key, value]) => [key, Number(value)]))
   };
 
   return {
