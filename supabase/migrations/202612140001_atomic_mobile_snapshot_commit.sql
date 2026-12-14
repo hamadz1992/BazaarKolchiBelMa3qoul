@@ -18,6 +18,7 @@ DECLARE
   v_sequence bigint;
   v_active_token text;
   v_expires_at timestamptz;
+  v_applied_sequence bigint;
   v_current_version bigint;
   v_next_version bigint;
   v_completed_at timestamptz;
@@ -50,6 +51,17 @@ BEGIN
      OR v_expires_at IS NULL
      OR v_expires_at <= clock_timestamp() THEN
     RAISE EXCEPTION 'Invalid or expired mobile bootstrap token';
+  END IF;
+
+  -- The PC must have committed every relay event locally before this snapshot
+  -- can claim the current relay high-water mark.
+  SELECT last_applied_sequence INTO v_applied_sequence
+  FROM public.cloud_store_sync_state
+  WHERE store_id = p_store_id
+  FOR UPDATE;
+  IF COALESCE(v_applied_sequence, 0) <> v_sequence THEN
+    RAISE EXCEPTION 'SYNC_EVENTS_NOT_APPLIED: relay high-water %, PC applied %',
+      v_sequence, COALESCE(v_applied_sequence, 0);
   END IF;
 
   SELECT snapshot_version INTO v_current_version
