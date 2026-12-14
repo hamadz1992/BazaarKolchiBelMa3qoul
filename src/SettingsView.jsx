@@ -175,7 +175,19 @@ export default function SettingsView(){
       </section>
 
       <div className="settingsOperationalGrid">
-        <section className="settingsCard stagnantSettingsCard">
+        <section className="settingsCard updateCard">
+          <div className="settingsCardHead"><RefreshCw/><div><h2>تحديث البرنامج</h2><p>يفحص البرنامج تلقائيًا بعد تسجيل الدخول، ويسألك قبل التحديث.</p></div></div>
+          <div className="updatePanel">
+            <div className="updateCurrent"><span>الإصدار الحالي</span><strong>{updateInfo.version||'—'}</strong></div>
+            <button onClick={checkUpdates} disabled={updateInfo.checking}><RefreshCw size={17}/>{updateInfo.checking?'جاري الفحص...':'التحقق من وجود تحديث'}</button>
+            {updateInfo.message&&<div className="settingsMessage">{updateInfo.message}</div>}
+            <div className="rollbackBlock"><div className="rollbackHead"><History size={17}/><strong>آخر 3 إصدارات محفوظة</strong></div>
+              {updateInfo.versions?.length?<div className="rollbackList">{updateInfo.versions.map(v=><div className="rollbackItem" key={v.version}><div><strong>{v.version}</strong><small>{v.createdAt?new Date(v.createdAt).toLocaleString('ar-DZ'):''}</small></div><button onClick={()=>rollback(v.version)} disabled={updateInfo.checking}><RotateCcw size={15}/> استعادة</button></div>)}</div>:<div className="rollbackEmpty">لا توجد إصدارات سابقة محفوظة بعد.</div>}
+            </div>
+          </div>
+        </section>
+
+              <section className="settingsCard stagnantSettingsCard">
           <div className="settingsCardHead"><Warehouse/><div><h2>تصريف المخزون الراكد</h2><p>إعداد مستقل يُحفظ مباشرة في PostgreSQL.</p></div></div>
           <div className="settingsForm stagnantSettingsForm">
             <label>يعتبر المنتج راكدًا بعد<input type="number" min="30" max="3650" step="1" value={form.stagnant?.days??30} onChange={e=>setForm(v=>({...v,stagnant:{...v.stagnant,days:e.target.value}}))}/><small>يومًا</small></label>
@@ -205,21 +217,6 @@ export default function SettingsView(){
             {stagnantMsg&&<div className="settingsMessage">{stagnantMsg}</div>}
           </div>
         </section>
-
-
-
-        <section className="settingsCard updateCard">
-          <div className="settingsCardHead"><RefreshCw/><div><h2>تحديث البرنامج</h2><p>يفحص البرنامج تلقائيًا بعد تسجيل الدخول، ويسألك قبل التحديث.</p></div></div>
-          <div className="updatePanel">
-            <div className="updateCurrent"><span>الإصدار الحالي</span><strong>{updateInfo.version||'—'}</strong></div>
-            <button onClick={checkUpdates} disabled={updateInfo.checking}><RefreshCw size={17}/>{updateInfo.checking?'جاري الفحص...':'التحقق من وجود تحديث'}</button>
-            {updateInfo.message&&<div className="settingsMessage">{updateInfo.message}</div>}
-            <div className="rollbackBlock"><div className="rollbackHead"><History size={17}/><strong>آخر 3 إصدارات محفوظة</strong></div>
-              {updateInfo.versions?.length?<div className="rollbackList">{updateInfo.versions.map(v=><div className="rollbackItem" key={v.version}><div><strong>{v.version}</strong><small>{v.createdAt?new Date(v.createdAt).toLocaleString('ar-DZ'):''}</small></div><button onClick={()=>rollback(v.version)} disabled={updateInfo.checking}><RotateCcw size={15}/> استعادة</button></div>)}</div>:<div className="rollbackEmpty">لا توجد إصدارات سابقة محفوظة بعد.</div>}
-            </div>
-          </div>
-        </section>
-      </div>
     </div>
 
     <div className="settingsActions"><button type="button" onClick={save} disabled={saving}><Save size={18}/>{saving?'جاري الحفظ...':'حفظ إعدادات المحل والفواتير'}</button>{msg&&<span>{msg}</span>}</div>
