@@ -66,7 +66,8 @@ export async function updateProduct(id,d,userId,client=null){
   const work=async c=>{
     const old=await c.query(`SELECT * FROM products WHERE id=$1 FOR UPDATE`,[id]);
     if(!old.rows[0]){const e=new Error('المنتج غير موجود.');e.statusCode=404;throw e;}
-    const stockInput = d.stock;
+    // keepStock: the editor did not touch the stock, so its figure may be stale.
+    const stockInput = d.keepStock === true ? undefined : d.stock;
     const stock = stockInput === undefined ? Number(old.rows[0].current_stock) : Number(stockInput);
     if (stockInput !== undefined && (stockInput === null || String(stockInput).trim() === '' || !Number.isFinite(stock) || stock < 0)) {
       const e = new Error('كمية المخزون يجب أن تكون رقمًا صالحًا وغير سالب.'); e.statusCode = 400; throw e;

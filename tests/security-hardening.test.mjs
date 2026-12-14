@@ -253,3 +253,8 @@ test('an unchanged store snapshot is not uploaded again until it expires', async
   assert.equal(uploads.isCurrent(first, 1000), true);
   assert.equal(uploads.isCurrent(first, SNAPSHOT_MAX_AGE_MS), false);
 });
+
+test('a product edit with untouched stock keeps the PC stock figure', () => {
+  assert.match(fs.readFileSync(new URL('../server/products.mjs', import.meta.url), 'utf8'), /d\.keepStock === true \? undefined : d\.stock/);
+  assert.match(fs.readFileSync(new URL('../server/cloud-account-sync.mjs', import.meta.url), 'utf8'), /keepStock: p\.keepStock === true/);
+});

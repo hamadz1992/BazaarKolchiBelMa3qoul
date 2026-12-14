@@ -106,7 +106,8 @@ function normalizeRelayOperation(event) {
       barcodes: p.barcodes || [], categoryId: product.category_id, unitId: product.unit_id,
       purchasePrice: product.purchase_price, salePrice: product.sale_price,
       stock: product.current_stock, minimumStock: product.minimum_stock, active: product.active,
-      openingStockMovementId: p.openingStockMovement?.id
+      openingStockMovementId: p.openingStockMovement?.id,
+      keepStock: p.keepStock === true
     }};
   }
   if (entityType === 'customer') {
