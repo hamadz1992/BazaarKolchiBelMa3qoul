@@ -119,7 +119,7 @@ test('concurrent identical sync operations apply the sale exactly once', async (
 test('relay product and customer update operations persist changes exactly once', async () => {
   const product = (await query(`
     INSERT INTO products(name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
-    VALUES($1,$2,10,100,3,0,true) RETURNING id`, [`${tag}-relay-product`, `${tag}-relay-barcode`])).rows[0];
+    VALUES($1,$2,10,100,9,0,true) RETURNING id`, [`${tag}-relay-product`, `${tag}-relay-barcode`])).rows[0];
   relayProductId = product.id;
 
   const customer = (await query(`
@@ -156,7 +156,8 @@ test('relay product and customer update operations persist changes exactly once'
   assert.equal(savedProduct.barcode, productPayload.barcode);
   assert.equal(Number(savedProduct.purchase_price), 12);
   assert.equal(Number(savedProduct.sale_price), 125);
-  assert.equal(Number(savedProduct.current_stock), 3);
+  // A stale phone snapshot must never overwrite the current Windows stock.
+  assert.equal(Number(savedProduct.current_stock), 9);
   assert.equal(Number(savedProduct.minimum_stock), 1);
 
   const customerOperationId = `${tag}-CUSTOMER-UPDATE`;
