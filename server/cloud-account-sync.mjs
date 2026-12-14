@@ -208,8 +208,8 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
 }
 async function readSnapshotData() {
   return withTransaction(async client => {
-    await client.run('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    const run = (sql, params) => client.run(sql, params);
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const run = (sql, params) => client.query(sql, params);
     const [
     serverTime, products, productCount, customers, salesRows, expenses, returns,
     customerPayments, inventoryMovements, categories, units, settings,
