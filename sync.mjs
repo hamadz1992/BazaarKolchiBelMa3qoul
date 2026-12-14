@@ -1,0 +1,144 @@
+import { withTransaction } from './db.mjs';
+import { createProduct, updateProduct } from './products.mjs';
+import { createCustomer, updateCustomer, addCustomerPayment } from './customers.mjs';
+import { createSale } from './sales.mjs';
+import { createReturn } from './returns.mjs';
+import { adjustStock } from './inventory.mjs';
+import { createExpense } from './expenses.mjs';
+import { toggleFavorite } from './favorites.mjs';
+
+export const SHORTAGE_NOTE = 'تسوية عجز بسبب بيعة من الهاتف';
+
+
+export const SYNC_PERMISSIONS = {
+  product: 'products.create',
+  product_update: 'products.update',
+  sale: 'sales.create',
+  customer: 'customers.create',
+  customer_update: 'customers.update',
+  customer_payment: 'customers.payment',
+  return: 'sales.return',
+  inventory_adjustment: 'inventory.adjust',
+  expense: 'expenses.create',
+  favorite: 'products.view',
+  supplier: 'expenses.create',
+  supplier_debt: 'expenses.create',
+  supplier_payment: 'expenses.create',
+};
+
+export const SUPPORTED_SYNC_TYPES = Object.keys(SYNC_PERMISSIONS);
+
+export async function applySyncOperation({ deviceId, operationId, entityType, payload, userId }) {
+  if (!deviceId) throw Object.assign(new Error('deviceId مفقود.'), { statusCode: 400 });
+  if (!operationId) throw Object.assign(new Error('operationId مفقود.'), { statusCode: 400 });
+  if (!entityType) throw Object.assign(new Error('entityType مفقود.'), { statusCode: 400 });
+  if (!SUPPORTED_SYNC_TYPES.includes(entityType)) throw Object.assign(new Error('نوع مزامنة غير مدعوم.'), { statusCode: 400 });
+
+  return withTransaction(async client => {
+    // Serialize this exact operation key in PostgreSQL. The advisory lock is
+    // transaction-scoped, so concurrent retries cannot both pass the lookup.
+    await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`${deviceId}:${operationId}`]);
+
+    const existing = await client.query(
+      `SELECT status,entity_id,result FROM sync_events WHERE device_id=$1 AND operation_id=$2 FOR UPDATE`,
+      [deviceId, operationId]
+    );
+    if (existing.rows[0]) {
+      const row = existing.rows[0];
+      return {
+        ok: true,
+        data: {
+          applied: false,
+          duplicate: true,
+          entityId: row.entity_id || null,
+          entity: row.result || null,
+        },
+      };
+    }
+
+    // This row is intentionally uncommitted until the business operation and
+    // its result have both succeeded. A failed transaction removes it too.
+    await client.query(
+      `INSERT INTO sync_events(device_id,operation_id,entity_type,payload,status,user_id) VALUES($1,$2,$3,$4,'processing',$5)`,
+      [deviceId, operationId, entityType, JSON.stringify(payload || {}), userId]
+    );
+
+    let data = payload || {};
+    if (entityType === 'product') {
+      // A relay create may arrive after the same product ID was already
+      // materialized locally (for example by an earlier snapshot). Treat the
+      // stable entity ID as an upsert key instead of failing on products_pkey.
+      const existingProduct = payload?.id
+        ? await client.query('SELECT id FROM products WHERE id=$1 FOR UPDATE', [payload.id])
+        : { rows: [] };
+      data = existingProduct.rows[0]
+        ? await updateProduct(payload.id, payload || {}, userId, client)
+        : await createProduct(payload || {}, userId, client);
+    }
+    else if (entityType === 'customer') data = await createCustomer(payload || {}, client);
+    else if (entityType === 'product_update') {
+      // Phone edits only update product metadata. Windows owns stock; never
+      // accept a phone-side stock snapshot through this event type.
+      data = await updateProduct(payload.id, { ...payload, keepStock: true }, userId, client);
+    }
+    else if (entityType === 'customer_update') data = await updateCustomer(payload.id, payload, userId, client);
+    else if (entityType === 'sale') {
+      const { invoiceNumber: _ignoredInvoiceNumber, ...salePayload } = payload || {};
+      // The Windows database is authoritative: reject a sale if its current
+      // stock cannot cover the requested quantities; never invent stock.
+      data = await createSale({ ...salePayload, userId }, client);
+    } else if (entityType === 'customer_payment') {
+      data = await addCustomerPayment(payload.customerId, payload.amount, payload.note, userId, client, payload.paymentId || null);
+    } else if (entityType === 'return') {
+      data = await createReturn(payload.saleId, payload.items, payload.reason, userId, client, payload.returnId || null);
+    } else if (entityType === 'inventory_adjustment') {
+      data = await adjustStock(payload.productId, payload.quantity, payload.type, payload.note, userId, client);
+    } else if (entityType === 'expense') {
+      data = await createExpense(payload || {}, userId, client, { id: payload?.expenseId, createdAt: payload?.createdAt });
+    } else if (entityType === 'supplier') {
+      const result = await client.query(
+        `INSERT INTO suppliers(id,name,phone,active,created_by)
+         VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,true,$4)
+         ON CONFLICT(id) DO NOTHING RETURNING *`,
+        [payload.id || null, String(payload.name || '').trim(), payload.phone || null, userId]
+      );
+      data = result.rows[0] || (await client.query('SELECT * FROM suppliers WHERE id=$1',[payload.id])).rows[0];
+    } else if (entityType === 'supplier_debt') {
+      const supplier = (await client.query('SELECT id FROM suppliers WHERE id=$1 AND active=true FOR UPDATE',[payload.supplierId])).rows[0];
+      if (!supplier) throw Object.assign(new Error('المورد غير موجود.'),{statusCode:404});
+      const result = await client.query(
+        `INSERT INTO supplier_debts(id,supplier_id,amount,note,user_id)
+         VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5)
+         ON CONFLICT(id) DO NOTHING RETURNING *`,
+        [payload.id || null,payload.supplierId,Number(payload.amount),payload.note || null,userId]
+      );
+      data = result.rows[0] || (await client.query('SELECT * FROM supplier_debts WHERE id=$1',[payload.id])).rows[0];
+    } else if (entityType === 'supplier_payment') {
+      const supplier = (await client.query('SELECT id FROM suppliers WHERE id=$1 AND active=true FOR UPDATE',[payload.supplierId])).rows[0];
+      if (!supplier) throw Object.assign(new Error('المورد غير موجود.'),{statusCode:404});
+      const amount = Number(payload.amount);
+      const balance = (await client.query(`
+        SELECT COALESCE((SELECT SUM(amount) FROM supplier_debts WHERE supplier_id=$1 AND status='active'),0)
+             - COALESCE((SELECT SUM(amount) FROM supplier_payments WHERE supplier_id=$1 AND status='active'),0) AS balance
+      `,[payload.supplierId])).rows[0]?.balance;
+      if (amount > Number(balance || 0) + 0.0001) throw Object.assign(new Error('قيمة التسديد أكبر من الدين المتبقي.'),{statusCode:400});
+      const result = await client.query(
+        `INSERT INTO supplier_payments(id,supplier_id,amount,note,user_id)
+         VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5)
+         ON CONFLICT(id) DO NOTHING RETURNING *`,
+        [payload.id || null,payload.supplierId,amount,payload.note || null,userId]
+      );
+      data = result.rows[0] || (await client.query('SELECT * FROM supplier_payments WHERE id=$1',[payload.id])).rows[0];
+    } else if (entityType === 'favorite') {
+      data = await toggleFavorite(userId, payload.productId, client);
+    }
+
+    const entityId = data?.id ? String(data.id) : null;
+    await client.query(
+      `UPDATE sync_events SET status='applied',entity_id=$3,result=$4,applied_at=now() WHERE device_id=$1 AND operation_id=$2`,
+      [deviceId, operationId, entityId, JSON.stringify(data ?? null)]
+    );
+
+    return { ok: true, data: { applied: true, entity: data, entityId } };
+  });
+}
