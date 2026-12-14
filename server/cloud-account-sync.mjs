@@ -271,7 +271,7 @@ async function readSnapshotData() {
       (SELECT count(*)::int FROM expenses) AS expenses,
       (SELECT count(*)::int FROM categories) AS categories,
       (SELECT count(*)::int FROM units) AS units,
-      (SELECT count(*)::int FROM favorite_products f JOIN products p ON p.id=f.product_id) AS "favoriteProducts",
+      (SELECT count(*)::int FROM favorite_products) AS "favoriteProducts",
       (SELECT count(*)::int FROM cash_sessions) AS "cashSessions",
       (SELECT count(*)::int FROM cash_movements) AS "cashMovements",
       (SELECT count(*)::int FROM suppliers) AS suppliers,
