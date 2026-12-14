@@ -388,7 +388,7 @@ function recordSyncMonitor(entry){
   const row={device:'computer',at:new Date().toISOString(),...entry};
   const line=JSON.stringify(row);
   console.log('[BAZAAR-SYNC-MONITOR]',line);
-  try{fs.mkdirSync(syncMonitorDirectory,{recursive:true});fs.appendFileSync(syncMonitorFile,line+'\\n','utf8');}
+  try{fs.mkdirSync(syncMonitorDirectory,{recursive:true});fs.appendFileSync(syncMonitorFile,line+'\n','utf8');}
   catch(error){console.warn('[BAZAAR-SYNC-MONITOR] log_file_error:',error?.message||error);}
 }
 let cloudSyncBusy=false;
