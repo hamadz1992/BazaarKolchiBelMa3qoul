@@ -346,7 +346,7 @@ async function readSnapshotData() {
   };
   });
 }
-export async function syncCloudStoreSnapshot({ skipUnchanged = false } = {}) {
+async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
   // Checked before the cloud barrier: an unchanged store sends nothing at all.
   if (skipUnchanged && cloudConfig()) {
     const identity = await readLocalStoreIdentity();
@@ -372,6 +372,19 @@ export async function syncCloudStoreSnapshot({ skipUnchanged = false } = {}) {
     try { await signedCloudRequest('abort_snapshot', { bootstrapToken: token, storeId }); } catch { }
     throw error;
   }
+}
+
+let cloudSnapshotSyncInFlight = null;
+
+// Startup reconciliation and the periodic scheduler can overlap. Share one
+// in-flight snapshot so only one bootstrap barrier is opened per Windows DB.
+export function syncCloudStoreSnapshot(options = {}) {
+  if (cloudSnapshotSyncInFlight) return cloudSnapshotSyncInFlight;
+  const pending = performCloudStoreSnapshotSync(options);
+  cloudSnapshotSyncInFlight = pending.finally(() => {
+    cloudSnapshotSyncInFlight = null;
+  });
+  return cloudSnapshotSyncInFlight;
 }
 
 export async function listCloudDevices(ownerUserId) {
