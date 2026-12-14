@@ -364,9 +364,13 @@ async function uploadChanges(storeId) {
     changes, recordCounts: snapshot.recordCounts, serverTime: snapshot.serverTime,
     ...(canonical(previous.settings) === canonical(snapshot.settings) ? {} : { settings: snapshot.settings })
   });
-  cloudCopy = { storeId, version: Number(saved.snapshotVersion), snapshot };
+  const snapshotVersion = Number(saved.snapshotVersion);
+  if (!Number.isSafeInteger(snapshotVersion) || snapshotVersion <= 0) {
+    throw new Error('Cloud patch response is missing a valid snapshotVersion.');
+  }
+  cloudCopy = { storeId, version: snapshotVersion, snapshot };
   uploads.remember(snapshotFingerprint(storeId, snapshot));
-  return { synced: true, partial: true, storeId,
+  return { synced: true, partial: true, storeId, snapshotVersion, hasCloudCopy: true,
     counts: Object.fromEntries(Object.entries(changes).map(([name, change]) => [name, change.upsert.length + change.remove.length])) };
 }
 
@@ -413,10 +417,14 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
     await syncCloudEventsFromRelay({ throughSequence: startSequence });
     const snapshot = await readSnapshotData();
     const completed = await signedCloudRequest('complete_snapshot', { bootstrapToken: token, storeId, expectedSnapshotVersion, snapshot });
+    const snapshotVersion = Number(completed.snapshotVersion);
+    if (!Number.isSafeInteger(snapshotVersion) || snapshotVersion <= 0) {
+      throw new Error('Cloud complete_snapshot response is missing a valid snapshotVersion.');
+    }
     uploads.remember(snapshotFingerprint(storeId, snapshot));
-    cloudCopy = Number(completed.snapshotVersion) ? { storeId, version: Number(completed.snapshotVersion), snapshot: asSent(snapshot) } : null;
-    return { synced: true, kind: 'full', reason: fullReason, snapshotVersion: Number(completed.snapshotVersion || 0),
-      hasCloudCopy: Boolean(cloudCopy), storeId, relaySequence: Number(completed.relaySequence || 0),
+    cloudCopy = { storeId, version: snapshotVersion, snapshot: asSent(snapshot) };
+    return { synced: true, kind: 'full', reason: fullReason, snapshotVersion,
+      hasCloudCopy: true, storeId, relaySequence: Number(completed.relaySequence || 0),
       counts: { products: snapshot.products.length, customers: snapshot.customers.length, sales: snapshot.sales.length, expenses: snapshot.expenses.length } };
   } catch (error) {
     try { await signedCloudRequest('abort_snapshot', { bootstrapToken: token, storeId }); } catch { }
