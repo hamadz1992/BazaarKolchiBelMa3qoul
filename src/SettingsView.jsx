@@ -175,11 +175,6 @@ export default function SettingsView(){
         </div>
       </section>
 
-      <section className="settingsCard">
-        <div className="settingsCardHead"><ReceiptText/><div><h2>الفواتير</h2><p>النص الذي يظهر أسفل الفاتورة.</p></div></div>
-        <label className="wide invoiceFooter">نص أسفل الفاتورة<textarea value={form.invoiceFooter||''} onChange={e=>setForm(v=>({...v,invoiceFooter:e.target.value}))}/></label>
-      </section>
-
       <div className="settingsOperationalGrid">
         <section className="settingsCard stagnantSettingsCard">
           <div className="settingsCardHead"><Warehouse/><div><h2>تصريف المخزون الراكد</h2><p>إعداد مستقل يُحفظ مباشرة في PostgreSQL.</p></div></div>
