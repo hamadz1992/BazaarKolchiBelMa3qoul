@@ -449,3 +449,29 @@
     flex-direction:column;
   }
 }
+
+
+/* ترتيب بطاقات الإعدادات: معلومات المحل والتحديث في الأعلى، والمخزون أسفلها */
+.settingsGrid{
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  align-items:stretch !important;
+}
+.settingsGrid > .settingsCard:first-child,
+.settingsGrid > .updateCard{
+  grid-column:auto !important;
+  min-width:0;
+}
+.settingsGrid > .stagnantSettingsCard{
+  grid-column:1 / -1 !important;
+  width:100%;
+}
+@media(max-width:760px){
+  .settingsGrid{
+    grid-template-columns:1fr !important;
+  }
+  .settingsGrid > .settingsCard:first-child,
+  .settingsGrid > .updateCard,
+  .settingsGrid > .stagnantSettingsCard{
+    grid-column:1 !important;
+  }
+}
