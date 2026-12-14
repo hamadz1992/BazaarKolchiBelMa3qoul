@@ -403,7 +403,7 @@ async function runCloudSync(){
     if(events?.applied)recordSyncMonitor({stage:'relay_events_applied',count:Number(events.applied)||0,elapsedMs:Date.now()-startedAt});
     if(Date.now()-lastAccountSyncAt>=30*1000){await syncCloudAccounts();lastAccountSyncAt=Date.now();}
     const result=await syncCloudStoreSnapshot({skipUnchanged:true});
-    if(result?.synced)recordSyncMonitor({stage:'cloud_snapshot_uploaded',kind:result.partial?'delta':'full',counts:result.counts||{},elapsedMs:Date.now()-startedAt});
+    if(result?.synced)recordSyncMonitor({stage:'cloud_snapshot_uploaded',kind:result.partial?'delta':'full',reason:result.reason||null,snapshotVersion:Number(result.snapshotVersion||0),hasCloudCopy:result.hasCloudCopy??null,counts:result.counts||{},elapsedMs:Date.now()-startedAt});
   }catch(error){
     recordSyncMonitor({stage:'cloud_sync_failed',elapsedMs:Date.now()-startedAt,error:String(error?.message||error).slice(0,180)});
     console.error('[cloud-sync] sync failed:',error?.message||error);
