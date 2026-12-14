@@ -371,10 +371,13 @@ async function uploadChanges(storeId) {
 }
 
 async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
+  let fullReason = 'periodic_or_forced_full';
   // Checked before the cloud barrier: an unchanged store sends nothing at all.
   if (skipUnchanged && cloudConfig()) {
     const identity = await readLocalStoreIdentity();
-    if (identity.storeId) {
+    if (!identity.storeId) {
+      fullReason = 'missing_store_id';
+    } else {
       const fingerprint = snapshotFingerprint(identity.storeId, await readSnapshotData());
       if (uploads.isCurrent(fingerprint)) return { synced: false, unchanged: true };
       // Changed since the last upload: send only the difference. An unchanged
@@ -383,11 +386,21 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
         try {
           return await uploadChanges(identity.storeId);
         } catch (error) {
+          fullReason = 'delta_upload_failed: ' + String(error?.message || error).slice(0, 180);
+          console.warn('[BAZAAR-SYNC-MONITOR]', JSON.stringify({
+            device: 'computer', stage: 'delta_upload_fallback', reason: fullReason,
+            cloudCopyVersion: Number(cloudCopy?.version || 0), at: new Date().toISOString()
+          }));
           cloudCopy = null;
-          console.warn('[cloud-sync] partial upload refused, sending a full copy:', error?.message || error);
         }
+      } else if (!cloudCopy || cloudCopy.storeId !== identity.storeId) {
+        fullReason = 'cloud_copy_missing_or_store_mismatch';
+      } else if (uploads.matches(fingerprint)) {
+        fullReason = 'full_refresh_interval_elapsed';
       }
     }
+  } else if (!cloudConfig()) {
+    fullReason = 'cloud_not_configured';
   }
   const begun = await signedCloudRequest('begin_snapshot');
   if (begun.skipped) return begun;
@@ -402,7 +415,8 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
     const completed = await signedCloudRequest('complete_snapshot', { bootstrapToken: token, storeId, expectedSnapshotVersion, snapshot });
     uploads.remember(snapshotFingerprint(storeId, snapshot));
     cloudCopy = Number(completed.snapshotVersion) ? { storeId, version: Number(completed.snapshotVersion), snapshot: asSent(snapshot) } : null;
-    return { synced: true, storeId, relaySequence: Number(completed.relaySequence || 0),
+    return { synced: true, kind: 'full', reason: fullReason, snapshotVersion: Number(completed.snapshotVersion || 0),
+      hasCloudCopy: Boolean(cloudCopy), storeId, relaySequence: Number(completed.relaySequence || 0),
       counts: { products: snapshot.products.length, customers: snapshot.customers.length, sales: snapshot.sales.length, expenses: snapshot.expenses.length } };
   } catch (error) {
     try { await signedCloudRequest('abort_snapshot', { bootstrapToken: token, storeId }); } catch { }
