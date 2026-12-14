@@ -2,9 +2,9 @@ import React, { useEffect, useState } from "react";
 import { api, apiToken } from "./api-client.js";
 
 // Tells the PC user which products had wrong stock when a phone sale arrived.
-const SEEN_KEY = "bazaar_shortage_seen";
+// Dismissal is kept in memory only: after a restart, the last day is shown again.
+const SHOW_FOR_MS = 24 * 60 * 60 * 1000;
 const NOTE_PREFIX = "تسوية عجز";
-const readSeen = () => { try { return localStorage.getItem(SEEN_KEY) || ""; } catch { return ""; } };
 
 async function signedIn() {
   try {
@@ -16,7 +16,7 @@ async function signedIn() {
 
 export default function StockShortageAlert() {
   const [rows, setRows] = useState([]);
-  const [seen, setSeen] = useState(readSeen);
+  const [seen, setSeen] = useState("");
 
   useEffect(() => {
     let stopped = false;
@@ -35,13 +35,12 @@ export default function StockShortageAlert() {
     return () => { stopped = true; clearInterval(timer); };
   }, []);
 
-  const fresh = rows.filter(row => String(row.created_at) > seen);
+  const fresh = rows.filter(row => String(row.created_at) > seen && Date.now() - Date.parse(row.created_at) < SHOW_FOR_MS);
   if (!fresh.length) return null;
   const names = [...new Set(fresh.map(row => row.product_name))];
 
   const dismiss = () => {
     const latest = fresh.map(row => String(row.created_at)).sort().at(-1);
-    try { localStorage.setItem(SEEN_KEY, latest); } catch {}
     setSeen(latest);
   };
 
