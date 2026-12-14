@@ -98,7 +98,11 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
         : await createProduct(payload || {}, userId, client);
     }
     else if (entityType === 'customer') data = await createCustomer(payload || {}, client);
-    else if (entityType === 'product_update') data = await updateProduct(payload.id, payload, userId, client);
+    else if (entityType === 'product_update') {
+      // Phone edits only update product metadata. Windows owns stock; never
+      // accept a phone-side stock snapshot through this event type.
+      data = await updateProduct(payload.id, { ...payload, keepStock: true }, userId, client);
+    }
     else if (entityType === 'customer_update') data = await updateCustomer(payload.id, payload, userId, client);
     else if (entityType === 'sale') {
       const { invoiceNumber: _ignoredInvoiceNumber, ...salePayload } = payload || {};
