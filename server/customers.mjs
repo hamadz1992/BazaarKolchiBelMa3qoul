@@ -99,10 +99,11 @@ export async function setCustomerActive(id,active,userId,client=null){
 }
 
 
-export async function listDebtors(){
-  const customers=(await query(`SELECT id,name FROM customers WHERE active=true AND is_default=false ORDER BY name`)).rows;
+export async function listDebtors(client=null){
+  const db=client||{query};
+  const customers=(await db.query(`SELECT id,name FROM customers WHERE active=true AND is_default=false ORDER BY name`)).rows;
   const result=[];
-  for(const customer of customers){const balance=await getCustomerBalanceTx({query},customer.id);if(balance>0)result.push({...customer,balance});}
+  for(const customer of customers){const balance=await getCustomerBalanceTx(db,customer.id);if(balance>0)result.push({...customer,balance});}
   return result.sort((a,b)=>Number(b.balance)-Number(a.balance)||String(a.name).localeCompare(String(b.name)));
 }
 async function customerLedgerSnapshot(id, clientLike = null) {
