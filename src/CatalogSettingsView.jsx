@@ -4,7 +4,7 @@ import "./catalog.css";
 import { api, apiEnabled } from "./api-client.js";
 import { subscribeDataChanged, affectsDomains, DATA_DOMAINS, emitDataChanged } from "./data-events.js";
 
-function Manager({ type }) {
+function Manager({ type, embedded = false }) {
   const isCategories = type === "categories";
   const remote = apiEnabled();
   const [items, setItems] = useState([]);
@@ -77,8 +77,8 @@ function Manager({ type }) {
   };
 
   return (
-    <div className="catalogView" dir="rtl">
-      <div className="catalogHeader">
+    <div className={embedded ? "catalogView catalogManagerEmbedded" : "catalogView"} dir="rtl">
+      {!embedded && <div className="catalogHeader">
         <div className="catalogTitleRow">
           <button className="backToProducts" onClick={() => window.dispatchEvent(new CustomEvent("app:navigate", { detail: { key: "products" } }))}>
             <ArrowRight size={17} /> العودة إلى السلع
@@ -89,7 +89,8 @@ function Manager({ type }) {
           </div>
         </div>
         <span className="catalogIcon"><Icon size={24} /></span>
-      </div>
+      </div>}
+      {embedded && <h2 className="catalogEmbeddedTitle"><Icon size={20}/> {title}</h2>}
 
       {loadError && <div className="catalogError">{loadError}<button onClick={refresh}>إعادة المحاولة</button></div>}
 
@@ -126,4 +127,11 @@ export function CategoriesView() {
 
 export function UnitsView() {
   return <Manager type="units" />;
+}
+
+export function CatalogView() {
+  return <div className="catalogCombinedView" dir="rtl">
+    <div className="catalogCombinedHeading"><h1>التصنيفات والوحدات</h1><p>إدارة تصنيفات السلع ووحدات القياس من مكان واحد</p></div>
+    <div className="catalogCombinedGrid"><Manager type="categories" embedded /><Manager type="units" embedded /></div>
+  </div>;
 }
