@@ -61,6 +61,7 @@ export async function createSale(payload, client = null) {
       String((await client.query("SELECT nextval('invoice_number_seq') AS n")).rows[0].n).padStart(6, '0');
     let subtotal = 0;
     const normalized = [];
+    const requestedByProduct = new Map();
 
     for (const raw of payload.items) {
       const quantity = Number(raw.quantity);
@@ -92,11 +93,14 @@ export async function createSale(payload, client = null) {
       // The database is authoritative for regular product pricing.
       // Frontend-supplied price is ignored for normal products.
       const authoritativeUnitPrice = money(p.sale_price);
-      if (Number(p.current_stock) < quantity) {
+      const productKey = String(p.id);
+      const totalRequested = (requestedByProduct.get(productKey) || 0) + quantity;
+      if (Number(p.current_stock) < totalRequested) {
         const error = new Error(`المخزون غير كافٍ للمنتج: ${p.name}`);
         error.statusCode = 409;
         throw error;
       }
+      requestedByProduct.set(productKey, totalRequested);
 
       const lineTotal = money(authoritativeUnitPrice * quantity);
       subtotal += lineTotal;
