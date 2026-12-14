@@ -578,6 +578,7 @@ async function cloudBootstrap(req: Request) {
   if (sameAccess && Number.isSafeInteger(since) && meta && since >= meta.base && since <= Number(stored.snapshot_version)) {
     const out = data as Record<string, unknown>;
     const collections: Record<string, unknown> = {};
+    const omittedCollections: string[] = [];
     let deltaComplete = true;
     for (const name of COLLECTIONS) {
       if (name === "favoriteProducts") {
@@ -592,7 +593,7 @@ async function cloudBootstrap(req: Request) {
           remove: change.remove.filter((key: string) => key.startsWith(prefix)).map((key: string) => key.slice(prefix.length)),
           count: ownFavorites.length
         };
-        delete out.favorites;
+        omittedCollections.push("favorites");
         continue;
       }
       // Permission-denied collections are already empty in the full base and
@@ -602,9 +603,12 @@ async function cloudBootstrap(req: Request) {
       const change = changesSince(meta, snapshot[name] as unknown[], name, since);
       if (!change) { deltaComplete = false; break; }
       collections[name] = change;
-      delete out[name];
+      omittedCollections.push(name);
     }
-    if (deltaComplete) out.delta = { from: since, collections };
+    if (deltaComplete) {
+      for (const name of omittedCollections) delete out[name];
+      out.delta = { from: since, collections };
+    }
   }
   return json(200, { ok: true, data });
 }
