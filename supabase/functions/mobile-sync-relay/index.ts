@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { applyChanges, changesSince, COLLECTIONS, diffSnapshot, trackVersions } from "./snapshot-delta.js";
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const syncSecret = Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
@@ -355,19 +356,7 @@ async function beginSnapshot(req: Request, rawBody: string) {
     expectedSnapshotVersion:Number(row.expected_snapshot_version||0),storeId:store.store_id
   }});
 }
-async function completeSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
-  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
-  const token = String(body.bootstrapToken || ""), storeId = String(body.storeId || "");
-  const snapshot = body.snapshot && typeof body.snapshot === "object" ? body.snapshot as Record<string, unknown> : null;
-  const requiredSnapshotArrays = [
-    "products","customers","sales","expenses","returns","customerPayments","inventoryMovements",
-    "categories","units","favoriteProducts","payments","cashSessions","cashMovements","suppliers",
-    "supplierDebts","supplierPayments","saleRevisions","productBarcodes"
-  ];
-  if (!token || !isUuidV4(storeId) || !snapshot ||
-      !requiredSnapshotArrays.every(k => Array.isArray(snapshot[k]))) {
-    return json(400, { ok: false, error: "محتوى النسخة السحابية غير مكتمل؛ لن نعتمد لقطة ناقصة." });
-  }
+function snapshotCountError(snapshot: Record<string, unknown>): string | null {
   // Product rows are the catalogue source of truth for mobile bootstrap.
   // Refuse snapshots whose independently queried local count does not match
   // the transmitted array; never mark a partial catalogue as complete.
@@ -386,14 +375,14 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
     const expected = Number(recordCounts?.[countKey]);
     const actual = (snapshot[field] as unknown[]).length;
     if (!Number.isSafeInteger(expected) || expected < 0 || expected !== actual) {
-      return json(400, { ok: false, error: `عدد سجلات ${field} لا يطابق قاعدة بيانات Windows.` });
+      return `عدد سجلات ${field} لا يطابق قاعدة بيانات Windows.`;
     }
   }
   const expectedSaleItems = Number(recordCounts?.saleItems);
   const actualSaleItems = (snapshot.sales as Record<string, unknown>[]).reduce((total, sale) =>
     total + (Array.isArray(sale.items) ? sale.items.length : 0), 0);
   if (!Number.isSafeInteger(expectedSaleItems) || expectedSaleItems < 0 || expectedSaleItems !== actualSaleItems) {
-    return json(400, { ok: false, error: "عدد عناصر الفواتير لا يطابق قاعدة بيانات Windows." });
+    return "عدد عناصر الفواتير لا يطابق قاعدة بيانات Windows.";
   }
   const expectedNestedCounts: Record<string, { countKey: string; actual: number }> = {
     returnItems: {
@@ -410,9 +399,26 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
   for (const [field, check] of Object.entries(expectedNestedCounts)) {
     const expected = Number(recordCounts?.[check.countKey]);
     if (!Number.isSafeInteger(expected) || expected < 0 || expected !== check.actual) {
-      return json(400, { ok: false, error: `عدد سجلات ${field} لا يطابق قاعدة بيانات Windows.` });
+      return `عدد سجلات ${field} لا يطابق قاعدة بيانات Windows.`;
     }
   }
+  return null;
+}
+async function completeSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
+  const token = String(body.bootstrapToken || ""), storeId = String(body.storeId || "");
+  const snapshot = body.snapshot && typeof body.snapshot === "object" ? body.snapshot as Record<string, unknown> : null;
+  const requiredSnapshotArrays = [
+    "products","customers","sales","expenses","returns","customerPayments","inventoryMovements",
+    "categories","units","favoriteProducts","payments","cashSessions","cashMovements","suppliers",
+    "supplierDebts","supplierPayments","saleRevisions","productBarcodes"
+  ];
+  if (!token || !isUuidV4(storeId) || !snapshot ||
+      !requiredSnapshotArrays.every(k => Array.isArray(snapshot[k]))) {
+    return json(400, { ok: false, error: "محتوى النسخة السحابية غير مكتمل؛ لن نعتمد لقطة ناقصة." });
+  }
+  const countError = snapshotCountError(snapshot);
+  if (countError) return json(400, { ok: false, error: countError });
   const store = await resolveWindowsStore(body);
   if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
   let expectedSnapshotVersion = Number(body.expectedSnapshotVersion);
@@ -429,11 +435,16 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
   if (!Number.isSafeInteger(expectedSnapshotVersion) || expectedSnapshotVersion < 0) {
     return json(400, { ok: false, error: "إصدار النسخة الأساسية غير صالح." });
   }
+  // Remember which rows this upload changes, so phones download only those.
+  // The commit below fails if the stored version is no longer this base.
+  const { data: oldSnapshot } = await db.from("cloud_store_snapshots").select("snapshot_version,payload").eq("store_id", storeId).maybeSingle();
+  const before = oldSnapshot?.payload as Record<string, any> | undefined;
+  const delta = trackVersions(before?.delta, before ? diffSnapshot(before, snapshot) : {}, expectedSnapshotVersion + 1);
   const { data: committed, error: commitError } = await db.rpc("commit_mobile_bootstrap_snapshot", {
     p_store_id: storeId,
     p_bootstrap_token: token,
     p_expected_snapshot_version: expectedSnapshotVersion,
-    p_snapshot: snapshot
+    p_snapshot: { ...snapshot, delta }
   });
   if (commitError) {
     const stale = String(commitError.message || "").includes("STALE_SNAPSHOT_BASE");
@@ -449,6 +460,39 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
     relaySequence: Number(done?.relay_sequence || 0),
     snapshotVersion: Number(done?.snapshot_version || 0)
   } });
+}
+// Windows sends only what changed since the version it last uploaded.
+async function patchSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
+  const store = await resolveWindowsStore(body);
+  if (!store || String(store.store_id) !== String(body.storeId || "")) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
+  const baseVersion = Number(body.baseVersion);
+  const changes = body.changes && typeof body.changes === "object" ? body.changes as Record<string, unknown> : null;
+  if (!Number.isSafeInteger(baseVersion) || !changes) return json(400, { ok: false, error: "بيانات التغييرات غير صالحة." });
+  const { data: stored } = await db.from("cloud_store_snapshots").select("snapshot_version,payload").eq("store_id", store.store_id).maybeSingle();
+  const old = stored?.payload as Record<string, any> | undefined;
+  // Any mismatch makes Windows fall back to a full upload.
+  if (!old || old.relaySnapshot?.complete !== true || Number(stored?.snapshot_version) !== baseVersion) {
+    return json(409, { ok: false, error: "النسخة السحابية تغيرت؛ يلزم رفع كامل." });
+  }
+  const next: Record<string, unknown> = applyChanges(old, changes);
+  next.recordCounts = body.recordCounts;
+  if (body.settings !== undefined) next.settings = body.settings;
+  if (typeof body.serverTime === "string") next.serverTime = body.serverTime;
+  const countError = snapshotCountError(next);
+  if (countError) return json(409, { ok: false, error: countError });
+  const version = baseVersion + 1;
+  next.delta = trackVersions(old.delta, changes, version);
+  const { data: state } = await db.from("cloud_store_sync_state").select("last_applied_sequence").eq("store_id", store.store_id).maybeSingle();
+  const sequence = Math.max(Number(old.relaySnapshot.sequence || 0),
+    Math.min(Number(body.relaySequence || 0), Number(state?.last_applied_sequence || 0)));
+  next.relaySnapshot = { ...old.relaySnapshot, sequence, createdAt: new Date().toISOString() };
+  const { data: saved, error } = await db.from("cloud_store_snapshots")
+    .update({ payload: next, snapshot_version: version, updated_at: new Date().toISOString() })
+    .eq("store_id", store.store_id).eq("snapshot_version", baseVersion).select("snapshot_version");
+  if (error) return json(503, { ok: false, error: "تعذر حفظ تغييرات النسخة السحابية." });
+  if (!saved?.length) return json(409, { ok: false, error: "النسخة السحابية تغيرت؛ يلزم رفع كامل." });
+  return json(200, { ok: true, data: { snapshotVersion: version } });
 }
 async function abortSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
@@ -479,7 +523,7 @@ async function cloudBootstrap(req: Request) {
       return json(200, { ok: true, data: { unchanged: true } });
     }
   }
-  const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload,updated_at")
+  const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload,updated_at,snapshot_version")
     .eq("store_id", session.store_id).maybeSingle();
   if (error || !stored?.payload || stored.payload?.relaySnapshot?.complete !== true) return json(503, { ok: false, error: "لم تكتمل مزامنة بيانات المتجر السحابية بعد." });
   const permissions = session.permissions as string[];
@@ -495,6 +539,7 @@ async function cloudBootstrap(req: Request) {
   const data = {
     serverTime: new Date().toISOString(),
     snapshotKey: snapshotKey(stored.updated_at, session.accountId, permissions),
+    snapshotVersion: Number(stored.snapshot_version),
     since: snapshot.since ?? null,
     relaySnapshot: snapshot.relaySnapshot,
     fullSyncRequired: incrementalRequest,
@@ -524,6 +569,22 @@ async function cloudBootstrap(req: Request) {
     user: { id: session.accountId, username: session.username, name: session.displayName },
     permissions
   };
+  // A phone that already holds an earlier version gets only the changed rows.
+  // It must be the same account with the same permissions.
+  const sameAccess = known?.endsWith(snapshotKey("", session.accountId, permissions)) === true;
+  const since = Number(requestUrl.searchParams.get("delta") || Number.NaN);
+  const meta = (snapshot as Record<string, any>).delta;
+  if (sameAccess && Number.isSafeInteger(since) && meta && since >= meta.base && since <= Number(stored.snapshot_version)) {
+    const out = data as Record<string, unknown>;
+    const collections: Record<string, unknown> = {};
+    for (const name of COLLECTIONS) {
+      // Only rows this account may see are the stored arrays themselves.
+      if (out[name] !== snapshot[name] || !Array.isArray(snapshot[name])) continue;
+      collections[name] = changesSince(meta, snapshot[name] as unknown[], name, since);
+      delete out[name];
+    }
+    out.delta = { from: since, collections };
+  }
   return json(200, { ok: true, data });
 }
 
@@ -814,6 +875,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === "sync_accounts") return await syncAccounts(body, req, raw);
   if (action === "begin_snapshot") return await beginSnapshot(req, raw);
   if (action === "complete_snapshot") return await completeSnapshot(body, req, raw);
+  if (action === "patch_snapshot") return await patchSnapshot(body, req, raw);
   if (action === "abort_snapshot") return await abortSnapshot(body, req, raw);
   if (action === "pull_windows_events") return await pullWindowsEvents(body, req, raw);
   if (action === "ack_windows_events") return await ackWindowsEvents(body, req, raw);

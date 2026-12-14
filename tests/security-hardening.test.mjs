@@ -190,8 +190,8 @@ test('Supabase relay updates are normalized into authorized Windows product and 
 test('Windows desktop polls relay events every 5 seconds and reconciles snapshots every 30 seconds', () => {
   assert.match(server, /syncCloudEventsFromRelay\(\)/);
   assert.match(server, /syncCloudStoreSnapshot\(\)/);
-  assert.match(server, /setInterval\(\(\)=>\{void runCloudEventSync\(\);\},5\*1000\)/);
-  assert.match(server, /setInterval\(\(\)=>\{void runCloudSnapshotSync\(\);\},30\*1000\)/);
+  assert.match(server, /setInterval\(\(\)=>\{void runCloudSync\(\);\},5\*1000\)/);
+  assert.match(server, /syncCloudEventsFromRelay\(\);[\s\S]*?syncCloudAccounts\(\);[\s\S]*?syncCloudStoreSnapshot\(\{skipUnchanged:true\}\)/);
   assert.match(server, /if\(cloudSyncBusy\)return/);
   assert.doesNotMatch(server, /5\*60\*1000/);
 });
@@ -266,4 +266,24 @@ test('phone expenses are relayed and applied once under the phone id', () => {
   assert.match(read('../supabase/functions/mobile-sync-relay/index.ts'), /expense: \["expense\.created"\]/);
   assert.match(read('../server/cloud-account-sync.mjs'), /expenseId: expense\.id/);
   assert.match(read('../server/expenses.mjs'), /ON CONFLICT\(id\) DO NOTHING/);
+});
+
+test('only changed rows travel: PC diff, cloud merge and versions agree', async () => {
+  const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+  assert.equal(read('server/snapshot-delta.mjs'), read('supabase/functions/mobile-sync-relay/snapshot-delta.js'));
+  const { applyChanges, canonical, changesSince, diffSnapshot, trackVersions } = await import('../server/snapshot-delta.mjs');
+  const first = { products: [{ id: 'a', current_stock: 5 }, { id: 'b', current_stock: 1 }], sales: [] };
+  // The cloud database returns keys in another order; that is not a change.
+  assert.deepEqual(diffSnapshot({ products: [{ current_stock: 5, id: 'a' }] }, { products: [{ id: 'a', current_stock: 5 }] }), {});
+  const second = { products: [{ id: 'a', current_stock: 4 }, { id: 'c', current_stock: 2 }], sales: [{ id: 's1' }] };
+  const changes = diffSnapshot(first, second);
+  assert.deepEqual(changes.products.upsert.map(row => row.id), ['a', 'c']);
+  assert.deepEqual(changes.products.remove, ['b']);
+  const merged = applyChanges(first, changes);
+  assert.equal(canonical([merged.products, merged.sales]), canonical([second.products, second.sales]));
+  const meta = trackVersions(trackVersions(null, {}, 7), changes, 8);
+  const since7 = changesSince(meta, merged.products, 'products', 7);
+  assert.deepEqual([since7.upsert.length, since7.remove, since7.count], [2, ['b'], 2]);
+  assert.deepEqual(changesSince(meta, merged.products, 'products', 8), { upsert: [], remove: [], count: 2 });
+  assert.equal(changesSince(meta, merged.products, 'products', 6), null);
 });

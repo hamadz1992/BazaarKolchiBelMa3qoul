@@ -10,12 +10,15 @@ import { getSettings } from './settings.mjs';
 import { applySyncOperation, SYNC_PERMISSIONS } from './sync.mjs';
 import { getUserPermissions } from './auth.mjs';
 import { createUploadTracker, snapshotFingerprint } from './snapshot-change.mjs';
+import { canonical, diffSnapshot } from './snapshot-delta.mjs';
 
 function isUuidV4(value) {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 const CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
 const uploads = createUploadTracker();
+// What the cloud holds, as far as this process knows: the base for sending changes only.
+let cloudCopy = null;
 function cloudConfig() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const secret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
@@ -172,10 +175,11 @@ function normalizeRelayOperation(event) {
 }
 
 export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) {
-  let applied = 0, pages = 0, hasMore = false;
+  let applied = 0, pages = 0, hasMore = false, lastSequence = 0;
   while (pages < 25) {
     const pulled = await signedCloudRequest('pull_windows_events', { limit: 100, throughSequence });
     if (pulled.skipped) return pulled;
+    lastSequence = Math.max(lastSequence, Number(pulled.after || 0));
     const events = Array.isArray(pulled.events) ? pulled.events : [];
     if (!events.length) break;
     for (const event of events) {
@@ -198,13 +202,14 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
       const ack = await signedCloudRequest('ack_windows_events', { sequence: Number(event.sequence) });
       if (ack.skipped) throw new Error('Cloud relay acknowledgement was skipped.');
       applied++;
+      lastSequence = Math.max(lastSequence, Number(event.sequence));
     }
     pages++;
     hasMore = events.length === 100;
     if (!hasMore) break;
   }
   if (hasMore) throw new Error('Cloud relay backlog exceeds 2500 events; snapshot is paused until the backlog is drained.');
-  return { applied, pages };
+  return { applied, pages, lastSequence };
 }
 async function readSnapshotData() {
   return withTransaction(async client => {
@@ -346,12 +351,42 @@ async function readSnapshotData() {
   };
   });
 }
+// Exactly what would go over the wire, so later comparisons are like for like.
+const asSent = value => JSON.parse(JSON.stringify(value));
+
+async function uploadChanges(storeId) {
+  const drained = await syncCloudEventsFromRelay();
+  const snapshot = asSent(await readSnapshotData());
+  const previous = cloudCopy.snapshot;
+  const changes = diffSnapshot(previous, snapshot);
+  const saved = await signedCloudRequest('patch_snapshot', {
+    storeId, baseVersion: cloudCopy.version, relaySequence: drained.lastSequence || 0,
+    changes, recordCounts: snapshot.recordCounts, serverTime: snapshot.serverTime,
+    ...(canonical(previous.settings) === canonical(snapshot.settings) ? {} : { settings: snapshot.settings })
+  });
+  cloudCopy = { storeId, version: Number(saved.snapshotVersion), snapshot };
+  uploads.remember(snapshotFingerprint(storeId, snapshot));
+  return { synced: true, partial: true, storeId,
+    counts: Object.fromEntries(Object.entries(changes).map(([name, change]) => [name, change.upsert.length + change.remove.length])) };
+}
+
 async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
   // Checked before the cloud barrier: an unchanged store sends nothing at all.
   if (skipUnchanged && cloudConfig()) {
     const identity = await readLocalStoreIdentity();
-    if (identity.storeId && uploads.isCurrent(snapshotFingerprint(identity.storeId, await readSnapshotData()))) {
-      return { synced: false, unchanged: true };
+    if (identity.storeId) {
+      const fingerprint = snapshotFingerprint(identity.storeId, await readSnapshotData());
+      if (uploads.isCurrent(fingerprint)) return { synced: false, unchanged: true };
+      // Changed since the last upload: send only the difference. An unchanged
+      // but old copy falls through to the periodic full upload.
+      if (cloudCopy?.storeId === identity.storeId && !uploads.matches(fingerprint)) {
+        try {
+          return await uploadChanges(identity.storeId);
+        } catch (error) {
+          cloudCopy = null;
+          console.warn('[cloud-sync] partial upload refused, sending a full copy:', error?.message || error);
+        }
+      }
     }
   }
   const begun = await signedCloudRequest('begin_snapshot');
@@ -366,6 +401,7 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
     const snapshot = await readSnapshotData();
     const completed = await signedCloudRequest('complete_snapshot', { bootstrapToken: token, storeId, expectedSnapshotVersion, snapshot });
     uploads.remember(snapshotFingerprint(storeId, snapshot));
+    cloudCopy = Number(completed.snapshotVersion) ? { storeId, version: Number(completed.snapshotVersion), snapshot: asSent(snapshot) } : null;
     return { synced: true, storeId, relaySequence: Number(completed.relaySequence || 0),
       counts: { products: snapshot.products.length, customers: snapshot.customers.length, sales: snapshot.sales.length, expenses: snapshot.expenses.length } };
   } catch (error) {
