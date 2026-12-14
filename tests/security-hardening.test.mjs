@@ -17,6 +17,7 @@ const expenses = fs.readFileSync(path.join(root, 'server', 'expenses.mjs'), 'utf
 const cloudSync = fs.readFileSync(path.join(root, 'server', 'cloud-account-sync.mjs'), 'utf8');
 const sync = fs.readFileSync(path.join(root, 'server', 'sync.mjs'), 'utf8');
 const relayFunction = fs.readFileSync(path.join(root, 'supabase', 'functions', 'mobile-sync-relay', 'index.ts'), 'utf8');
+const snapshotValidation = fs.readFileSync(path.join(root, 'supabase', 'functions', 'mobile-sync-relay', 'snapshot-validation.ts'), 'utf8');
 
 test('Electron main and POS windows are sandboxed', () => {
   assert.match(main, /contextIsolation:\s*true/);
@@ -252,4 +253,110 @@ test('an unchanged store snapshot is not uploaded again until it expires', async
   uploads.remember(first, 0);
   assert.equal(uploads.isCurrent(first, 1000), true);
   assert.equal(uploads.isCurrent(first, SNAPSHOT_MAX_AGE_MS), false);
+});
+
+
+test('cloud store identity supports multiple independent Windows installations without replacing the store identity', () => {
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202612130002_cloud_installation_registry.sql'), 'utf8');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.cloud_installations/);
+  assert.match(migration, /installation_id uuid PRIMARY KEY/);
+  assert.match(migration, /store_id uuid NOT NULL REFERENCES public\.cloud_stores/);
+  assert.match(migration, /INSERT INTO public\.cloud_installations[\s\S]*FROM public\.cloud_stores[\s\S]*ON CONFLICT \(installation_id\) DO NOTHING/);
+  assert.match(relayFunction, /\.from\("cloud_installations"\)/);
+  assert.match(relayFunction, /String\(installation\.store_id\) !== String\(store\.store_id\)/);
+  assert.match(relayFunction, /A second Windows installation joins the existing store/);
+  assert.doesNotMatch(relayFunction, /update\(\{ installation_id: installationId/);
+});
+
+test('device-local cloud credentials are modeled separately from store-wide accounts', () => {
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202612130002_cloud_installation_registry.sql'), 'utf8');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.cloud_installation_accounts/);
+  assert.match(migration, /PRIMARY KEY \(store_id, installation_id, source_user_id\)/);
+  assert.match(migration, /cloud_installation_accounts_username_unique/);
+  assert.match(migration, /lower\(username\)/);
+  assert.match(migration, /password_hash text NOT NULL/);
+  assert.match(migration, /REVOKE ALL[\s\S]*FROM anon, authenticated/);
+});
+
+
+test('Windows account sync is isolated by installation and cannot overwrite another device password', () => {
+  const accountSync = relayFunction.slice(relayFunction.indexOf('async function syncAccounts('), relayFunction.indexOf('async function authenticatedSession('));
+  assert.match(accountSync, /\.from\("cloud_installations"\)/);
+  assert.match(accountSync, /\.eq\("installation_id",installationId\)/);
+  assert.match(accountSync, /installation\.store_id\)!==String\(store\.store_id/);
+  assert.match(accountSync, /\.from\("cloud_installation_accounts"\)\.upsert\(rows,\{onConflict:"store_id,installation_id,source_user_id"\}\)/);
+  assert.match(accountSync, /\.eq\("installation_id",installationId\)\.in\("source_user_id",removedIds\)/);
+  assert.match(accountSync, /\.from\("cloud_accounts"\)\.upsert\(bootstrapRows,\{onConflict:"source_user_id",ignoreDuplicates:true\}\)/);
+  assert.doesNotMatch(accountSync, /\.from\("cloud_accounts"\)\.update\(/);
+  assert.doesNotMatch(accountSync, /\.from\("cloud_sessions"\)/);
+});
+
+
+test('Android login, refresh and password changes use credentials scoped to the same installation', () => {
+  const login = relayFunction.slice(relayFunction.indexOf('async function login('), relayFunction.indexOf('async function refresh('));
+  const refresh = relayFunction.slice(relayFunction.indexOf('async function refresh('), relayFunction.indexOf('async function me('));
+  const auth = relayFunction.slice(relayFunction.indexOf('async function authenticatedSession('), relayFunction.indexOf('async function appendEvent('));
+  const changePassword = relayFunction.slice(relayFunction.indexOf('async function changeDevicePassword('), relayFunction.indexOf('async function me('));
+  assert.match(login, /\.from\("cloud_installation_accounts"\)/);
+  assert.match(login, /\.eq\("installation_id",deviceId\)/);
+  assert.match(login, /const account=deviceAccount\|\|bootstrapAccount/);
+  assert.match(login, /platform:"android"/);
+  assert.match(login, /\.from\("cloud_installation_accounts"\)\.upsert/);
+  assert.match(refresh, /\.eq\("installation_id",session\.device_id\)/);
+  assert.match(auth, /\.eq\("installation_id",session\.device_id\)/);
+  assert.match(changePassword, /\.eq\("installation_id",session\.device_id\)/);
+  assert.match(changePassword, /password_hash:hashPassword\(password\)/);
+});
+
+test('Android device password accepts only 4 to 15 decimal digits', () => {
+  const changePassword = relayFunction.slice(
+    relayFunction.indexOf('async function changeDevicePassword('),
+    relayFunction.indexOf('async function me(')
+  );
+  assert.ok(changePassword.includes('if(!/^\\d{4,15}$/.test(password))'));
+  assert.doesNotMatch(changePassword, /\\\\d\{4,15\}/);
+});
+
+
+test('Android refresh and authenticated requests require the installation-scoped account; legacy credentials are login-bootstrap only', () => {
+  const refresh = relayFunction.slice(relayFunction.indexOf('async function refresh('), relayFunction.indexOf('async function changeDevicePassword('));
+  const authenticated = relayFunction.slice(relayFunction.indexOf('async function authenticatedSession('), relayFunction.indexOf('async function appendEvent('));
+  const login = relayFunction.slice(relayFunction.indexOf('async function login('), relayFunction.indexOf('async function refresh('));
+  assert.match(refresh, /from\("cloud_installation_accounts"\)/);
+  assert.doesNotMatch(refresh, /from\("cloud_accounts"\)/);
+  assert.match(authenticated, /from\("cloud_installation_accounts"\)/);
+  assert.doesNotMatch(authenticated, /from\("cloud_accounts"\)/);
+  assert.match(login, /const account=deviceAccount\|\|bootstrapAccount/);
+  assert.ok(login.indexOf('knownInstallationError') < login.indexOf('from("cloud_devices")'));
+  assert.ok(login.indexOf('deviceStatus!=="approved"') < login.indexOf('if(!knownInstallation){'));
+});
+
+
+test('Windows relay uses a secure per-installation HMAC credential and replay nonce', () => {
+  assert.match(cloudSync, /BAZAAR_INSTALLATION_SYNC_SECRET/);
+  assert.match(cloudSync, /X-Bazaar-Installation-Signature/);
+  assert.match(cloudSync, /X-Bazaar-Bootstrap-Signature/);
+  assert.match(cloudSync, /legacyMessage = timestamp \+ '\.' \+ body/);
+  assert.match(cloudSync, /X-Bazaar-Nonce/);
+  assert.match(cloudSync, /crypto\.createHash\('sha256'\)\.update\(config\.installationSecret/);
+  assert.match(main, /safeStorage\.encryptString\(secret\)/);
+  assert.match(main, /safeStorage\.decryptString\(fs\.readFileSync\(file\)\)/);
+  assert.match(main, /crypto\.randomBytes\(32\)\.toString\('base64url'\)/);
+  assert.match(relayFunction, /installation_hmac_key/);
+  assert.match(relayFunction, /cloud_installation_request_nonces/);
+  assert.match(relayFunction, /Backward compatibility: allow the previous desktop build to keep syncing/);
+  assert.match(relayFunction, /timestamp \+ "\." \+ nonce \+ "\." \+ rawBody/);
+});
+
+
+test('full cloud snapshot rejects duplicate identifiers and orphaned business references before saving', () => {
+  assert.match(snapshotValidation, /export function validateSnapshotIntegrity\(snapshot: Record<string, unknown>\)/);
+  assert.match(snapshotValidation, /مرجع تصنيف أو وحدة غير موجود لسلعة/);
+  assert.match(snapshotValidation, /مرجع فاتورة غير موجود في تسديد/);
+  assert.match(snapshotValidation, /const payments = ids\("payments", rows\("payments"\)\)/);
+  assert.match(snapshotValidation, /باركود مكرر أو مرتبط بسلعة غير موجودة/);
+  assert.match(snapshotValidation, /مرجع عنصر فاتورة غير موجود في الإرجاع/);
+  assert.match(snapshotValidation, /مرجع مورد غير موجود في دين مورد/);
+  assert.match(snapshotValidation, /const requires = \(set: Set<string> \| null, value: unknown\)/);
+  assert.match(relayFunction, /const integrityError = validateSnapshotIntegrity\(snapshot\)/);
 });

@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/supabase-cloud-username-auth
+      - feat/device-scoped-store-installations
     paths:
       - 'server/**'
       - 'database/migrations/**'
