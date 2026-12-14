@@ -94,7 +94,7 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
         ? await client.query('SELECT id FROM products WHERE id=$1 FOR UPDATE', [payload.id])
         : { rows: [] };
       data = existingProduct.rows[0]
-        ? await updateProduct(payload.id, payload || {}, userId, client)
+        ? await updateProduct(payload.id, { ...(payload || {}), keepStock: true }, userId, client)
         : await createProduct(payload || {}, userId, client);
     }
     else if (entityType === 'customer') data = await createCustomer(payload || {}, client);
