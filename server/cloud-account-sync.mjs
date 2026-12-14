@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { query } from './db.mjs';
+import { query, withTransaction } from './db.mjs';
 import { listProducts } from './products.mjs';
 import { listCustomers, listDebtors } from './customers.mjs';
 import { listSales } from './sales.mjs';
@@ -207,37 +207,40 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
   return { applied, pages };
 }
 async function readSnapshotData() {
-  const [
+  return withTransaction(async client => {
+    await client.run('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const run = (sql, params) => client.run(sql, params);
+    const [
     serverTime, products, productCount, customers, salesRows, expenses, returns,
     customerPayments, inventoryMovements, categories, units, settings,
     favoriteProducts, payments, cashSessions, cashMovements, suppliers,
     supplierDebts, supplierPayments, saleRevisions, productBarcodes
   ] = await Promise.all([
-    query('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
-    listProducts({ search: '', includeInactive: true }),
-    query('SELECT count(*)::int AS total FROM products').then(r => Number(r.rows[0]?.total ?? -1)),
-    query('SELECT * FROM customers ORDER BY created_at,id').then(r => r.rows),
-    query(`SELECT s.*,COALESCE(c.name,'زبون') AS customer_name,COALESCE(c.is_default,true) AS customer_is_default
+    run('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
+    listProducts({ search: '', includeInactive: true }, client),
+    run('SELECT count(*)::int AS total FROM products').then(r => Number(r.rows[0]?.total ?? -1)),
+    run('SELECT * FROM customers ORDER BY created_at,id').then(r => r.rows),
+    run(`SELECT s.*,COALESCE(c.name,'زبون') AS customer_name,COALESCE(c.is_default,true) AS customer_is_default
       FROM sales s LEFT JOIN customers c ON c.id=s.customer_id ORDER BY s.created_at,s.id`).then(r => r.rows),
-    query('SELECT * FROM expenses ORDER BY created_at,id').then(r => r.rows),
-    query(`SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items
+    run('SELECT * FROM expenses ORDER BY created_at,id').then(r => r.rows),
+    run(`SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items
       FROM returns r ORDER BY r.created_at,r.id`).then(r => r.rows),
-    query(`SELECT cp.*,COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sale_id) FROM customer_payment_allocations a WHERE a.customer_payment_id=cp.id),'[]'::jsonb) AS allocations
+    run(`SELECT cp.*,COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sale_id) FROM customer_payment_allocations a WHERE a.customer_payment_id=cp.id),'[]'::jsonb) AS allocations
       FROM customer_payments cp ORDER BY cp.created_at,cp.id`).then(r => r.rows),
-    query(`SELECT sm.*,p.name AS product_name,p.barcode FROM stock_movements sm
+    run(`SELECT sm.*,p.name AS product_name,p.barcode FROM stock_movements sm
       LEFT JOIN products p ON p.id=sm.product_id ORDER BY sm.created_at,sm.id`).then(r => r.rows),
-    query('SELECT * FROM categories ORDER BY name,id').then(r => r.rows),
-    query('SELECT * FROM units ORDER BY name,id').then(r => r.rows),
-    getSettings(),
-    query('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id ORDER BY f.created_at,f.user_id,f.product_id').then(r => r.rows),
-    query('SELECT * FROM payments ORDER BY created_at,id').then(r => r.rows),
-    query('SELECT * FROM cash_sessions ORDER BY opened_at,id').then(r => r.rows),
-    query('SELECT * FROM cash_movements ORDER BY created_at,id').then(r => r.rows),
-    query('SELECT * FROM suppliers ORDER BY created_at,id').then(r => r.rows),
-    query('SELECT * FROM supplier_debts ORDER BY created_at,id').then(r => r.rows),
-    query('SELECT * FROM supplier_payments ORDER BY created_at,id').then(r => r.rows),
-    query('SELECT * FROM sale_revisions ORDER BY created_at,id').then(r => r.rows),
-    query('SELECT * FROM product_barcodes ORDER BY product_id,barcode').then(r => r.rows)
+    run('SELECT * FROM categories ORDER BY name,id').then(r => r.rows),
+    run('SELECT * FROM units ORDER BY name,id').then(r => r.rows),
+    getSettings(client),
+    run('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id ORDER BY f.created_at,f.user_id,f.product_id').then(r => r.rows),
+    run('SELECT * FROM payments ORDER BY created_at,id').then(r => r.rows),
+    run('SELECT * FROM cash_sessions ORDER BY opened_at,id').then(r => r.rows),
+    run('SELECT * FROM cash_movements ORDER BY created_at,id').then(r => r.rows),
+    run('SELECT * FROM suppliers ORDER BY created_at,id').then(r => r.rows),
+    run('SELECT * FROM supplier_debts ORDER BY created_at,id').then(r => r.rows),
+    run('SELECT * FROM supplier_payments ORDER BY created_at,id').then(r => r.rows),
+    run('SELECT * FROM sale_revisions ORDER BY created_at,id').then(r => r.rows),
+    run('SELECT * FROM product_barcodes ORDER BY product_id,barcode').then(r => r.rows)
   ]);
 
   if (!Number.isSafeInteger(productCount) || productCount < 0 || products.length !== productCount) {
@@ -246,7 +249,7 @@ async function readSnapshotData() {
 
   const saleIds = salesRows.map(row => row.id);
   const saleItems = saleIds.length
-    ? (await query(`SELECT id,sale_id,product_id,product_name AS name,barcode,unit_price AS price,
+    ? (await run(`SELECT id,sale_id,product_id,product_name AS name,barcode,unit_price AS price,
         purchase_price,quantity,line_total,item_type
       FROM sale_items WHERE sale_id=ANY($1::uuid[]) ORDER BY sale_id,id`, [saleIds])).rows
     : [];
@@ -281,11 +284,12 @@ async function readSnapshotData() {
 
   return {
     serverTime: new Date(serverTime).toISOString(), since: null, fullSyncRequired: false,
-    products, customers, sales, debtors: await listDebtors(), expenses,
+    products, customers, sales, debtors: await listDebtors(client), expenses,
     favorites: [], favoriteProducts, returns, customerPayments, inventoryMovements,
     categories, units, settings, payments, cashSessions, cashMovements, suppliers,
     supplierDebts, supplierPayments, saleRevisions, productBarcodes, recordCounts
   };
+  });
 }
 export async function syncCloudStoreSnapshot({ skipUnchanged = false } = {}) {
   // Checked before the cloud barrier: an unchanged store sends nothing at all.
@@ -299,12 +303,13 @@ export async function syncCloudStoreSnapshot({ skipUnchanged = false } = {}) {
   if (begun.skipped) return begun;
   const token = String(begun.bootstrapToken || '');
   const startSequence = Number(begun.startSequence || 0);
+  const expectedSnapshotVersion = Number(begun.expectedSnapshotVersion || 0);
   const storeId = String(begun.storeId || '');
   if (!token || !storeId) throw new Error('Cloud snapshot barrier response is incomplete.');
   try {
     await syncCloudEventsFromRelay({ throughSequence: startSequence });
     const snapshot = await readSnapshotData();
-    const completed = await signedCloudRequest('complete_snapshot', { bootstrapToken: token, storeId, snapshot });
+    const completed = await signedCloudRequest('complete_snapshot', { bootstrapToken: token, storeId, expectedSnapshotVersion, snapshot });
     uploads.remember(snapshotFingerprint(storeId, snapshot));
     return { synced: true, storeId, relaySequence: Number(completed.relaySequence || 0),
       counts: { products: snapshot.products.length, customers: snapshot.customers.length, sales: snapshot.sales.length, expenses: snapshot.expenses.length } };
