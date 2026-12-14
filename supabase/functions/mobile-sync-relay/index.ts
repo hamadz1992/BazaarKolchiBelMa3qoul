@@ -347,8 +347,18 @@ async function beginSnapshot(req: Request, rawBody: string) {
   if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
   let body:Record<string,unknown>;try{body=JSON.parse(rawBody);}catch{return json(400,{ok:false,error:"بيانات الطلب غير صالحة."});}
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
-  const {data,error}=await db.rpc("begin_mobile_bootstrap",{p_store_id:store.store_id});if(error)return json(409,{ok:false,error:"تعذر بدء حاجز النسخة السحابية."});
-  const row=Array.isArray(data)?data[0]:data;return json(200,{ok:true,data:{bootstrapToken:row.bootstrap_token,startSequence:Number(row.start_sequence),storeId:store.store_id}});
+  const {data,error}=await db.rpc("begin_mobile_bootstrap",{p_store_id:store.store_id});
+  if(error)return json(409,{ok:false,error:"تعذر بدء حاجز النسخة السحابية."});
+  const row=Array.isArray(data)?data[0]:data;
+  const {data:currentSnapshot,error:snapshotError}=await db.from("cloud_store_snapshots").select("snapshot_version").eq("store_id",store.store_id).maybeSingle();
+  if(snapshotError){
+    await db.rpc("abort_mobile_bootstrap",{p_store_id:store.store_id,p_bootstrap_token:row.bootstrap_token});
+    return json(503,{ok:false,error:"تعذر قراءة إصدار النسخة السحابية الحالي."});
+  }
+  return json(200,{ok:true,data:{
+    bootstrapToken:row.bootstrap_token,startSequence:Number(row.start_sequence),
+    expectedSnapshotVersion:Number(currentSnapshot?.snapshot_version||0),storeId:store.store_id
+  }});
 }
 async function completeSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
@@ -392,32 +402,30 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
   }
   const store = await resolveWindowsStore(body);
   if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
-  const { data: barrier } = await db.from("sync_store_bootstrap_barriers").select("active_token,started_sequence,expires_at")
-    .eq("store_id", storeId).maybeSingle();
-  if (!barrier || barrier.active_token !== token || new Date(barrier.expires_at).getTime() <= Date.now()) return json(409, { ok: false, error: "حاجز النسخة السحابية غير صالح أو انتهت صلاحيته." });
-  const { data: oldSnapshot } = await db.from("cloud_store_snapshots").select("snapshot_version").eq("store_id", storeId).maybeSingle();
-  const version = Number(oldSnapshot?.snapshot_version || 0) + 1;
-  const createdAt = new Date().toISOString();
-  const provisional = { ...snapshot, relaySnapshot: { version: 1, complete: false, storeId, sequence: Number(barrier.started_sequence || 0), createdAt } };
-  const { error: saveError } = await db.from("cloud_store_snapshots").upsert({
-    store_id: storeId, payload: provisional, snapshot_version: version, updated_at: createdAt
-  }, { onConflict: "store_id" });
-  if (saveError) return json(503, { ok: false, error: "تعذر حفظ النسخة السحابية." });
-  const { data: completed, error: completeError } = await db.rpc("complete_mobile_bootstrap", {
-    p_store_id: storeId, p_bootstrap_token: token
-  });
-  if (completeError) {
-    await db.rpc("abort_mobile_bootstrap", { p_store_id: storeId, p_bootstrap_token: token });
-    return json(409, { ok: false, error: "تعذر إكمال حاجز النسخة السحابية." });
+  const expectedSnapshotVersion = Number(body.expectedSnapshotVersion);
+  if (!Number.isSafeInteger(expectedSnapshotVersion) || expectedSnapshotVersion < 0) {
+    return json(400, { ok: false, error: "إصدار النسخة الأساسية غير صالح." });
   }
-  const done = Array.isArray(completed) ? completed[0] : completed;
-  const relaySequence = Number(done?.relay_sequence ?? barrier.started_sequence ?? 0);
-  const finalPayload = { ...snapshot, relaySnapshot: { version: 1, complete: true, storeId, sequence: relaySequence, createdAt: done?.completed_at || createdAt } };
-  const { error: finalError } = await db.from("cloud_store_snapshots").update({
-    payload: finalPayload, snapshot_version: version, updated_at: new Date().toISOString()
-  }).eq("store_id", storeId);
-  if (finalError) return json(503, { ok: false, error: "تم إنهاء الحاجز لكن تعذر تثبيت علامة اكتمال النسخة." });
-  return json(200, { ok: true, data: { storeId, relaySequence, snapshotVersion: version } });
+  const { data: committed, error: commitError } = await db.rpc("commit_mobile_bootstrap_snapshot", {
+    p_store_id: storeId,
+    p_bootstrap_token: token,
+    p_expected_snapshot_version: expectedSnapshotVersion,
+    p_snapshot: snapshot
+  });
+  if (commitError) {
+    const stale = String(commitError.message || "").includes("STALE_SNAPSHOT_BASE");
+    return json(stale ? 409 : 503, {
+      ok: false,
+      code: stale ? "STALE_SNAPSHOT_BASE" : "SNAPSHOT_COMMIT_FAILED",
+      error: stale ? "تغير إصدار النسخة السحابية أثناء تجهيز اللقطة؛ أعد بناء اللقطة من البداية." : "تعذر اعتماد النسخة السحابية ذرياً."
+    });
+  }
+  const done = Array.isArray(committed) ? committed[0] : committed;
+  return json(200, { ok: true, data: {
+    storeId,
+    relaySequence: Number(done?.relay_sequence || 0),
+    snapshotVersion: Number(done?.snapshot_version || 0)
+  } });
 }
 async function abortSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
@@ -513,13 +521,15 @@ async function ackWindowsEvents(body: Record<string, unknown>, req: Request, raw
   if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
   const sequence=Number(body.sequence);if(!Number.isSafeInteger(sequence)||sequence<0)return json(400,{ok:false,error:"مؤشر Windows غير صالح."});
-  const {data:high}=await db.from("sync_store_sequences").select("last_sequence").eq("store_id",store.store_id).maybeSingle();
-  if(sequence>Number(high?.last_sequence||0))return json(409,{ok:false,error:"لا يمكن تأكيد أحداث لم تُسجل."});
-  const {data:current}=await db.from("cloud_store_sync_state").select("last_applied_sequence").eq("store_id",store.store_id).maybeSingle();
-  const next=Math.max(sequence,Number(current?.last_applied_sequence||0));
-  const {error}=await db.from("cloud_store_sync_state").upsert({store_id:store.store_id,last_applied_sequence:next,updated_at:new Date().toISOString()},{onConflict:"store_id"});
-  if(error)return json(503,{ok:false,error:"تعذر حفظ مؤشر Windows."});
-  return json(200,{ok:true,data:{lastAppliedSequence:next}});
+  const {data:next,error}=await db.rpc("ack_cloud_store_sync_sequence",{
+    p_store_id:store.store_id,p_sequence:sequence
+  });
+  if(error){
+    const gap=String(error.message||"").includes("SYNC_ACK_GAP");
+    return json(gap?409:503,{ok:false,code:gap?"SYNC_ACK_GAP":"SYNC_ACK_FAILED",
+      error:gap?"يجب تأكيد أحداث المزامنة بالتسلسل دون تخطي أي حدث.":"تعذر حفظ مؤشر Windows."});
+  }
+  return json(200,{ok:true,data:{lastAppliedSequence:Number(next||0)}});
 }
 
 function reportDate(value: unknown): number | null {
