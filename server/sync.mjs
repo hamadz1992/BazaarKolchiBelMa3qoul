@@ -7,6 +7,31 @@ import { adjustStock } from './inventory.mjs';
 import { createExpense } from './expenses.mjs';
 import { toggleFavorite } from './favorites.mjs';
 
+export const SHORTAGE_NOTE = 'تسوية عجز بسبب بيعة من الهاتف';
+
+// A synced sale already happened in the shop, so the recorded stock is what is
+// wrong. Top it up (same transaction, visible in stock movements) before the
+// sale is saved. Sales made on the PC never pass through here.
+async function coverPhoneSaleShortage(items, userId, client) {
+  const wanted = new Map();
+  for (const item of Array.isArray(items) ? items : []) {
+    if (item?.itemType === 'direct_amount' || item?.isDirectAmount === true) continue;
+    const productId = item?.productId || item?.id;
+    const quantity = Number(item?.quantity);
+    if (!productId || !Number.isFinite(quantity) || quantity <= 0) continue;
+    wanted.set(productId, (wanted.get(productId) || 0) + quantity);
+  }
+  for (const [productId, quantity] of wanted) {
+    const row = (await client.query(
+      `SELECT GREATEST($2::numeric - current_stock, 0) AS shortage FROM products WHERE id=$1 AND active=true FOR UPDATE`,
+      [productId, Number(quantity.toFixed(6))]
+    )).rows[0];
+    if (Number(row?.shortage) > 0) {
+      await adjustStock(productId, row.shortage, 'ADJUSTMENT_IN', SHORTAGE_NOTE, userId, client);
+    }
+  }
+}
+
 export const SYNC_PERMISSIONS = {
   product: 'products.create',
   product_update: 'products.update',
@@ -77,6 +102,7 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
     else if (entityType === 'customer_update') data = await updateCustomer(payload.id, payload, userId, client);
     else if (entityType === 'sale') {
       const { invoiceNumber: _ignoredInvoiceNumber, ...salePayload } = payload || {};
+      await coverPhoneSaleShortage(salePayload.items, userId, client);
       data = await createSale({ ...salePayload, userId }, client);
     } else if (entityType === 'customer_payment') {
       data = await addCustomerPayment(payload.customerId, payload.amount, payload.note, userId, client, payload.paymentId || null);

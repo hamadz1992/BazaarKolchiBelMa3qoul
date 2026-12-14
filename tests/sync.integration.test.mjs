@@ -387,3 +387,47 @@ test('full incremental sync returns a newly applied sale and remains idempotent 
   await query(`DELETE FROM stock_movements WHERE product_id=$1`, [localProductId]);
   await query(`DELETE FROM products WHERE id=$1`, [localProductId]);
 });
+
+test('phone sale beyond recorded stock is accepted once with a shortage adjustment', async () => {
+  const id = (await query(`
+    INSERT INTO products(name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
+    VALUES($1,$2,10,50,1,0,true) RETURNING id`, [`${tag}-short-product`, `${tag}-short-barcode`])).rows[0].id;
+  const request = {
+    deviceId: tag,
+    operationId: `${tag}-SHORTAGE-SALE`,
+    entityType: 'sale',
+    // Two lines for the same product: the shortage is on their total.
+    payload: {
+      items: [
+        { productId: id, quantity: 2, price: 50, itemType: 'product' },
+        { productId: id, quantity: 1, price: 50, itemType: 'product' },
+      ],
+      paid: 150, discount: 0, paymentMethod: 'cash',
+    },
+    userId: null,
+  };
+  let soldId;
+  try {
+    const first = await applySyncOperation(request);
+    soldId = first.data.entityId;
+    assert.equal(first.data.applied, true);
+    assert.equal((await applySyncOperation(request)).data.duplicate, true);
+
+    const stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [id])).rows[0].current_stock);
+    assert.equal(stock, 0);
+    const added = (await query(`SELECT quantity,note FROM stock_movements WHERE product_id=$1 AND type='ADJUSTMENT_IN'`, [id])).rows;
+    assert.equal(added.length, 1);
+    assert.equal(Number(added[0].quantity), 2);
+    assert.match(added[0].note, /^تسوية عجز/);
+  } finally {
+    if (soldId) {
+      await query(`DELETE FROM audit_logs WHERE entity_type='sale' AND entity_id=$1`, [soldId]);
+      await query('DELETE FROM payments WHERE sale_id=$1', [soldId]);
+      await query('DELETE FROM sale_items WHERE sale_id=$1', [soldId]);
+      await query('DELETE FROM sale_revisions WHERE sale_id=$1', [soldId]);
+      await query('DELETE FROM sales WHERE id=$1', [soldId]);
+    }
+    await query('DELETE FROM stock_movements WHERE product_id=$1', [id]);
+    await query('DELETE FROM products WHERE id=$1', [id]);
+  }
+});
