@@ -1,4 +1,4 @@
-import http from 'node:http';import https from 'node:https';import fs from 'node:fs';import dgram from 'node:dgram';import {URL} from 'node:url';import 'dotenv/config';import {query,withTransaction,pool} from './db.mjs';import {sendJson,sendError,readJson,routeMatch,ensureRequestId,runWithRequestContext} from './http.mjs';import {listProducts,getProduct,createProduct,updateProduct,deleteProduct,applySuggestedPrice} from './products.mjs';import {listCustomers,createCustomer,updateCustomer,setCustomerActive,listDebtors,customerDetails,addCustomerPayment,updateCustomerPayment,deleteCustomerPayment} from './customers.mjs';import {createSale,cancelSale,listSales,updateSale} from './sales.mjs';import {createReturn, listReturnableProducts, createProductReturn} from './returns.mjs';import {listMovements,adjustStock,listStocktake} from './inventory.mjs';import {listExpenses,createExpense,deleteExpense} from './expenses.mjs';
+import http from 'node:http';import https from 'node:https';import fs from 'node:fs';import path from 'node:path';import dgram from 'node:dgram';import {URL} from 'node:url';import 'dotenv/config';import {query,withTransaction,pool} from './db.mjs';import {sendJson,sendError,readJson,routeMatch,ensureRequestId,runWithRequestContext} from './http.mjs';import {listProducts,getProduct,createProduct,updateProduct,deleteProduct,applySuggestedPrice} from './products.mjs';import {listCustomers,createCustomer,updateCustomer,setCustomerActive,listDebtors,customerDetails,addCustomerPayment,updateCustomerPayment,deleteCustomerPayment} from './customers.mjs';import {createSale,cancelSale,listSales,updateSale} from './sales.mjs';import {createReturn, listReturnableProducts, createProductReturn} from './returns.mjs';import {listMovements,adjustStock,listStocktake} from './inventory.mjs';import {listExpenses,createExpense,deleteExpense} from './expenses.mjs';
 import {listSuppliers,createSupplier,addSupplierDebt,addSupplierPayment,supplierLedger,supplierDebtSummary} from './suppliers.mjs';import {dashboard,topProducts,dailySales,expenseSummary,debtorSummary,stagnantProducts} from './reports.mjs';import {ensureAdmin,login,requireAuth,requirePermission,logout,getUserPermissions} from './auth.mjs';import {listUsers,upsertUser,setUserRoles,setRolePermissions} from './users.mjs';import {importXlsx, previewXlsx} from './excel.mjs';import {getSettings,saveStoreSettings,saveZakatSettings} from './settings.mjs';import {getZakatOverview} from './zakat.mjs';import {getBackupInfo,createBackup,restoreBackup,getBackupSchedule,saveBackupSchedule,startBackupScheduler,stopBackupScheduler} from './backup.mjs';import {listCategories,createCategory,updateCategory,deleteCategory,listUnits,createUnit,updateUnit,deleteUnit} from './catalog.mjs';import {listFavorites,toggleFavorite} from './favorites.mjs';import {applySyncOperation,SYNC_PERMISSIONS,SUPPORTED_SYNC_TYPES} from './sync.mjs';
 import {getMobileChanges} from './mobile-sync.mjs';
 import {syncCloudAccounts,syncCloudEventsFromRelay,syncCloudStoreSnapshot,listCloudDevices,decideCloudDevice} from './cloud-account-sync.mjs';
@@ -382,19 +382,30 @@ discoverySocket.on('message',(msg,rinfo)=>{
 discoverySocket.on('error',err=>console.error(`[api] LAN discovery error: ${err.message}`));
 discoverySocket.bind(discoveryPort,'0.0.0.0',()=>console.log(`[api] Bazaar LAN discovery listening on UDP ${discoveryPort}`));
 // One loop keeps both directions current; only changes are uploaded.
+const syncMonitorDirectory=path.join(process.env.LOCALAPPDATA||process.env.APPDATA||process.cwd(),'Bazaar','logs');
+const syncMonitorFile=path.join(syncMonitorDirectory,'sync-monitor.jsonl');
+function recordSyncMonitor(entry){
+  const row={device:'computer',at:new Date().toISOString(),...entry};
+  const line=JSON.stringify(row);
+  console.log('[BAZAAR-SYNC-MONITOR]',line);
+  try{fs.mkdirSync(syncMonitorDirectory,{recursive:true});fs.appendFileSync(syncMonitorFile,line+'\\n','utf8');}
+  catch(error){console.warn('[BAZAAR-SYNC-MONITOR] log_file_error:',error?.message||error);}
+}
 let cloudSyncBusy=false;
 let lastAccountSyncAt=0;
 async function runCloudSync(){
   if(cloudSyncBusy)return;
   cloudSyncBusy=true;
+  const startedAt=Date.now();
   try{
     // Phone operations first, so a later failure never delays them.
     const events=await syncCloudEventsFromRelay();
-    if(events?.applied)console.log('[cloud-sync] applied '+events.applied+' mobile events');
+    if(events?.applied)recordSyncMonitor({stage:'relay_events_applied',count:Number(events.applied)||0,elapsedMs:Date.now()-startedAt});
     if(Date.now()-lastAccountSyncAt>=30*1000){await syncCloudAccounts();lastAccountSyncAt=Date.now();}
     const result=await syncCloudStoreSnapshot({skipUnchanged:true});
-    if(result?.synced)console.log(result.partial?'[cloud-sync] changes sent':'[cloud-sync] full snapshot synchronized',result.counts);
+    if(result?.synced)recordSyncMonitor({stage:'cloud_snapshot_uploaded',kind:result.partial?'delta':'full',counts:result.counts||{},elapsedMs:Date.now()-startedAt});
   }catch(error){
+    recordSyncMonitor({stage:'cloud_sync_failed',elapsedMs:Date.now()-startedAt,error:String(error?.message||error).slice(0,180)});
     console.error('[cloud-sync] sync failed:',error?.message||error);
   }finally{cloudSyncBusy=false;}
 }
