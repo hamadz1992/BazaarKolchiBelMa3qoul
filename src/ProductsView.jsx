@@ -193,13 +193,8 @@ emitDataChanged(
 
   return <div className="productsView" dir="rtl">
     <div className="productsControlsRow" style={{display:"flex",alignItems:"center",gap:8,flexWrap:"nowrap",width:"100%",overflowX:"auto",whiteSpace:"nowrap",boxSizing:"border-box"}}>
-      <div className="catalogQuickMenu" style={{position:"relative",flex:"0 0 auto"}}>
-        <button type="button" className="quickAction" style={{flex:"0 0 auto"}} onClick={e=>{const menu=e.currentTarget.nextElementSibling;menu.hidden=!menu.hidden;}} aria-haspopup="true" aria-expanded="false"><Tags size={16}/> إدارة التصنيفات والوحدات</button>
-        <div className="catalogQuickMenuItems" hidden style={{position:"absolute",top:"calc(100% + 6px)",right:0,zIndex:20,minWidth:190,padding:6,background:"#fff",border:"1px solid #dfe4ec",borderRadius:10,boxShadow:"0 8px 24px #14203420"}}>
-          <button type="button" className="quickAction" style={{display:"flex",width:"100%",justifyContent:"flex-start",border:0}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"categories"}}))}><Tags size={16}/> التصنيفات</button>
-          <button type="button" className="quickAction" style={{display:"flex",width:"100%",justifyContent:"flex-start",border:0}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"units"}}))}><Ruler size={16}/> الوحدات</button>
-        </div>
-      </div>
+      <button className="quickAction" style={{flex:"0 0 auto"}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"categories"}}))}><Tags size={16}/> التصنيفات</button>
+      <button className="quickAction" style={{flex:"0 0 auto"}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"units"}}))}><Ruler size={16}/> الوحدات</button>
       <button className="quickAction" style={{flex:"0 0 auto"}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"barcode"}}))}><ScanBarcode size={16}/> الباركود</button>
       <button className="quickAction" style={{flex:"0 0 auto"}} onClick={()=>window.dispatchEvent(new CustomEvent("app:navigate",{detail:{key:"excel-import"}}))}><FileSpreadsheet size={16}/> Excel</button>
       <button className="primaryAction" style={{flex:"0 0 auto"}} onClick={openAdd}><Plus size={18}/> إضافة سلعة</button>
