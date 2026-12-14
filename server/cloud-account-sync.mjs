@@ -239,7 +239,7 @@ async function readSnapshotData() {
     run('SELECT * FROM suppliers ORDER BY created_at,id').then(r => r.rows),
     run('SELECT * FROM supplier_debts ORDER BY created_at,id').then(r => r.rows),
     run('SELECT * FROM supplier_payments ORDER BY created_at,id').then(r => r.rows),
-    run('SELECT * FROM sale_revisions ORDER BY created_at,id').then(r => r.rows),
+    run('SELECT * FROM sale_revisions ORDER BY changed_at,id').then(r => r.rows),
     run('SELECT * FROM product_barcodes ORDER BY product_id,barcode').then(r => r.rows)
   ]);
 
