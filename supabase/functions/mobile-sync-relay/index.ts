@@ -348,12 +348,28 @@ async function beginSnapshot(req: Request, rawBody: string) {
   if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
   let body:Record<string,unknown>;try{body=JSON.parse(rawBody);}catch{return json(400,{ok:false,error:"بيانات الطلب غير صالحة."});}
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
-  const {data,error}=await db.rpc("begin_mobile_bootstrap_v2",{p_store_id:store.store_id});
-  if(error)return json(409,{ok:false,error:"تعذر بدء حاجز النسخة السحابية."});
+  // The connected project exposes the original bootstrap RPC. Capture the
+  // snapshot base before creating the barrier; commit uses a version CAS.
+  const {data:base,error:baseError}=await db.from("cloud_store_snapshots")
+    .select("snapshot_version").eq("store_id",store.store_id).maybeSingle();
+  if(baseError){
+    console.error("[mobile-sync-relay] snapshot base read failed",{code:baseError.code,message:baseError.message});
+    return json(503,{ok:false,error:"تعذر قراءة إصدار النسخة السحابية."});
+  }
+  const expectedSnapshotVersion=Number(base?.snapshot_version||0);
+  const {data,error}=await db.rpc("begin_mobile_bootstrap",{p_store_id:store.store_id});
+  if(error){
+    console.error("[mobile-sync-relay] begin_mobile_bootstrap failed",{code:error.code,message:error.message,details:error.details,hint:error.hint});
+    return json(409,{ok:false,error:"تعذر بدء حاجز النسخة السحابية."});
+  }
   const row=Array.isArray(data)?data[0]:data;
+  if(!row?.bootstrap_token){
+    console.error("[mobile-sync-relay] begin_mobile_bootstrap returned no token");
+    return json(503,{ok:false,error:"تعذر إنشاء رمز النسخة السحابية."});
+  }
   return json(200,{ok:true,data:{
     bootstrapToken:row.bootstrap_token,startSequence:Number(row.start_sequence),
-    expectedSnapshotVersion:Number(row.expected_snapshot_version||0),storeId:store.store_id
+    expectedSnapshotVersion,storeId:store.store_id
   }});
 }
 function snapshotCountError(snapshot: Record<string, unknown>): string | null {
@@ -421,45 +437,55 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
   if (countError) return json(400, { ok: false, error: countError });
   const store = await resolveWindowsStore(body);
   if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
-  let expectedSnapshotVersion = Number(body.expectedSnapshotVersion);
+  const expectedSnapshotVersion = Number(body.expectedSnapshotVersion);
   if (!Number.isSafeInteger(expectedSnapshotVersion) || expectedSnapshotVersion < 0) {
-    // Older Windows clients ignore the extra field returned by beginSnapshot.
-    // The server-captured base in the barrier preserves CAS for those clients.
-    const {data:barrier,error:barrierError}=await db.from("sync_store_bootstrap_barriers")
-      .select("active_token,expected_snapshot_version").eq("store_id",storeId).maybeSingle();
-    if(barrierError||!barrier||barrier.active_token!==token){
-      return json(409,{ok:false,error:"حاجز النسخة السحابية غير صالح أو انتهت صلاحيته."});
-    }
-    expectedSnapshotVersion=Number(barrier.expected_snapshot_version);
-  }
-  if (!Number.isSafeInteger(expectedSnapshotVersion) || expectedSnapshotVersion < 0) {
-    return json(400, { ok: false, error: "إصدار النسخة الأساسية غير صالح." });
+    // The legacy barrier has no expected_snapshot_version column. Reject old
+    // clients rather than silently overwriting a newer cloud snapshot.
+    return json(400, { ok: false, error: "إصدار النسخة الأساسية مفقود؛ أعد بدء المزامنة." });
   }
   // Remember which rows this upload changes, so phones download only those.
   // The commit below fails if the stored version is no longer this base.
   const { data: oldSnapshot } = await db.from("cloud_store_snapshots").select("snapshot_version,payload").eq("store_id", storeId).maybeSingle();
   const before = oldSnapshot?.payload as Record<string, any> | undefined;
   const delta = trackVersions(before?.delta, before ? diffSnapshot(before, snapshot) : {}, expectedSnapshotVersion + 1);
-  const { data: committed, error: commitError } = await db.rpc("commit_mobile_bootstrap_snapshot", {
-    p_store_id: storeId,
-    p_bootstrap_token: token,
-    p_expected_snapshot_version: expectedSnapshotVersion,
-    p_snapshot: { ...snapshot, delta }
-  });
-  if (commitError) {
-    const stale = String(commitError.message || "").includes("STALE_SNAPSHOT_BASE");
-    return json(stale ? 409 : 503, {
-      ok: false,
-      code: stale ? "STALE_SNAPSHOT_BASE" : "SNAPSHOT_COMMIT_FAILED",
-      error: stale ? "تغير إصدار النسخة السحابية أثناء تجهيز اللقطة؛ أعد بناء اللقطة من البداية." : "تعذر اعتماد النسخة السحابية ذرياً."
-    });
+  const nextSnapshotVersion = expectedSnapshotVersion + 1;
+  const snapshotPayload = { ...snapshot, delta };
+  const updatedAt = new Date().toISOString();
+  let committed: Record<string, unknown> | null = null;
+  let commitError: { code?: string; message?: string } | null = null;
+  if (expectedSnapshotVersion === 0) {
+    const result = await db.from("cloud_store_snapshots")
+      .insert({store_id:storeId,payload:snapshotPayload,snapshot_version:nextSnapshotVersion,updated_at:updatedAt})
+      .select("snapshot_version").maybeSingle();
+    committed = result.data as Record<string, unknown> | null;
+    commitError = result.error;
+  } else {
+    const result = await db.from("cloud_store_snapshots")
+      .update({payload:snapshotPayload,snapshot_version:nextSnapshotVersion,updated_at:updatedAt})
+      .eq("store_id",storeId).eq("snapshot_version",expectedSnapshotVersion)
+      .select("snapshot_version").maybeSingle();
+    committed = result.data as Record<string, unknown> | null;
+    commitError = result.error;
   }
-  const done = Array.isArray(committed) ? committed[0] : committed;
-  return json(200, { ok: true, data: {
-    storeId,
-    relaySequence: Number(done?.relay_sequence || 0),
-    snapshotVersion: Number(done?.snapshot_version || 0)
-  } });
+  if (commitError || !committed) {
+    const stale = !commitError || commitError.code === "23505";
+    await db.rpc("abort_mobile_bootstrap",{p_store_id:storeId,p_bootstrap_token:token});
+    console.error("[mobile-sync-relay] snapshot compare-and-swap failed",{code:commitError?.code,message:commitError?.message,expectedSnapshotVersion});
+    return json(stale?409:503,{ok:false,code:stale?"STALE_SNAPSHOT_BASE":"SNAPSHOT_COMMIT_FAILED",
+      error:stale?"تغير إصدار النسخة السحابية أثناء تجهيز اللقطة؛ أعد بناء اللقطة من البداية.":"تعذر حفظ النسخة السحابية."});
+  }
+  // Use the completion RPC available in the connected database after the
+  // snapshot has passed its compare-and-swap.
+  const {data:done,error:completeError}=await db.rpc("complete_mobile_bootstrap",{
+    p_store_id:storeId,p_bootstrap_token:token
+  });
+  if(completeError){
+    console.error("[mobile-sync-relay] complete_mobile_bootstrap failed after snapshot save",{code:completeError.code,message:completeError.message});
+    await db.rpc("abort_mobile_bootstrap",{p_store_id:storeId,p_bootstrap_token:token});
+    return json(503,{ok:false,code:"SNAPSHOT_BARRIER_COMPLETE_FAILED",error:"حُفظت النسخة لكن تعذر إغلاق حاجز المزامنة؛ أعد المحاولة."});
+  }
+  const completed=Array.isArray(done)?done[0]:done;
+  return json(200,{ok:true,data:{storeId,relaySequence:Number(completed?.relay_sequence||0),snapshotVersion:nextSnapshotVersion}});
 }
 // Windows sends only what changed since the version it last uploaded.
 async function patchSnapshot(body: Record<string, unknown>, req: Request, rawBody: string) {
