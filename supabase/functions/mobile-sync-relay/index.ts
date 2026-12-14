@@ -395,6 +395,24 @@ async function completeSnapshot(body: Record<string, unknown>, req: Request, raw
   if (!Number.isSafeInteger(expectedSaleItems) || expectedSaleItems < 0 || expectedSaleItems !== actualSaleItems) {
     return json(400, { ok: false, error: "عدد عناصر الفواتير لا يطابق قاعدة بيانات Windows." });
   }
+  const expectedNestedCounts: Record<string, { countKey: string; actual: number }> = {
+    returnItems: {
+      countKey: "returnItems",
+      actual: (snapshot.returns as Record<string, unknown>[]).reduce((total, row) =>
+        total + (Array.isArray(row.items) ? row.items.length : 0), 0)
+    },
+    customerPaymentAllocations: {
+      countKey: "customerPaymentAllocations",
+      actual: (snapshot.customerPayments as Record<string, unknown>[]).reduce((total, row) =>
+        total + (Array.isArray(row.allocations) ? row.allocations.length : 0), 0)
+    }
+  };
+  for (const [field, check] of Object.entries(expectedNestedCounts)) {
+    const expected = Number(recordCounts?.[check.countKey]);
+    if (!Number.isSafeInteger(expected) || expected < 0 || expected !== check.actual) {
+      return json(400, { ok: false, error: `عدد سجلات ${field} لا يطابق قاعدة بيانات Windows.` });
+    }
+  }
   const store = await resolveWindowsStore(body);
   if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
   let expectedSnapshotVersion = Number(body.expectedSnapshotVersion);
