@@ -5,9 +5,10 @@ const clamp=(value,min,max,def)=>{
   return Number.isFinite(n)?Math.min(Math.max(n,min),max):def;
 };
 
-export async function getSettings(){
-  const s=(await query(`SELECT * FROM store_settings WHERE id=1`)).rows[0]||{};
-  const p=(await query(`SELECT settings FROM print_settings WHERE id=1`)).rows[0]?.settings||{};
+export async function getSettings(client=null){
+  const db=client||{query};
+  const s=(await db.query(`SELECT * FROM store_settings WHERE id=1`)).rows[0]||{};
+  const p=(await db.query(`SELECT settings FROM print_settings WHERE id=1`)).rows[0]?.settings||{};
   return {
     store:s,
     print:p,

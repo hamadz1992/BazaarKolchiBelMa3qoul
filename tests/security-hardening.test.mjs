@@ -201,7 +201,9 @@ test('cloud snapshots include every local product and validate the independent c
   const productsModule = fs.readFileSync(path.join(root, 'server', 'products.mjs'), 'utf8');
   assert.match(productsModule, /includeInactive=false/);
   assert.match(productsModule, /if\(!includeInactive&&active!==undefined\)/);
-  assert.match(cloudSync, /listProducts\(\{ search: '', includeInactive: true \}\)/);
+  assert.match(cloudSync, /listProducts\(\{ search: '', includeInactive: true \}, client\)/);
+  assert.match(cloudSync, /listProducts\(\{ search: '', includeInactive: true \}, client\)/);
+  assert.match(cloudSync, /SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY/);
   assert.match(cloudSync, /SELECT count\(\*\)::int AS total FROM products/);
   assert.match(cloudSync, /products\.length !== productCount/);
   assert.match(cloudSync, /const recordCounts = \{/);

@@ -32,14 +32,15 @@ async function normalizeExtraBarcodes(c, productId, primaryBarcode, codes = []) 
 }
 
 
-export async function listProducts({search='',active=true,includeInactive=false}={}) {
+export async function listProducts({search='',active=true,includeInactive=false}={}, client=null) {
+  const db=client||{query};
   const v=[], w=[];
   if(!includeInactive&&active!==undefined){v.push(Boolean(active));w.push(`p.active=${v.length}`)}
   if(search.trim()){
     v.push(`%${search.trim()}%`);
     w.push(`(p.name ILIKE $${v.length} OR COALESCE(p.barcode,'') ILIKE $${v.length} OR EXISTS (SELECT 1 FROM product_barcodes pb WHERE pb.product_id=p.id AND pb.barcode ILIKE $${v.length}))`);
   }
-  return (await query(`SELECT p.id,p.barcode,
+  return (await db.query(`SELECT p.id,p.barcode,
     COALESCE((SELECT json_agg(code ORDER BY is_primary DESC,code) FROM (SELECT p.barcode AS code,true AS is_primary WHERE p.barcode IS NOT NULL UNION ALL SELECT pb.barcode,false FROM product_barcodes pb WHERE pb.product_id=p.id) bc),'[]'::json) AS barcodes,
     p.name,p.category_id,c.name category,p.unit_id,u.name unit,p.purchase_price,p.sale_price,p.current_stock,p.minimum_stock,p.active,p.created_at,p.updated_at
     FROM products p LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN units u ON u.id=p.unit_id ${w.length?'WHERE '+w.join(' AND '):''} ORDER BY p.name`,v)).rows;
