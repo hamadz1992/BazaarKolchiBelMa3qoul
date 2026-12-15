@@ -228,7 +228,8 @@ test('supplier ledger writes are authenticated, idempotent relay events and appl
 });
 
 test('mobile cloud bootstrap uses an explicit permission-scoped allowlist and never leaks other users favorites', () => {
-  assert.match(relayFunction, /const ownFavorites = can\("products\.view"\) && Array\.isArray\(snapshot\.favoriteProducts\)/);
+  assert.match(relayFunction, /const ownFavoriteRows = can\("products\.view"\) && Array\.isArray\(snapshot\.favoriteProducts\)/);
+  assert.match(relayFunction, /const ownFavorites = ownFavoriteRows/);
   assert.match(relayFunction, /String\(row\.user_id\) === String\(session\.accountId\)/);
   assert.match(relayFunction, /favorites: ownFavorites/);
   assert.doesNotMatch(relayFunction, /const data = \{\s*\.\.\.snapshot/);
