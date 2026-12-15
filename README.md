@@ -142,14 +142,12 @@ This release keeps the existing 4-to-15-digit password policy and strengthens ru
 
 Electron remains pinned to `43.2.0` in this release to avoid changing the dependency lockfile without a validated package installation.
 
-## الاتصال البعيد الآمن
-
 ## بنية الاتصال والمزامنة
 
 - يتصل تطبيق Android بخدمة Supabase مباشرة لتسجيل الدخول وتحميل البيانات وإرسال عمليات المزامنة.
 - يحتفظ Windows بقاعدة PostgreSQL المحلية، ويرسل الحسابات وبيانات المتجر وأحداث الهاتف إلى Supabase عبر Edge Function موقّعة.
 - يواصل Windows المزامنة في الخلفية عند تشغيله؛ لا يحتاج Android إلى عنوان IP عام للكمبيوتر.
 - يعمل Android مع البيانات السحابية حتى عندما يكون كمبيوتر المحل مغلقًا، وفق البيانات التي تمت مزامنتها إلى Supabase.
-- لا يحتاج هذا المسار إلى Cloudflare Tunnel أو Tailscale أو فتح منفذ Windows على الإنترنت.
+- يعتمد الاتصال بين الهاتف وWindows على مزامنة Supabase، دون فتح منفذ Windows على الإنترنت.
 
 يجب ضبط `SUPABASE_URL` و`BAZAAR_CLOUD_SYNC_SECRET` في بيئة خادم Windows، ووضع قيمة السر نفسها في أسرار Supabase Edge Function. راجع `docs/SUPABASE_CLOUD_AUTH_SETUP.md` للتعليمات.
