@@ -175,6 +175,9 @@ function normalizeRelayOperation(event) {
 }
 
 export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) {
+  if (!cloudConfig()) return { skipped: true, reason: 'Cloud sync environment is not configured' };
+  const identity = await readLocalStoreIdentity();
+  if (!identity.storeId) throw new Error('Cloud relay pull is blocked until this Windows installation is bound to a store ID.');
   let applied = 0, pages = 0, hasMore = false, lastSequence = 0;
   while (pages < 25) {
     const pulled = await signedCloudRequest('pull_windows_events', { limit: 100, throughSequence });
@@ -183,6 +186,13 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
     const events = Array.isArray(pulled.events) ? pulled.events : [];
     if (!events.length) break;
     for (const event of events) {
+      if (String(event.store_id || '') !== identity.storeId) {
+        throw new Error('Cloud relay returned an event for a different store; refusing to apply or acknowledge it.');
+      }
+      const sequence = Number(event.sequence);
+      if (!Number.isSafeInteger(sequence) || sequence <= 0) {
+        throw new Error('Cloud relay event has an invalid sequence; refusing to apply or acknowledge it.');
+      }
       const entityType = String(event.entity_type || '');
       const requiredPermission = event.event_type === 'product.updated' ? 'products.update'
         : event.event_type === 'customer.updated' ? 'customers.update' : SYNC_PERMISSIONS[entityType];
@@ -199,7 +209,7 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
         deviceId: String(event.device_id), operationId: String(event.operation_id),
         entityType: normalized.entityType, payload: normalized.payload, userId
       });
-      const ack = await signedCloudRequest('ack_windows_events', { sequence: Number(event.sequence) });
+      const ack = await signedCloudRequest('ack_windows_events', { sequence });
       if (ack.skipped) throw new Error('Cloud relay acknowledgement was skipped.');
       applied++;
       lastSequence = Math.max(lastSequence, Number(event.sequence));
