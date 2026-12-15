@@ -287,3 +287,13 @@ test('only changed rows travel: PC diff, cloud merge and versions agree', async 
   assert.deepEqual(changesSince(meta, merged.products, 'products', 8), { upsert: [], remove: [], count: 2 });
   assert.equal(changesSince(meta, merged.products, 'products', 6), null);
 });
+
+
+test('Windows relay consumer validates the local store and event sequence before applying or acknowledging', () => {
+  const cloudSync = fs.readFileSync(new URL('../server/cloud-account-sync.mjs', import.meta.url), 'utf8');
+  assert.match(cloudSync, /if \(!cloudConfig\(\)\) return \{ skipped: true/);
+  assert.match(cloudSync, /const identity = await readLocalStoreIdentity\(\);[\s\S]*?if \(!identity\.storeId\) throw new Error/);
+  assert.match(cloudSync, /String\(event\.store_id \|\| ''\) !== identity\.storeId[\s\S]*?refusing to apply or acknowledge it/);
+  assert.match(cloudSync, /const sequence = Number\(event\.sequence\);[\s\S]*?Number\.isSafeInteger\(sequence\)/);
+  assert.match(cloudSync, /await applySyncOperation\([\s\S]*?const ack = await signedCloudRequest\('ack_windows_events', \{ sequence \}\)/);
+});
