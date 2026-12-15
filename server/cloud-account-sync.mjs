@@ -175,6 +175,7 @@ function normalizeRelayOperation(event) {
 }
 
 export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) {
+  if (!cloudConfig()) return { skipped: true, reason: 'Cloud sync environment is not configured' };
   const identity = await readLocalStoreIdentity();
   if (!identity.storeId) throw new Error('Cloud relay pull is blocked until this Windows installation is bound to a store ID.');
   let applied = 0, pages = 0, hasMore = false, lastSequence = 0;
