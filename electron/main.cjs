@@ -12,14 +12,32 @@ let mainWindow = null;
 let authToken = '';
 const authTokenFile = () => path.join(app.getPath('userData'), 'auth-token.enc');
 function loadEncryptedAuthToken() {
+  const file = authTokenFile();
+
   try {
-    if (!safeStorage.isEncryptionAvailable()) return '';
-    const file = authTokenFile();
-    if (!fs.existsSync(file)) return '';
-    return safeStorage.decryptString(fs.readFileSync(file));
+    console.log('[desktop-auth] User data:', app.getPath('userData'));
+    console.log('[desktop-auth] Token file:', file);
+    console.log('[desktop-auth] File exists:', fs.existsSync(file));
+    console.log('[desktop-auth] Encryption available:', safeStorage.isEncryptionAvailable());
+
+    if (!safeStorage.isEncryptionAvailable()) {
+      console.error('[desktop-auth] Encryption unavailable during startup.');
+      return '';
+    }
+
+    if (!fs.existsSync(file)) {
+      console.warn('[desktop-auth] No saved token file found.');
+      return '';
+    }
+
+    const encrypted = fs.readFileSync(file);
+    const token = safeStorage.decryptString(encrypted);
+
+    console.log('[desktop-auth] Token restored:', !!token);
+    return token;
+
   } catch (error) {
-    console.warn('[desktop] Encrypted session could not be restored; requiring login.');
-    try { fs.unlinkSync(authTokenFile()); } catch {}
+    console.error('[desktop-auth] Restore failed:', error?.stack || error);
     return '';
   }
 }
@@ -37,9 +55,22 @@ function persistEncryptedAuthToken(token) {
   fs.renameSync(temporary, file);
 }
 function isTrustedAuthIpc(event) {
-  return Boolean(mainWindow && !mainWindow.isDestroyed() &&
-    event.sender === mainWindow.webContents &&
-    event.senderFrame === event.sender.mainFrame);
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    if (!event?.sender || event.sender.isDestroyed()) return false;
+    if (event.senderFrame !== event.sender.mainFrame) return false;
+
+    const mainUrl = new URL(mainWindow.webContents.getURL());
+    const senderUrl = new URL(event.senderFrame.url);
+
+    // Only the main application page and its same-origin POS window.
+    return senderUrl.protocol === mainUrl.protocol &&
+      senderUrl.host === mainUrl.host &&
+      senderUrl.pathname === mainUrl.pathname;
+  } catch (error) {
+    console.error('[desktop-auth] IPC origin validation failed:', error?.message || error);
+    return false;
+  }
 }
 let startupUpdateCheckState = 'idle';
 let startupUpdateCheckTimer = null;
@@ -400,9 +431,9 @@ function createWindow() {
         const choice = await dialog.showMessageBox(win, {
           type: 'error',
           title: 'تعذر إنشاء النسخة الاحتياطية',
-          message: 'لم يتم إغلاق  لأن النسخة الاحتياطية لم تكتمل.',
+          message: 'لم يتم إغلاق Bazaar لأن النسخة الاحتياطية لم تكتمل.',
           detail: String(error?.message || error),
-          buttons: ['إعادة المحاولة', 'الخروج دون نسخة', 'إلغاء'],
+          buttons: ['إعادة المحاولة', 'الخروج دون نسخة احتياطية', 'إلغاء'],
           defaultId: 0,
           cancelId: 2,
           noLink: true
@@ -433,7 +464,7 @@ function createWindow() {
           height: 850,
           minWidth: 900,
           minHeight: 600,
-          title: 'ظ†ظ‚ط·ط© ط§ظ„ط¨ظٹط¹ â€” ظƒظ„ ط´ظٹط، ط¨ط§ظ„ظ…ط¹ظ‚ظˆظ„',
+          title: 'نقطة البيع — كل شيء بالمعقول',
           backgroundColor: '#061426',
           autoHideMenuBar: true,
           resizable: true,
@@ -457,39 +488,26 @@ function createWindow() {
 }
 
 ipcMain.handle('desktop:set-auth-token', async (event, token) => {
-  if (!isTrustedAuthIpc(event)) return false;
-  authToken = typeof token === 'string' ? token.trim().slice(0, 8192) : '';
-  try { persistEncryptedAuthToken(authToken); }
-  catch (error) {
+  try {
+    if (!isTrustedAuthIpc(event)) {
+      console.error('[desktop-auth] Rejected IPC sender:', event.senderFrame?.url);
+      return false;
+    }
+
+    const nextToken = typeof token === 'string'
+      ? token.trim().slice(0, 8192)
+      : '';
+
+    persistEncryptedAuthToken(nextToken);
+    authToken = nextToken;
+
+    console.log('[desktop-auth] Token saved:', !!authToken);
+    return true;
+  } catch (error) {
     authToken = '';
-    console.error('[desktop] Could not persist encrypted session token:', error?.message || error);
+    console.error('[desktop-auth] Token save failed:', error?.stack || error);
     return false;
   }
-
-  // React may send the saved token on mount and send it again after login.
-  // Schedule at most one automatic update check per Electron process.
-  if (!authToken) {
-    if (startupUpdateCheckState === 'scheduled' && startupUpdateCheckTimer) {
-      clearTimeout(startupUpdateCheckTimer);
-      startupUpdateCheckTimer = null;
-      startupUpdateCheckState = 'idle';
-    }
-    return true;
-  }
-
-  if (app.isPackaged && startupUpdateCheckState === 'idle') {
-    startupUpdateCheckState = 'scheduled';
-    startupUpdateCheckTimer = setTimeout(() => {
-      startupUpdateCheckTimer = null;
-      if (!authToken) {
-        startupUpdateCheckState = 'idle';
-        return;
-      }
-      startupUpdateCheckState = 'done';
-      checkForUpdates({ silent: true, token: authToken }).catch(() => {});
-    }, 8000);
-  }
-  return true;
 });
 ipcMain.handle('desktop:update-check', async () => checkForUpdates({ silent: false, token: authToken }));
 ipcMain.handle('desktop:update-versions', async () => listPreviousVersions());
@@ -562,10 +580,10 @@ ipcMain.handle('desktop:printers', async (event) => {
 });
 
 ipcMain.handle('desktop:print-thermal-html', async (event, payload = {}) => {
-  if (!payload || typeof payload.html !== 'string' || !payload.html.trim()) return { ok: false, error: 'ظ…ط­طھظˆظ‰ ط§ظ„ظپط§طھظˆط±ط© ط؛ظٹط± طµط§ظ„ط­.' };
-  if (process.platform !== 'win32') return { ok: false, error: 'ط§ظ„ط·ط¨ط§ط¹ط© ط§ظ„ط­ط±ط§ط±ظٹط© ط§ظ„ظ…ط¨ط§ط´ط±ط© ظ…طھط§ط­ط© ظپظٹ Windows ظپظ‚ط·.' };
+  if (!payload || typeof payload.html !== 'string' || !payload.html.trim()) return { ok: false, error: 'محتوى الفاتورة غير صالح.' };
+  if (process.platform !== 'win32') return { ok: false, error: 'الطباعة الحرارية المباشرة متاحة على Windows فقط.' };
   const printerName = typeof payload.deviceName === 'string' ? payload.deviceName.trim() : '';
-  if (!printerName || printerName === '__AUTO__') return { ok: false, error: 'ط§ط®طھط± ط·ط§ط¨ط¹ط© ظ…ط­ط¯ط¯ط© ظ‚ط¨ظ„ ط§ط®طھط¨ط§ط± ط§ظ„ط·ط¨ط§ط¹ط© ط§ظ„ظ…ط¨ط§ط´ط±ط©.' };
+  if (!printerName || printerName === '__AUTO__') return { ok: false, error: 'اختر طابعة محددة قبل اختبار الطباعة المباشرة.' };
   try {
     const result = await queueThermalPrint({
       html: payload.html,
@@ -576,22 +594,22 @@ ipcMain.handle('desktop:print-thermal-html', async (event, payload = {}) => {
     return result;
   } catch (error) {
     console.error('[thermal-print] error:', error?.stack || error);
-    return { ok: false, error: error?.message || 'طھط¹ط°ط±طھ ط§ظ„ط·ط¨ط§ط¹ط© ط§ظ„ط­ط±ط§ط±ظٹط© ط§ظ„ظ…ط¨ط§ط´ط±ط©.' };
+    return { ok: false, error: error?.message || 'تعذرت الطباعة الحرارية المباشرة.' };
   }
 });
 
 ipcMain.handle('desktop:print-html', async (event, payload = {}) => {
-  if (!payload || typeof payload.html !== 'string' || !payload.html.trim()) return { ok: false, error: 'ظ…ط­طھظˆظ‰ ط§ظ„ط·ط¨ط§ط¹ط© ط؛ظٹط± طµط§ظ„ط­.' };
+  if (!payload || typeof payload.html !== 'string' || !payload.html.trim()) return { ok: false, error: 'محتوى الطباعة غير صالح.' };
   const sourceWindow = BrowserWindow.fromWebContents(event.sender);
-  if (!sourceWindow) return { ok: false, error: 'ظ†ط§ظپط°ط© ط§ظ„ط¨ط±ظ†ط§ظ…ط¬ ط؛ظٹط± ظ…طھط§ط­ط©.' };
+  if (!sourceWindow) return { ok: false, error: 'نافذة البرنامج غير متاحة.' };
   const requestedDevice = typeof payload.deviceName === 'string' ? payload.deviceName.trim() : '';
-  if (process.platform !== 'win32') return { ok: false, error: 'ظ…ط³ط§ط± ط§ظ„ط·ط¨ط§ط¹ط© ط§ظ„ط­ط§ظ„ظٹ ظ…ط®طµطµ ظ„ظ€ Windows.' };
+  if (process.platform !== 'win32') return { ok: false, error: 'مسار الطباعة الحالي مخصص لنظام Windows.' };
   let printWindow;
   try {
     const printers = await sourceWindow.webContents.getPrintersAsync();
-    if (!Array.isArray(printers) || !printers.length) return { ok: false, error: 'ظ„ظ… ظٹطھظ… ط§ظ„ط¹ط«ظˆط± ط¹ظ„ظ‰ ط£ظٹ ط·ط§ط¨ط¹ط© ظ…ط«ط¨طھط© ظپظٹ Windows.' };
+    if (!Array.isArray(printers) || !printers.length) return { ok: false, error: 'لم يتم العثور على أي طابعة مثبتة في Windows.' };
     const printer = requestedDevice && requestedDevice !== '__AUTO__' ? printers.find((item) => item.name === requestedDevice) : (printers.find((item) => item.isDefault) || printers[0]);
-    if (!printer) return { ok: false, error: requestedDevice ? `ط§ظ„ط·ط§ط¨ط¹ط© ط§ظ„ظ…ط­ط¯ط¯ط© ط؛ظٹط± ظ…ظˆط¬ظˆط¯ط© ظپظٹ Windows: ${requestedDevice}` : 'طھط¹ط°ط± ط§ط®طھظٹط§ط± ط·ط§ط¨ط¹ط© طھظ„ظ‚ط§ط¦ظٹظ‹ط§.' };
+    if (!printer) return { ok: false, error: requestedDevice ? `الطابعة المحددة غير موجودة في Windows: ${requestedDevice}` : 'تعذر اختيار طابعة تلقائيًا.' };
     printWindow = new BrowserWindow({
       show: false,
       width: 800,
@@ -603,7 +621,7 @@ ipcMain.handle('desktop:print-html', async (event, payload = {}) => {
     await new Promise((resolve, reject) => {
       if (!printWindow.webContents.isLoading()) return resolve();
       const done = () => { printWindow.webContents.removeListener('did-fail-load', failed); resolve(); };
-      const failed = (_event, errorCode, errorDescription) => { printWindow.webContents.removeListener('did-finish-load', done); reject(new Error(`ظپط´ظ„ طھط­ظ…ظٹظ„ ظ…ط­طھظˆظ‰ ط§ظ„ط·ط¨ط§ط¹ط©: ${errorDescription || errorCode}`)); };
+      const failed = (_event, errorCode, errorDescription) => { printWindow.webContents.removeListener('did-finish-load', done); reject(new Error(`فشل تحميل محتوى الطباعة: ${errorDescription || errorCode}`)); };
       printWindow.webContents.once('did-finish-load', done);
       printWindow.webContents.once('did-fail-load', failed);
       setTimeout(() => { printWindow.webContents.removeListener('did-finish-load', done); printWindow.webContents.removeListener('did-fail-load', failed); resolve(); }, 5000);
@@ -666,18 +684,18 @@ const height = Math.max(
     }
     const result = await new Promise((resolve, reject) => {
       let settled = false;
-      const timer = setTimeout(() => { if (settled) return; settled = true; reject(new Error('ط§ظ†طھظ‡طھ ظ…ظ‡ظ„ط© ط§ظ„ط·ط¨ط§ط¹ط© ط§ظ„طµط§ظ…طھط© ظپظٹ Electron.')); }, 15000);
+      const timer = setTimeout(() => { if (settled) return; settled = true; reject(new Error('انتهت مهلة الطباعة الصامتة في Electron.')); }, 15000);
       printWindow.webContents.print({ silent: true, printBackground: true, deviceName: printer.name, copies, margins: { marginType: 'none' }, pageSize }, (success, failureReason) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         if (success) resolve({ success: true });
-        else reject(new Error(failureReason || 'ط±ظپط¶ Electron ط¹ظ…ظ„ظٹط© ط§ظ„ط·ط¨ط§ط¹ط©.'));
+        else reject(new Error(failureReason || 'رفض Electron عملية الطباعة.'));
       });
     });
     return { ok: true, printer: printer.name, ...result };
   } catch (error) {
-    return { ok: false, error: error?.message || 'طھط¹ط°ط± طھظ†ظپظٹط° ط§ظ„ط·ط¨ط§ط¹ط©.' };
+    return { ok: false, error: error?.message || 'تعذر تنفيذ الطباعة.' };
   } finally {
     if (printWindow && !printWindow.isDestroyed()) printWindow.close();
   }
