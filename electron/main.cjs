@@ -159,13 +159,13 @@ function ensureProductionEnv() {
         'VITE_API_URL=http://127.0.0.1:8787/api',
         'PUBLIC_BASE_URL=',
         ''
-      ].join('\\n');
+      ].join('\n');
       fs.writeFileSync(envPath, defaults, 'utf8');
     } else {
       // Preserve database credentials; expose only the API listener to LAN clients.
       let current = fs.readFileSync(envPath, 'utf8');
       if (/^HOST=.*$/m.test(current)) current = current.replace(/^HOST=.*$/m, 'HOST=0.0.0.0');
-      else current += (current.endsWith('\\n') || !current ? '' : '\\n') + 'HOST=0.0.0.0\\n';
+      else current += (current.endsWith('\n') || !current ? '' : '\n') + 'HOST=0.0.0.0\n';
       fs.writeFileSync(envPath, current, 'utf8');
     }
     loadProductionEnv();
