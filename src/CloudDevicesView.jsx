@@ -75,14 +75,30 @@ export default function CloudDevicesView(){
     {registered!==false&&<PairPhone/>}
     {error&&<div className="cloudDevicesError">{error}</div>}
     {registered===false&&<div className="cloudDevicesEmpty">لم يُسجّل هذا المحل في السحابة بعد. تأكد من تحديث قاعدة البيانات والاتصال بالإنترنت.</div>}
-    {loading?<div className="cloudDevicesEmpty">جارٍ تحميل الأجهزة...</div>:devices.length===0?<div className="cloudDevicesEmpty">لا توجد طلبات أو أجهزة مسجلة حالياً.</div>:<div className="cloudDevicesList">{devices.map(d=><article className="cloudDeviceCard" key={d.device_id}>
-      <div className="cloudDeviceInfo"><strong>{d.account?.display_name||d.account?.username||"حساب غير معروف"} — هاتف Android</strong><span>اسم المستخدم: {d.account?.username||"—"}</span><span>معرّف الجهاز: <code>{d.device_id}</code></span><small>إصدار التطبيق: {d.app_version||"غير معروف"}</small><small>آخر اتصال: {d.last_seen_at?new Date(d.last_seen_at).toLocaleString("ar-DZ"):"—"}</small></div>
-      <span className={"cloudDeviceStatus status-"+d.status}>{statusLabel[d.status]||d.status}</span>
-      <div className="cloudDeviceActions">
-        {d.status!=="approved"&&<button type="button" disabled={!!busy} onClick={()=>decide(d.device_id,"approve")}>{busy===d.device_id+"approve"?"جارٍ...":"قبول"}</button>}
-        {d.status!=="rejected"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(d.device_id,"reject")}>{busy===d.device_id+"reject"?"جارٍ...":"رفض"}</button>}
-        {d.status==="approved"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(d.device_id,"revoke")}>إلغاء التفعيل</button>}
-      </div>
-    </article>)}</div>}
+    {loading?<div className="cloudDevicesEmpty">جارٍ تحميل الأجهزة...</div>:devices.length===0?<div className="cloudDevicesEmpty">لا توجد طلبات أو أجهزة مسجلة حالياً.</div>:<div className="cloudDevicesList">{devices.map(d=>{
+      const accountName=d.account?.display_name||d.account?.username||"حساب غير معروف";
+      const deviceLabel=d.device_name||d.device_model||"هاتف Android";
+      const shortId=String(d.device_id||"").slice(-5);
+      return <details className="cloudDeviceDetails" key={d.device_id}>
+        <summary className="cloudDeviceSummary">
+          <span className="cloudDeviceGlyph" aria-hidden="true">📱</span>
+          <span className="cloudDeviceSummaryText"><strong>{deviceLabel}{shortId?" · "+shortId:""}</strong><small>{accountName}</small></span>
+          <span className={"cloudDeviceStatus status-"+d.status}>{statusLabel[d.status]||d.status}</span>
+          <span className="cloudDeviceChevron" aria-hidden="true">⌄</span>
+        </summary>
+        <div className="cloudDeviceDetailsBody">
+          <div className="cloudDeviceMeta"><span>المستخدم</span><strong>{accountName}</strong></div>
+          <div className="cloudDeviceMeta"><span>اسم الدخول</span><strong>{d.account?.username||"—"}</strong></div>
+          <div className="cloudDeviceMeta"><span>معرّف الجهاز</span><code>{d.device_id}</code></div>
+          <div className="cloudDeviceMeta"><span>إصدار التطبيق</span><strong>{d.app_version||"غير معروف"}</strong></div>
+          <div className="cloudDeviceMeta"><span>آخر اتصال</span><strong>{d.last_seen_at?new Date(d.last_seen_at).toLocaleString("ar-DZ"):"—"}</strong></div>
+          <div className="cloudDeviceActions">
+            {d.status!=="approved"&&<button type="button" disabled={!!busy} onClick={()=>decide(d.device_id,"approve")}>{busy===d.device_id+"approve"?"جارٍ...":"قبول"}</button>}
+            {d.status!=="rejected"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(d.device_id,"reject")}>{busy===d.device_id+"reject"?"جارٍ...":"رفض"}</button>}
+            {d.status==="approved"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(d.device_id,"revoke")}>إلغاء التفعيل</button>}
+          </div>
+        </div>
+      </details>;
+    })}</div>}
   </section>;
 }
