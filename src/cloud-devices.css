@@ -19,11 +19,12 @@
 .cloudDeviceActions{display:flex;gap:8px;flex-wrap:wrap}
 .cloudDeviceActions button.danger{background:#a73535}
 
-.cloudPairBox{margin:14px 0;padding:16px;border:1px solid #dbe3ef;border-radius:16px;background:#fff}
-.cloudPairBox h3{margin:0 0 6px;font-size:17px}.cloudPairBox p{margin:0 0 12px;color:#5a6a82;font-size:13px}
-.cloudPairRow{display:flex;gap:10px;flex-wrap:wrap}.cloudPairRow select{min-width:200px;padding:8px 10px;border-radius:10px;border:1px solid #c9d4e4}
-.cloudPairRow button{padding:8px 16px;border:0;border-radius:10px;background:#0a5cb8;color:#fff;font-weight:700;cursor:pointer}
+.cloudPairBox{margin:8px 0;padding:12px 14px;border:1px solid #dbe3ef;border-radius:14px;background:#fff}
+.cloudPairBox h3{margin:0 0 4px;font-size:15px}.cloudPairBox p{margin:0 0 9px;color:#5a6a82;font-size:12px;line-height:1.55}
+.cloudPairRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cloudPairRow select{min-width:180px;max-width:260px;padding:7px 10px;border-radius:9px;border:1px solid #c9d4e4;font-size:13px}
+.cloudPairRow button{padding:7px 13px;border:0;border-radius:9px;background:#0a5cb8;color:#fff;font-size:13px;font-weight:700;cursor:pointer}
 .cloudPairRow button:disabled{opacity:.6;cursor:default}
-.cloudPairResult{display:grid;justify-items:center;gap:8px;margin-top:14px}
-.cloudPairQr svg{width:220px;height:220px;border:1px solid #dbe3ef;border-radius:12px}
-.cloudPairCode{font-size:30px;font-weight:800;letter-spacing:4px}
+.cloudPairResult{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:10px;padding:8px 10px;border-radius:12px;background:#f7f9fc}
+.cloudPairQr{flex:0 0 auto;line-height:0}.cloudPairQr svg{display:block;width:136px;height:136px;border:1px solid #dbe3ef;border-radius:9px;background:#fff}
+.cloudPairCode{font-size:23px;font-weight:800;letter-spacing:3px}.cloudPairResult small{font-size:12px;color:#5a6a82}
+@media(max-width:640px){.cloudPairResult{flex-direction:column;gap:7px}.cloudPairQr svg{width:152px;height:152px}.cloudPairCode{font-size:21px}}
