@@ -468,3 +468,11 @@ export async function decideCloudDevice(ownerUserId, { deviceId, decision, note 
   if (!deviceId || !['approve','reject','revoke'].includes(decision)) throw Object.assign(new Error('قرار تفعيل الجهاز غير صالح.'), { statusCode: 400 });
   return signedCloudRequest('decide_device', { ownerSourceUserId: identity.ownerSourceUserId, deviceId, decision, note });
 }
+
+export async function createCloudPairing(ownerUserId, { sourceUserId } = {}) {
+  const identity = await readLocalStoreIdentity();
+  if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('ربط الهواتف متاح لحساب admin المالك فقط.'), { statusCode: 403 });
+  if (identity.registrationState !== 'registered') throw Object.assign(new Error('يجب تسجيل المتجر سحابياً أولاً.'), { statusCode: 409 });
+  if (!/^[0-9a-f-]{36}$/i.test(String(sourceUserId || ''))) throw Object.assign(new Error('اختر مستخدماً للربط.'), { statusCode: 400 });
+  return signedCloudRequest('create_pairing', { ownerSourceUserId: identity.ownerSourceUserId, sourceUserId: String(sourceUserId) });
+}

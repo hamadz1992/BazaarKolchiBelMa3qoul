@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
-import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { applyChanges, changesSince, COLLECTIONS, diffSnapshot, trackVersions } from "./snapshot-delta.js";
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -146,6 +146,63 @@ async function decideDevice(body: Record<string, unknown>, req: Request, rawBody
     await db.from("cloud_mobile_push_tokens").update({active:false,updated_at:now}).eq("store_id",auth.store.store_id).eq("device_id",deviceId);
   }
   return json(200,{ok:true,data});
+}
+const PAIRING_TTL_MS = 120000;
+async function createPairing(body: Record<string, unknown>, req: Request, rawBody: string) {
+  const auth = await ownerStore(body, req, rawBody); if ("error" in auth) return auth.error || json(500,{ok:false,error:"تعذر التحقق من صلاحية مالك المحل."});
+  const storeId = auth.store.store_id, userId = String(body.sourceUserId || "");
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return json(400,{ok:false,error:"اختر مستخدماً صالحاً للربط."});
+  const { data: account, error: accountError } = await db.from("cloud_accounts").select("source_user_id,active").eq("store_id", storeId).eq("source_user_id", userId).maybeSingle();
+  if (accountError) return json(503,{ok:false,error:"تعذر التحقق من المستخدم."});
+  if (!account || !account.active) return json(404,{ok:false,error:"هذا المستخدم غير موجود أو غير مفعّل في السحابة. انتظر اكتمال المزامنة ثم أعد المحاولة."});
+  const now = new Date(), nowIso = now.toISOString();
+  // Only the newest code of a store stays valid, so a forgotten QR cannot be used later.
+  await db.from("cloud_pairing_codes").delete().eq("store_id", storeId).is("used_at", null);
+  await db.from("cloud_pairing_codes").delete().lt("created_at", new Date(now.getTime() - 86400000).toISOString());
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const code = String(randomInt(0, 100000000)).padStart(8, "0");
+    const expiresAt = new Date(now.getTime() + PAIRING_TTL_MS).toISOString();
+    const { error } = await db.from("cloud_pairing_codes").insert({ store_id: storeId, source_user_id: userId, code_hash: digest("pair:" + code), created_by: String(auth.store.owner_source_user_id), created_at: nowIso, expires_at: expiresAt });
+    if (!error) return json(200,{ok:true,data:{code,expiresAt,ttlSeconds:PAIRING_TTL_MS/1000}});
+    if (!/duplicate|unique/i.test(String(error.message || ""))) return json(503,{ok:false,error:"تعذر إنشاء رمز الربط."});
+  }
+  return json(503,{ok:false,error:"تعذر إنشاء رمز فريد. أعد المحاولة."});
+}
+async function redeemPairing(body: Record<string, unknown>, req: Request) {
+  const code = normalizePasswordDigits(String(body.code || "")).replace(/\D/g, ""), deviceId = String(body.deviceId || "").trim().slice(0, 120);
+  if (!/^\d{8}$/.test(code)) return json(400,{ok:false,error:"الرمز يتكوّن من 8 أرقام."});
+  if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400,{ok:false,error:"معرّف الجهاز غير صالح."});
+  const keys = ["pair:ip:" + requestIp(req)];
+  if (await attemptBlocked(keys[0])) return json(429,{ok:false,error:"محاولات كثيرة. حاول بعد قليل."});
+  const now = new Date().toISOString();
+  // Claim the code atomically: only one request can flip used_at from null.
+  const { data: claimed, error: claimError } = await db.from("cloud_pairing_codes").update({ used_at: now, used_device_id: deviceId })
+    .eq("code_hash", digest("pair:" + code)).is("used_at", null).gt("expires_at", now).select("store_id,source_user_id").maybeSingle();
+  if (claimError) return json(503,{ok:false,error:"خدمة الربط غير متاحة حالياً."});
+  if (!claimed) { await recordFailure(keys); return json(401,{ok:false,code:"PAIRING_INVALID",error:"الرمز غير صحيح أو انتهت صلاحيته."}); }
+  const [{ data: store }, { data: account }] = await Promise.all([
+    db.from("cloud_stores").select("store_id,display_name,status").eq("store_id", claimed.store_id).maybeSingle(),
+    db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions").eq("store_id", claimed.store_id).eq("source_user_id", claimed.source_user_id).maybeSingle()
+  ]);
+  if (!store || store.status !== "active" || !account || !account.active) return json(403,{ok:false,error:"المحل أو المستخدم غير مفعّل."});
+  const { data: device } = await db.from("cloud_devices").select("source_user_id").eq("store_id", store.store_id).eq("device_id", deviceId).maybeSingle();
+  const decision = { status: "approved", decided_at: now, decided_by: String(claimed.source_user_id), decision_note: "Paired with a one-time code from Windows", last_seen_at: now, app_version: String(body.appVersion || "").slice(0, 40), source_user_id: account.source_user_id };
+  if (device) {
+    const { error } = await db.from("cloud_devices").update(decision).eq("store_id", store.store_id).eq("device_id", deviceId);
+    if (error) return json(503,{ok:false,error:"تعذر اعتماد الهاتف."});
+    if (String(device.source_user_id) !== String(account.source_user_id)) {
+      await db.from("cloud_sessions").update({ revoked_at: now }).eq("store_id", store.store_id).eq("device_id", deviceId).is("revoked_at", null);
+      await db.from("cloud_mobile_push_tokens").update({ active: false, updated_at: now }).eq("store_id", store.store_id).eq("device_id", deviceId);
+    }
+  } else {
+    const { error } = await db.from("cloud_devices").insert({ store_id: store.store_id, device_id: deviceId, platform: "android", requested_at: now, first_seen_at: now, ...decision });
+    if (error) return json(503,{ok:false,error:"تعذر تسجيل الهاتف."});
+  }
+  await clearFailures(keys);
+  const accessToken = makeToken(), refreshToken = makeToken(), expiresAt = new Date(Date.now() + 900000).toISOString(), refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
+  const { error: insertError } = await db.from("cloud_sessions").insert({ source_user_id: account.source_user_id, store_id: store.store_id, device_id: deviceId, access_token_hash: digest(accessToken), refresh_token_hash: digest(refreshToken), expires_at: expiresAt, refresh_expires_at: refreshExpiresAt });
+  if (insertError) return json(503,{ok:false,error:"تعذر إنشاء جلسة الدخول."});
+  return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken,expiresAt,relayUrl,storeId:store.store_id,storeName:store.display_name,deviceId,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
 }
 async function login(body: Record<string, unknown>, req: Request) {
   const username=String(body.username||"").trim().slice(0,80),password=normalizePasswordDigits(String(body.password||"")),deviceId=String(body.deviceId||"").trim().slice(0,120);
@@ -906,6 +963,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === "ack_windows_events") return await ackWindowsEvents(body, req, raw);
   if (action === "append") return await appendEvent(body, req);
   if (action === "pull") return await pullEvents(body, req);
+  if (action === "create_pairing") return await createPairing(body, req, raw);
+  if (action === "redeem_pairing") return await redeemPairing(body, req);
   if (action === "login") return await login(body, req);
   if (action === "refresh") return await refresh(body);
   if (action === "me") return await me(req);

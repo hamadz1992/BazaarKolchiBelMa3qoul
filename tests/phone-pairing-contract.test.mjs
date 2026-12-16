@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { qrMatrix } from '../src/qr.js';
+
+const edge = fs.readFileSync('supabase/functions/mobile-sync-relay/index.ts', 'utf8');
+const migration = fs.readFileSync('supabase/migrations/202612150001_mobile_pairing_codes.sql', 'utf8');
+
+test('QR encoder builds a valid version 2 symbol with finder patterns', () => {
+  const m = qrMatrix('bazaarpair:12345678');
+  assert.equal(m.length, 25);
+  for (const [r, c] of [[0, 0], [0, 18], [18, 0]]) {
+    assert.ok(m[r][c] && m[r + 6][c + 6] && m[r + 3][c + 3] && !m[r + 1][c + 1]);
+  }
+  assert.deepEqual(qrMatrix('bazaarpair:12345678'), m);
+});
+
+test('pairing codes are hashed, single-use, short-lived and rate limited', () => {
+  assert.match(edge, /action === "create_pairing"/);
+  assert.match(edge, /action === "redeem_pairing"/);
+  assert.match(edge, /PAIRING_TTL_MS = 120000/);
+  assert.match(edge, /code_hash: digest\("pair:" \+ code\)/);
+  assert.match(edge, /\.is\("used_at", null\)\.gt\("expires_at", now\)/);
+  assert.match(edge, /attemptBlocked\(keys\[0\]\)/);
+  assert.match(edge, /ownerStore\(body, req, rawBody\)/);
+  assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(migration, /REVOKE ALL ON TABLE public\.cloud_pairing_codes FROM PUBLIC, anon, authenticated/);
+  assert.doesNotMatch(migration, /\bcode text\b/);
+});
