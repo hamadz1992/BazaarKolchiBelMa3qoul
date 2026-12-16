@@ -40,3 +40,19 @@
 .cloudPairQr{flex:0 0 auto;line-height:0}.cloudPairQr svg{display:block;width:136px;height:136px;border:1px solid #dbe3ef;border-radius:9px;background:#fff}
 .cloudPairCode{font-size:23px;font-weight:800;letter-spacing:3px}.cloudPairResult small{font-size:12px;color:#5a6a82}
 @media(max-width:640px){.cloudPairResult{flex-direction:column;gap:7px}.cloudPairQr svg{width:152px;height:152px}.cloudPairCode{font-size:21px}}
+
+/* Device rows stay in place; expanded information lives in a viewport modal. */
+.cloudDeviceRow{display:flex;align-items:center;gap:12px;width:100%;min-height:66px;padding:10px 14px;border:1px solid #e1e8ed;border-radius:12px;background:#fff;box-shadow:0 2px 8px #20374608;text-align:right;cursor:pointer;color:inherit;font:inherit}
+.cloudDeviceRow:hover{border-color:#b8cbd8;background:#fbfdff}
+.cloudDeviceRow:focus-visible{outline:2px solid #3983aa;outline-offset:2px}
+.cloudDeviceRow .cloudDeviceChevron{font-size:24px;line-height:1;transform:rotate(180deg)}
+.cloudDeviceModalBackdrop{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(12,25,36,.58);backdrop-filter:blur(2px)}
+.cloudDeviceModal{width:min(100%,540px);max-height:85vh;overflow:auto;padding:18px;border:1px solid #dce5eb;border-radius:16px;background:#fff;box-shadow:0 24px 80px #07152155;color:#203746}
+.cloudDeviceModalHead{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}
+.cloudDeviceModalHead h3{margin:0 0 5px;font-size:18px}
+.cloudDeviceModalHead p{margin:0;color:#71808d;font-size:13px}
+.cloudDeviceModalClose{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border:0;border-radius:9px;background:#eef3f6;color:#344b5a;font-size:25px;line-height:1;cursor:pointer}
+.cloudDeviceModalBody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px;padding:14px 0;border-top:1px solid #edf1f4;border-bottom:1px solid #edf1f4}
+.cloudDeviceModal .cloudDeviceActions{padding-top:16px}
+@media(max-width:640px){.cloudDeviceRow{gap:8px;min-height:62px;padding:9px}.cloudDeviceModalBackdrop{align-items:flex-end;padding:10px}.cloudDeviceModal{width:100%;max-height:85vh;padding:16px;border-radius:16px}.cloudDeviceModalBody{grid-template-columns:1fr 1fr;gap:12px}}
+@media(max-width:380px){.cloudDeviceModalBody{grid-template-columns:1fr}}
