@@ -54,6 +54,7 @@ export default function CloudDevicesView(){
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState("");
   const [error,setError]=useState("");
+  const [selectedDevice,setSelectedDevice]=useState(null);
   const load=useCallback(async()=>{
     try{
       const result=await api("/cloud/devices");
@@ -64,9 +65,10 @@ export default function CloudDevicesView(){
     finally{setLoading(false);}
   },[]);
   useEffect(()=>{load();const id=setInterval(load,15000);return()=>clearInterval(id);},[load]);
+  useEffect(()=>{if(!selectedDevice)return;const onKeyDown=e=>{if(e.key==="Escape")setSelectedDevice(null);};window.addEventListener("keydown",onKeyDown);return()=>window.removeEventListener("keydown",onKeyDown);},[selectedDevice]);
   const decide=async(deviceId,decision)=>{
     setBusy(deviceId+decision);setError("");
-    try{await api("/cloud/devices/decision",{method:"POST",body:JSON.stringify({deviceId,decision})});await load();}
+    try{await api("/cloud/devices/decision",{method:"POST",body:JSON.stringify({deviceId,decision})});await load();setSelectedDevice(null);}
     catch(e){setError(e?.message||"تعذر تنفيذ القرار");}
     finally{setBusy("");}
   };
@@ -79,26 +81,33 @@ export default function CloudDevicesView(){
       const accountName=d.account?.display_name||d.account?.username||"حساب غير معروف";
       const deviceLabel=d.device_name||d.device_model||"هاتف Android";
       const shortId=String(d.device_id||"").slice(-5);
-      return <details className="cloudDeviceDetails" key={d.device_id}>
-        <summary className="cloudDeviceSummary">
-          <span className="cloudDeviceGlyph" aria-hidden="true">📱</span>
-          <span className="cloudDeviceSummaryText"><strong>{deviceLabel}{shortId?" · "+shortId:""}</strong><small>{accountName}</small></span>
-          <span className={"cloudDeviceStatus status-"+d.status}>{statusLabel[d.status]||d.status}</span>
-          <span className="cloudDeviceChevron" aria-hidden="true">⌄</span>
-        </summary>
-        <div className="cloudDeviceDetailsBody">
-          <div className="cloudDeviceMeta"><span>المستخدم</span><strong>{accountName}</strong></div>
-          <div className="cloudDeviceMeta"><span>اسم الدخول</span><strong>{d.account?.username||"—"}</strong></div>
-          <div className="cloudDeviceMeta"><span>معرّف الجهاز</span><code>{d.device_id}</code></div>
-          <div className="cloudDeviceMeta"><span>إصدار التطبيق</span><strong>{d.app_version||"غير معروف"}</strong></div>
-          <div className="cloudDeviceMeta"><span>آخر اتصال</span><strong>{d.last_seen_at?new Date(d.last_seen_at).toLocaleString("ar-DZ"):"—"}</strong></div>
-          <div className="cloudDeviceActions">
-            {d.status!=="approved"&&<button type="button" disabled={!!busy} onClick={()=>decide(d.device_id,"approve")}>{busy===d.device_id+"approve"?"جارٍ...":"قبول"}</button>}
-            {d.status!=="rejected"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(d.device_id,"reject")}>{busy===d.device_id+"reject"?"جارٍ...":"رفض"}</button>}
-            {d.status==="approved"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(d.device_id,"revoke")}>إلغاء التفعيل</button>}
-          </div>
-        </div>
-      </details>;
+      return <button type="button" className="cloudDeviceRow" key={d.device_id} onClick={()=>setSelectedDevice(d)}>
+        <span className="cloudDeviceGlyph" aria-hidden="true">📱</span>
+        <span className="cloudDeviceSummaryText"><strong>{deviceLabel}{shortId?" · "+shortId:""}</strong><small>{accountName}</small></span>
+        <span className={"cloudDeviceStatus status-"+d.status}>{statusLabel[d.status]||d.status}</span>
+        <span className="cloudDeviceChevron" aria-hidden="true">‹</span>
+      </button>;
     })}</div>}
+    {selectedDevice&&<div className="cloudDeviceModalBackdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedDevice(null);}}>
+      <section className="cloudDeviceModal" role="dialog" aria-modal="true" aria-labelledby="cloudDeviceModalTitle" dir="rtl">
+        <header className="cloudDeviceModalHead">
+          <div><h3 id="cloudDeviceModalTitle">{selectedDevice.device_name||selectedDevice.device_model||"هاتف Android"}</h3><p>{selectedDevice.account?.display_name||selectedDevice.account?.username||"حساب غير معروف"}</p></div>
+          <button type="button" className="cloudDeviceModalClose" aria-label="إغلاق" onClick={()=>setSelectedDevice(null)}>×</button>
+        </header>
+        <div className="cloudDeviceModalBody">
+          <div className="cloudDeviceMeta"><span>الحالة</span><strong>{statusLabel[selectedDevice.status]||selectedDevice.status}</strong></div>
+          <div className="cloudDeviceMeta"><span>المستخدم</span><strong>{selectedDevice.account?.display_name||selectedDevice.account?.username||"حساب غير معروف"}</strong></div>
+          <div className="cloudDeviceMeta"><span>اسم الدخول</span><strong>{selectedDevice.account?.username||"—"}</strong></div>
+          <div className="cloudDeviceMeta"><span>معرّف الجهاز</span><code>{selectedDevice.device_id}</code></div>
+          <div className="cloudDeviceMeta"><span>إصدار التطبيق</span><strong>{selectedDevice.app_version||"غير معروف"}</strong></div>
+          <div className="cloudDeviceMeta"><span>آخر اتصال</span><strong>{selectedDevice.last_seen_at?new Date(selectedDevice.last_seen_at).toLocaleString("ar-DZ"):"—"}</strong></div>
+        </div>
+        <div className="cloudDeviceActions">
+          {selectedDevice.status!=="approved"&&<button type="button" disabled={!!busy} onClick={()=>decide(selectedDevice.device_id,"approve")}>{busy===selectedDevice.device_id+"approve"?"جارٍ...":"قبول"}</button>}
+          {selectedDevice.status!=="rejected"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(selectedDevice.device_id,"reject")}>{busy===selectedDevice.device_id+"reject"?"جارٍ...":"رفض"}</button>}
+          {selectedDevice.status==="approved"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(selectedDevice.device_id,"revoke")}>إلغاء التفعيل</button>}
+        </div>
+      </section>
+    </div>}
   </section>;
 }
