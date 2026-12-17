@@ -68,6 +68,9 @@ export async function api(path, options = {}) {
   } catch {}
 
   if (!response.ok) {
+    if (response.status === 401 && String(path).split('?')[0] === '/auth/login') {
+      reportApiDiagnostic('auth_login_failed', new Error('Login credentials were rejected.'), '/auth/login', options.method || 'POST', 401);
+    }
     // A saved token can expire while the UI still considers the user authenticated.
     if (response.status === 401 && token) {
       if (window.desktopAPI?.setAuthToken) {
