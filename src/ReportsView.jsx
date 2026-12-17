@@ -323,6 +323,7 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
 
 </section>
     <div className="dashboardSectionLabel">المخزون</div>
+    <section className="reportsGrid dashboardInventoryOverview">
     <section className="stagnantPanel reportPanel">
       <div className="stagnantHeader">
   <div>
@@ -346,9 +347,10 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
       })}</div> : <div className="stagnantEmpty"><TrendingUp size={22}/><div><strong>ممتاز، لا توجد سلع راكدة</strong><span>لا توجد سلع نشطة ذات مخزون لم تُبع خلال آخر {stagnantSettings.days} يومًا.</span></div></div>}
       {stagnant.length>8&&<div className="stagnantMore">يوجد {stagnant.length-8} سلع أخرى تحتاج إلى مراجعة.</div>}
     </section>
-    <section className="reportsGrid dashboardInventory">
+<section className="reportsGrid dashboardInventory">
       <div className="reportPanel"><h2>تنبيهات المخزون</h2><div className="stockAlert"><AlertTriangle/><div><strong>منخفضة المخزون</strong><span>{low.length} سلع</span></div></div><div className="stockAlert empty"><Boxes/><div><strong>نافدة</strong><span>{empty.length} سلع</span></div></div><div className="reportTable compact">{[...low,...empty].slice(0,5).map(p=><div key={p.id}><strong>{p.name}</strong><b>{p.stock} {p.unit}</b></div>)}</div></div>
 
+    </section>
     </section>
   </div>;
 }
