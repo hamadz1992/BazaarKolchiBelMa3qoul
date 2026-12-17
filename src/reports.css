@@ -412,3 +412,31 @@
   .dashboardFinancialPeople{grid-template-columns:1fr !important}
   .dashboardFinancialPeople>.reportPanel:first-child{grid-column:auto}
 }
+
+
+/* Show the stock overview and stock alerts next to each other. */
+.dashboardInventoryOverview{
+  display:grid !important;
+  grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr) !important;
+  align-items:stretch;
+  gap:12px !important;
+  margin-bottom:12px !important;
+}
+.dashboardInventoryOverview>.stagnantPanel,
+.dashboardInventoryOverview>.reportPanel{
+  min-width:0;
+  height:100%;
+  margin:0 !important;
+}
+.dashboardInventoryOverview .stagnantItem{
+  grid-template-columns:auto minmax(0,1fr) auto;
+  gap:9px;
+  padding:10px 12px;
+}
+.dashboardInventoryOverview .stagnantApply{
+  grid-column:2 / -1;
+  justify-self:start;
+}
+@media(max-width:850px){
+  .dashboardInventoryOverview{grid-template-columns:1fr !important}
+}
