@@ -1,5 +1,19 @@
 const { contextBridge, ipcRenderer } = require('electron');
 window.addEventListener('online', () => ipcRenderer.send('desktop:network-online'));
+const diagnosticBreadcrumbs = [];
+window.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('click', (event) => {
+    const element = event.target?.closest?.('button,[role="button"]');
+    if (!element) return;
+    diagnosticBreadcrumbs.push({
+      at: new Date().toISOString(),
+      kind: 'click',
+      target: String(element.id || element.getAttribute('data-action') || element.tagName || '').slice(0, 80),
+      screen: String(document.querySelector('[data-screen].active')?.id || '').slice(0, 60)
+    });
+    if (diagnosticBreadcrumbs.length > 20) diagnosticBreadcrumbs.shift();
+  }, true);
+});
 
 // Wire the backup/exit dialog from preload. Inline scripts are blocked by CSP.
 window.addEventListener('DOMContentLoaded', () => {
@@ -56,7 +70,7 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   ),
   getInfo: () => ipcRenderer.invoke('desktop:get-info'),
   testErrorReport: () => ipcRenderer.invoke('desktop:test-error-report'),
-  reportError: (report) => ipcRenderer.invoke('desktop:report-error', report),
+  reportError: (report) => ipcRenderer.invoke('desktop:report-error', { ...report, breadcrumbs: diagnosticBreadcrumbs.slice(-15) }),
   loadPOSLayout: () => ipcRenderer.invoke('desktop:pos-layout-load'),
   savePOSLayout: (layout) => ipcRenderer.invoke('desktop:pos-layout-save', layout),
   getAuthToken: () => ipcRenderer.invoke('desktop:get-auth-token'),
