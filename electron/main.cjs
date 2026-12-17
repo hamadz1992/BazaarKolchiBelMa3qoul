@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, session, safeStorage } = require('electron');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const http = require('http');
 const { checkForUpdates } = require('./auto-updater.cjs');
 const { queueThermalPrint, disposeThermalRenderer } = require('./thermal-print.cjs');
@@ -11,13 +11,28 @@ const { net } = require('electron');
 const ERROR_REPORT_URL = 'https://bazaar-error-relay-production.up.railway.app/api/report';
 function getDesktopDeviceInfo() {
   let availableStorageMB = null;
+  let manufacturer = 'PC';
+  let model = 'unknown';
+  if (process.platform === 'win32') {
+    try {
+      const readBiosValue = (name) => {
+        const output = execFileSync('reg.exe', [
+          'query', 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS', '/v', name
+        ], { encoding: 'utf8', windowsHide: true, timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] });
+        return output.match(new RegExp(name + '\\\\s+REG_SZ\\\\s+([^\\\\r\\\\n]+)', 'i'))?.[1]?.trim() || '';
+      };
+      manufacturer = readBiosValue('SystemManufacturer') || manufacturer;
+      model = readBiosValue('SystemProductName') || model;
+    } catch {}
+  }
   try {
     const stats = fs.statfsSync(app.getPath('userData'));
     availableStorageMB = Math.round((stats.bavail * stats.bsize) / (1024 * 1024));
   } catch {}
   const cpu = os.cpus()[0];
   return {
-    manufacturer: 'PC',
+    manufacturer,
+    model,
     os: process.platform,
     osVersion: os.release(),
     osBuild: process.platform === 'win32' && typeof os.version === 'function' ? os.version() : undefined,
