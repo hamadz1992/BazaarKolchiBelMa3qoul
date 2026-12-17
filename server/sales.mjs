@@ -188,6 +188,10 @@ export async function cancelSale(id, { userId = null, reason = 'إلغاء ال�
     if (!sale.rows[0]) throw Object.assign(new Error('الفاتورة غير موجودة.'), { statusCode: 404 });
     const row = sale.rows[0];
     if (row.status === 'cancelled') return row;
+    if (row.status === 'returned' || row.status === 'partially_returned' ||
+        (await client.query('SELECT EXISTS(SELECT 1 FROM returns WHERE sale_id=$1) AS has_returns', [id])).rows[0]?.has_returns) {
+      throw Object.assign(new Error('لا يمكن إلغاء فاتورة سُجل عليها مرتجع. راجع المرتجع بدلًا من إلغاء الفاتورة.'), { statusCode: 409 });
+    }
 
     // A sale-generated customer payment is part of the sale settlement and
     // must be reversed together with the sale itself.
@@ -277,6 +281,9 @@ export async function updateSale(id,payload) {
     const existing=(await client.query(`SELECT * FROM sales WHERE id=$1 FOR UPDATE`,[id])).rows[0];
     if(!existing) throw Object.assign(new Error('الفاتورة غير موجودة.'),{statusCode:404});
     if(existing.status==='cancelled') throw Object.assign(new Error('لا يمكن تعديل فاتورة ملغاة.'),{statusCode:409});
+    if(existing.status==='returned'||existing.status==='partially_returned'||
+      (await client.query('SELECT EXISTS(SELECT 1 FROM returns WHERE sale_id=$1) AS has_returns',[id])).rows[0]?.has_returns)
+      throw Object.assign(new Error('لا يمكن تعديل فاتورة سُجل عليها مرتجع.'),{statusCode:409});
 
     const oldCustomerId=existing.customer_id;
     await removeSaleGeneratedCustomerPaymentTx(client, id);
