@@ -285,7 +285,7 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
       <div className="reportPanel circlePanel topSellingPanel"><div className="panelTitleRow"><h2>الأكثر مبيعًا</h2><span>أعلى 5 منتجات</span></div><TopSellingDonut topProducts={remoteData?.topProducts||[]} /></div>
     </section>
 
-    <div className="dashboardSectionLabel">الوضع المالي والعملاء والمصاريف</div>
+    <div className="dashboardSectionLabel">الوضع المالي والمصاريف</div>
 
 <section className="reportsGrid dashboardFinancialPeople">
 
@@ -297,14 +297,6 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
   <div className="reportPanel topDebtorsPanel">
     <h2>أعلى المدينين</h2>
     <TopDebtorsDonut debtors={debtors}/>
-  </div>
-
-  <div className="reportPanel">
-    <h2>العملاء</h2>
-    <div className="dashboardSimpleStat">
-      <strong>{Number(remoteData?.customersCount ?? remoteData?.customers?.count ?? 0)}</strong>
-      <span>عميل</span>
-    </div>
   </div>
 
   <div className="reportPanel">
