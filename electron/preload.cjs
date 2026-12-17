@@ -1,4 +1,5 @@
 const { contextBridge, ipcRenderer } = require('electron');
+window.addEventListener('online', () => ipcRenderer.send('desktop:network-online'));
 
 // Wire the backup/exit dialog from preload. Inline scripts are blocked by CSP.
 window.addEventListener('DOMContentLoaded', () => {
@@ -55,6 +56,7 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   ),
   getInfo: () => ipcRenderer.invoke('desktop:get-info'),
   testErrorReport: () => ipcRenderer.invoke('desktop:test-error-report'),
+  reportError: (report) => ipcRenderer.invoke('desktop:report-error', report),
   loadPOSLayout: () => ipcRenderer.invoke('desktop:pos-layout-load'),
   savePOSLayout: (layout) => ipcRenderer.invoke('desktop:pos-layout-save', layout),
   getAuthToken: () => ipcRenderer.invoke('desktop:get-auth-token'),
