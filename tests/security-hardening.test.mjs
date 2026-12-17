@@ -32,7 +32,7 @@ test('Electron bearer tokens are stored with OS-backed encryption, not renderer 
   assert.match(preload, /getAuthToken: \(\) => ipcRenderer\.invoke\('desktop:get-auth-token'\)/);
   assert.match(apiClient, /const token = await readAuthToken\(\)/);
   assert.match(apiClient, /await window\.desktopAPI\.setAuthToken\(data\.token\)/);
-  assert.match(apiClient, /if\(window\.desktopAPI\?\.setAuthToken\)[\s\S]*?else localStorage\.setItem\(TOKEN_KEY,d\.token\)/);
+  assert.match(apiClient, /if \(window\.desktopAPI\?\.setAuthToken\)[\s\S]*?else \{\s*localStorage\.setItem\(TOKEN_KEY, data\.token\)/);
   assert.match(renderer, /localStorage\.removeItem\('bazaar_api_token'\)/);
 });
 
