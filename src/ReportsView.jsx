@@ -289,22 +289,25 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
 
     {loadError&&<div className="emptyReport reportError">تعذر تحميل جزء من البيانات: {loadError}</div>}
 
+    <div className="dashboardSectionLabel">الملخص العام</div>
     <section className="reportStats compactStats dashboardKpis">
       <article><span><ShoppingCart/></span><small>صافي المبيعات</small><strong>{dzd(salesTotal)}</strong></article>
       <article><span><TrendingUp/></span><small>مجمل الربح</small><strong>{dzd(profit)}</strong></article>
       <article className="operationsItemsKpi"><span><Package/></span><small>العمليات والقطع المباعة</small><div className="operationsItemsValues"><div><strong>{count}</strong><em>عملية</em></div><i></i><div><strong>{items}</strong><em>قطعة</em></div></div></article>
     </section>
 
-    <div className="dashboardSectionLabel">ملخص المبيعات</div>
-    <section className="reportsGrid dashboardSalesCircles">
+    <details className="reportAccordion">
+      <summary className="dashboardSectionLabel">المبيعات والأداء</summary>
+      <section className="reportsGrid dashboardSalesCircles">
       <div className="reportPanel circlePanel periodSummaryPanel"><h2>ملخص الفترة</h2><PeriodSummaryDonut salesTotal={salesTotal} topProducts={remoteData?.topProducts||[]} /></div>
       <div className="reportPanel circlePanel chartPanel"><div className="panelTitleRow"><h2>المبيعات خلال الفترة</h2><span>{dzd(chartTotal)}</span></div><SalesChart daily={daily}/></div>
       <div className="reportPanel circlePanel topSellingPanel"><div className="panelTitleRow"><h2>الأكثر مبيعًا</h2><span>أعلى 5 منتجات</span></div><TopSellingDonut topProducts={remoteData?.topProducts||[]} /></div>
-    </section>
+      </section>
+    </details>
 
-    <div className="dashboardSectionLabel">الوضع المالي والمصاريف</div>
-
-<section className="reportsGrid dashboardFinancialPeople">
+    <details className="reportAccordion">
+      <summary className="dashboardSectionLabel">الوضع المالي والمصاريف</summary>
+      <section className="reportsGrid dashboardFinancialPeople">
 
   <div className="reportPanel financialPanel">
     <h2><WalletCards/> المدفوعات والديون</h2>
@@ -322,8 +325,11 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
   </div>
 
 </section>
-    <div className="dashboardSectionLabel">المخزون</div>
-    <section className="reportsGrid dashboardInventoryOverview">
+    </details>
+
+    <details className="reportAccordion">
+      <summary className="dashboardSectionLabel">المخزون وتنبيهاته</summary>
+      <section className="reportsGrid dashboardInventoryOverview">
     <section className="stagnantPanel reportPanel">
       <div className="stagnantHeader">
   <div>
@@ -348,6 +354,7 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
       {stagnant.length>8&&<div className="stagnantMore">يوجد {stagnant.length-8} سلع أخرى تحتاج إلى مراجعة.</div>}
     </section>
 <div className="reportPanel"><h2>تنبيهات المخزون</h2><div className="stockAlert"><AlertTriangle/><div><strong>منخفضة المخزون</strong><span>{low.length} سلع</span></div></div><div className="stockAlert empty"><Boxes/><div><strong>نافدة</strong><span>{empty.length} سلع</span></div></div><div className="reportTable compact">{[...low,...empty].slice(0,5).map(p=><div key={p.id}><strong>{p.name}</strong><b>{p.stock} {p.unit}</b></div>)}</div></div>
-    </section>
+      </section>
+    </details>
   </div>;
 }
