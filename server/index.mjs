@@ -168,7 +168,7 @@ if(req.method==='POST'&&path==='/api/returns/product'){
     )
   });
 }
-if(req.method==='POST'&&m){const u=await requirePermission(req,'sales.return');const b=await json(req);return sendJson(res,201,{ok:true,data:await createReturn(m.id,b.items,b.reason,u.id)});}
+if(req.method==='POST'&&m){const u=await requirePermission(req,'sales.return');const b=await json(req);return sendJson(res,201,{ok:true,data:await createReturn(m.id,b.items,b.reason,u.id,null,null,b.refundMethod)});}
 if(req.method==='GET'&&path==='/api/inventory/stocktake'){
   await requirePermission(req,'inventory.view');
   const asOf=url.searchParams.get('asOf');
