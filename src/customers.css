@@ -173,10 +173,10 @@
 
 /* Customer directory layout: reserve a wide, independent area for names. */
 .customerTable{width:100%;table-layout:fixed}
-.customerTable th:nth-child(1),.customerTable td:nth-child(1){width:38%}
-.customerTable th:nth-child(2),.customerTable td:nth-child(2){width:11%}
-.customerTable th:nth-child(3),.customerTable td:nth-child(3){width:12%}
-.customerTable th:nth-child(4),.customerTable td:nth-child(4){width:10%}
+.customerTable th:nth-child(1),.customerTable td:nth-child(1){width:42%}
+.customerTable th:nth-child(2),.customerTable td:nth-child(2){width:10%}
+.customerTable th:nth-child(3),.customerTable td:nth-child(3){width:10%}
+.customerTable th:nth-child(4),.customerTable td:nth-child(4){width:9%}
 .customerTable th:nth-child(5),.customerTable td:nth-child(5){width:17%}
 .customerTable th:nth-child(6),.customerTable td:nth-child(6){width:12%}
 .customerTable td{font-size:11px;padding:9px 7px;vertical-align:middle}
@@ -197,5 +197,5 @@
 /* Customer names: keep each full name on one isolated line. */
 .customerTable td:first-child{min-width:0;}
 .customerNameLink{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;width:100%!important;min-width:0!important;gap:8px!important;white-space:nowrap!important;}
-.customerNameLink>strong{display:block!important;flex:1 1 auto!important;min-width:0!important;max-width:100%!important;white-space:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;overflow-wrap:normal!important;word-break:keep-all!important;text-overflow:clip!important;direction:rtl!important;unicode-bidi:plaintext!important;line-height:1.6!important;}
+.customerNameLink>strong{display:block!important;flex:1 1 auto!important;min-width:0!important;max-width:100%!important;white-space:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;overflow-wrap:normal!important;word-break:keep-all!important;text-overflow:clip!important;direction:rtl!important;unicode-bidi:isolate!important;text-align:right!important;line-height:1.6!important;}
 .customerNameLink>span:first-child,.customerNameLink .customerInactiveBadge{flex:0 0 auto!important;}
