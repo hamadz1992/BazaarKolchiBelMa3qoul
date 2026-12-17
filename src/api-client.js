@@ -56,7 +56,7 @@ export async function api(path, options = {}) {
     const diagnostic = error?.name === 'AbortError'
       ? new Error(`انتهت مهلة الاتصال بالخادم (${String(path).split('?')[0]})`)
       : new Error(error?.message || 'تعذر الاتصال بالخادم');
-    reportApiDiagnostic('api_request_failed', diagnostic, path, options.method || 'GET', 0);
+    reportApiDiagnostic('api_request_failed', new Error(error?.name === 'AbortError' ? 'Request timed out' : 'Network request failed'), path, options.method || 'GET', 0);
     throw diagnostic;
   } finally {
     clearTimeout(timer);
@@ -89,7 +89,7 @@ export async function api(path, options = {}) {
     }
 
     const apiError = new Error(body.error || body.message || `HTTP ${response.status}`);
-    if (response.status >= 500) reportApiDiagnostic('api_server_error', apiError, path, options.method || 'GET', response.status);
+    if (response.status >= 500) reportApiDiagnostic('api_server_error', new Error('HTTP ' + response.status + ' server failure'), path, options.method || 'GET', response.status);
     throw apiError;
   }
 
