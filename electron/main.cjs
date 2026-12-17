@@ -9,49 +9,6 @@ const fs = require('fs');
 const os = require('os');
 const { net } = require('electron');
 const ERROR_REPORT_URL = 'https://bazaar-error-relay-production.up.railway.app/api/report';
-async function initializeDesktopSentry() {
-  const dsn = String(process.env.BAZAAR_SENTRY_DSN || '').trim();
-  if (!dsn) {
-    console.info('[sentry] Desktop crash reporting is waiting for BAZAAR_SENTRY_DSN.');
-    return;
-  }
-  try {
-    const sentry = await import('@sentry/electron/main');
-    sentry.init({
-      dsn,
-      release: 'bazaar-kolchi-belma3qoul@' + app.getVersion(),
-      environment: app.isPackaged ? 'production' : 'development',
-      sendDefaultPii: false,
-      beforeSend(event) {
-        if (event.message) event.message = sanitizeDiagnosticText(event.message, 1000);
-        if (event.request) {
-          delete event.request.data;
-          delete event.request.cookies;
-          delete event.request.headers;
-        }
-        if (event.user) delete event.user;
-        if (event.extra) {
-          for (const key of Object.keys(event.extra)) {
-            if (/token|password|secret|customer|invoice|phone|email/i.test(key)) delete event.extra[key];
-          }
-        }
-        if (Array.isArray(event.breadcrumbs)) {
-          event.breadcrumbs = event.breadcrumbs.slice(-20).map(item => ({
-            timestamp: item.timestamp,
-            category: sanitizeDiagnosticText(item.category || '', 40),
-            message: sanitizeDiagnosticText(item.message || '', 100)
-          }));
-        }
-        return event;
-      }
-    });
-    globalThis.__bazaarSentryCaptureException = sentry.captureException;
-    console.info('[sentry] Desktop crash reporting initialized.');
-  } catch (error) {
-    console.warn('[sentry] Desktop SDK initialization failed:', sanitizeDiagnosticText(error?.message || error, 300));
-  }
-}
-
 function getDesktopDeviceInfo() {
   let availableStorageMB = null;
   let manufacturer = 'PC';
@@ -350,7 +307,6 @@ function ensureProductionEnv() {
         'ADMIN_PASSWORD=',
         'VITE_API_URL=http://127.0.0.1:8787/api',
         'PUBLIC_BASE_URL=',
-        'BAZAAR_SENTRY_DSN=',
         ''
       ].join('\n');
       fs.writeFileSync(envPath, defaults, 'utf8');
@@ -359,7 +315,6 @@ function ensureProductionEnv() {
       let current = fs.readFileSync(envPath, 'utf8');
       if (/^HOST=.*$/m.test(current)) current = current.replace(/^HOST=.*$/m, 'HOST=0.0.0.0');
       else current += (current.endsWith('\n') || !current ? '' : '\n') + 'HOST=0.0.0.0\n';
-      if (!/^BAZAAR_SENTRY_DSN=.*$/m.test(current)) current += (current.endsWith('\n') || !current ? '' : '\n') + 'BAZAAR_SENTRY_DSN=\n';
       fs.writeFileSync(envPath, current, 'utf8');
     }
     loadProductionEnv();
@@ -390,7 +345,6 @@ function ensureProductionEnv() {
     else existing += (existing.endsWith('\n') || !existing ? '' : '\n') + key + '=' + value + '\n';
   }
 
-  if (!/^BAZAAR_SENTRY_DSN=.*$/m.test(existing)) existing += (existing.endsWith('\n') || !existing ? '' : '\n') + 'BAZAAR_SENTRY_DSN=\n';
   fs.writeFileSync(envPath, existing, 'utf8');
   loadProductionEnv();
 }
@@ -995,7 +949,6 @@ app.whenReady().then(async () => {
   authToken = loadEncryptedAuthToken();
   registerWindowsStartup();
   ensureProductionEnv();
-  await initializeDesktopSentry();
   installProductionCSP();
   createWindow();
   void flushDesktopErrorQueue();
