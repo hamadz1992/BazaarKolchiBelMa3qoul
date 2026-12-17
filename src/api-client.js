@@ -21,6 +21,21 @@ async function readAuthToken() {
   return '';
 }
 
+function reportApiDiagnostic(type, error, path, method, status = 0) {
+  try {
+    const safePath = String(path || '').split('?')[0].replace(/\\/[^/]+(?=\\/|$)/g, '/:id').slice(0, 100);
+    window.desktopAPI?.reportError?.({
+      type,
+      message: String(error?.message || error || 'API request failed').slice(0, 1800),
+      section: safePath || 'api',
+      operation: String(method || 'GET').toUpperCase(),
+      status,
+      severity: status >= 500 || !status ? 'high' : 'error',
+      screen: String(document.querySelector('[data-screen].active')?.id || '').slice(0, 60)
+    })?.catch?.(() => {});
+  } catch {}
+}
+
 export async function api(path, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
   const token = await readAuthToken();
@@ -38,10 +53,11 @@ export async function api(path, options = {}) {
       signal: controller.signal
     });
   } catch (error) {
-    if (error?.name === 'AbortError') {
-      throw new Error(`انتهت مهلة الاتصال بالخادم (${path})`);
-    }
-    throw new Error(error?.message || 'تعذر الاتصال بالخادم');
+    const diagnostic = error?.name === 'AbortError'
+      ? new Error(`انتهت مهلة الاتصال بالخادم (${String(path).split('?')[0]})`)
+      : new Error(error?.message || 'تعذر الاتصال بالخادم');
+    reportApiDiagnostic('api_request_failed', diagnostic, path, options.method || 'GET', 0);
+    throw diagnostic;
   } finally {
     clearTimeout(timer);
   }
@@ -69,7 +85,9 @@ export async function api(path, options = {}) {
       } catch {}
     }
 
-    throw new Error(body.error || body.message || `HTTP ${response.status}`);
+    const apiError = new Error(body.error || body.message || `HTTP ${response.status}`);
+    if (response.status >= 500) reportApiDiagnostic('api_server_error', apiError, path, options.method || 'GET', response.status);
+    throw apiError;
   }
 
   return body.data;
