@@ -7,7 +7,7 @@ if (!databaseUrl) throw new Error('TEST_DATABASE_URL is required for financial t
 process.env.DATABASE_URL = databaseUrl;
 
 const { query, pool } = await import('../server/db.mjs');
-const { createSale } = await import('../server/sales.mjs');
+const { createSale, cancelSale, updateSale } = await import('../server/sales.mjs');
 const { createReturn } = await import('../server/returns.mjs');
 
 const tag = `RETURN-GUARD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
@@ -133,6 +133,22 @@ test('return accepts the remaining quantity once and rejects a second over-retur
   assert.equal(Number((await query(
     'SELECT COUNT(*) AS n FROM returns WHERE sale_id=$1', [saleId]
   )).rows[0].n), 1);
+
+  await assert.rejects(
+    cancelSale(saleId, { reason: 'cancel after return' }),
+    error => error?.statusCode === 409
+  );
+  await assert.rejects(
+    updateSale(saleId, {
+      items: [{ productId, quantity: 1, price: 100, itemType: 'product' }],
+      paid: 100,
+      discount: 0,
+    }),
+    error => error?.statusCode === 409
+  );
+  assert.equal((await query(
+    'SELECT status FROM sales WHERE id=$1', [saleId]
+  )).rows[0].status, 'returned');
 });
 
 test.after(cleanup);
