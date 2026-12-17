@@ -30,7 +30,7 @@ function reportApiDiagnostic(type, error, path, method, status = 0) {
       section: safePath || 'api',
       operation: String(method || 'GET').toUpperCase(),
       status,
-      severity: status >= 500 || !status ? 'high' : 'error',
+      severity: status >= 500 || !status ? 'high' : type === 'auth_login_failed' ? 'warning' : 'error',
       screen: String(document.querySelector('[data-screen].active')?.id || '').slice(0, 60)
     })?.catch?.(() => {});
   } catch {}
