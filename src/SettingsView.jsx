@@ -40,6 +40,7 @@ export default function SettingsView(){
   const[savingStagnant,setSavingStagnant]=useState(false);
   const[stagnantMsg,setStagnantMsg]=useState('');
   const[updateInfo,setUpdateInfo]=useState({version:'',checking:false,message:'',versions:[]});
+  const[desktopTest,setDesktopTest]=useState({busy:false,message:''});
 
   const load=async()=>{
     if(!remote)return;
@@ -178,6 +179,12 @@ export default function SettingsView(){
           <div className="settingsCardHead"><RefreshCw/><div><h2>تحديث البرنامج</h2><p>يفحص البرنامج تلقائيًا بعد تسجيل الدخول، ويسألك قبل التحديث.</p></div></div>
           <div className="updatePanel">
             <div className="updateCurrent"><span>الإصدار الحالي</span><strong>{updateInfo.version||'—'}</strong></div>
+            {window.desktopAPI?.testErrorReport&&<div className="desktopErrorTest">
+              <button type="button" onClick={async()=>{setDesktopTest({busy:true,message:''});try{const result=await window.desktopAPI.testErrorReport();setDesktopTest({busy:false,message:result?.ok?'تم إرسال تقرير الاختبار. تحقق من Telegram.':('فشل الإرسال: '+(result?.error||result?.status||'غير معروف'))});}catch(error){setDesktopTest({busy:false,message:'فشل الاختبار: '+(error?.message||error)});}}} disabled={desktopTest.busy}>
+                {desktopTest.busy?'جاري إرسال الاختبار...':'اختبار إرسال تقرير Windows'}
+              </button>
+              {desktopTest.message&&<div className="settingsMessage">{desktopTest.message}</div>}
+            </div>}
             <button onClick={checkUpdates} disabled={updateInfo.checking}><RefreshCw size={17}/>{updateInfo.checking?'جاري الفحص...':'التحقق من وجود تحديث'}</button>
             {updateInfo.message&&<div className="settingsMessage">{updateInfo.message}</div>}
             <div className="rollbackBlock"><div className="rollbackHead"><History size={17}/><strong>آخر 3 إصدارات محفوظة</strong></div>
