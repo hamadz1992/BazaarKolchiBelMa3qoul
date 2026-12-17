@@ -192,3 +192,10 @@
  .customerTable{min-width:850px}
  .customerTableWrap{overflow-x:auto}
 }
+
+
+/* Customer names: keep each full name on one isolated line. */
+.customerTable td:first-child{min-width:0;}
+.customerNameLink{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;width:100%!important;min-width:0!important;gap:8px!important;white-space:nowrap!important;}
+.customerNameLink>strong{display:block!important;flex:1 1 auto!important;min-width:0!important;max-width:100%!important;white-space:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;overflow-wrap:normal!important;word-break:keep-all!important;text-overflow:clip!important;direction:rtl!important;unicode-bidi:plaintext!important;line-height:1.6!important;}
+.customerNameLink>span:first-child,.customerNameLink .customerInactiveBadge{flex:0 0 auto!important;}
