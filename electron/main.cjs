@@ -772,8 +772,13 @@ ipcMain.handle('desktop:pos-layout-save', async (_event, layout) => {
 ipcMain.handle('desktop:printers', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win) return [];
-  const printers = await win.webContents.getPrintersAsync();
-  return printers.map((printer) => ({ name: printer.name, displayName: printer.displayName, description: printer.description || '', status: printer.status, isDefault: Boolean(printer.isDefault), options: printer.options || {} }));
+  try {
+    const printers = await win.webContents.getPrintersAsync();
+    return printers.map((printer) => ({ name: printer.name, displayName: printer.displayName, description: printer.description || '', status: printer.status, isDefault: Boolean(printer.isDefault), options: printer.options || {} }));
+  } catch (error) {
+    reportDesktopError('printer_discovery_failed', error, { section: 'printing', operation: 'list_printers', severity: 'warning' });
+    throw error;
+  }
 });
 
 ipcMain.handle('desktop:print-thermal-html', async (event, payload = {}) => {
@@ -790,6 +795,7 @@ ipcMain.handle('desktop:print-thermal-html', async (event, payload = {}) => {
     });
     return result;
   } catch (error) {
+    reportDesktopError('print_thermal_failed', error, { section: 'printing', operation: 'thermal', severity: 'high' });
     console.error('[thermal-print] error:', error?.stack || error);
     return { ok: false, error: error?.message || 'تعذرت الطباعة الحرارية المباشرة.' };
   }
@@ -892,6 +898,7 @@ const height = Math.max(
     });
     return { ok: true, printer: printer.name, ...result };
   } catch (error) {
+    reportDesktopError('print_document_failed', error, { section: 'printing', operation: 'document', severity: 'high' });
     return { ok: false, error: error?.message || 'تعذر تنفيذ الطباعة.' };
   } finally {
     if (printWindow && !printWindow.isDestroyed()) printWindow.close();
@@ -935,6 +942,7 @@ ipcMain.handle('desktop:save-pdf', async (event, payload = {}) => {
     await fs.promises.writeFile(choice.filePath, pdf);
     return { ok: true, filePath: choice.filePath };
   } catch (error) {
+    reportDesktopError('print_pdf_failed', error, { section: 'printing', operation: 'pdf', severity: 'high' });
     console.error('[stocktake-pdf] error:', error?.stack || error);
     return { ok: false, error: error?.message || 'تعذر إنشاء ملف PDF.' };
   } finally {
