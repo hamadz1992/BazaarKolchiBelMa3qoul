@@ -76,4 +76,3 @@ export async function listReturnableProducts() {
 
 export async function createProductReturn() { throw Object.assign(new Error('المرتجع السريع معطّل. افتح الفاتورة الأصلية وسجّل المرتجع منها لتحديد العميل والمبلغ بدقة.'),{statusCode:409}); }
 
-*/
