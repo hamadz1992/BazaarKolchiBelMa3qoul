@@ -696,29 +696,6 @@ ipcMain.handle('desktop:report-error', (event, report = {}) => {
   );
   return { ok: true, queued: true };
 });
-ipcMain.handle('desktop:test-error-report', async (event) => {
-  if (!isTrustedAuthIpc(event)) return { ok: false, error: 'Untrusted renderer' };
-  const payload = {
-    platform: 'desktop',
-    appVersion: app.getVersion(),
-    deviceInfo: getDesktopDeviceInfo(),
-    type: 'desktop_test',
-    message: 'هذا اختبار تجريبي من برنامج Windows. لا يوجد خطأ حقيقي.',
-    stack: 'DESKTOP_TEST — تقرير اختباري آمن.'
-  };
-  try {
-    const response = await fetch(ERROR_REPORT_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(8000)
-    });
-    return { ok: response.ok, status: response.status };
-  } catch (error) {
-    return { ok: false, error: String(error?.message || error) };
-  }
-});
-
 const posLayoutFile = () => path.join(app.getPath('userData'), 'pos-layout.json');
 ipcMain.handle('desktop:pos-layout-load', async () => {
   try {
