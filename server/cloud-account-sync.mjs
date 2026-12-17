@@ -226,7 +226,6 @@ async function readSnapshotData() {
   return withTransaction(async client => {
     await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const run = (sql, params) => client.query(sql, params);
-    const [
     // A pg Client can execute only one query at a time. Keep every read on this
     // transaction connection sequential while preserving the REPEATABLE READ snapshot.
     const serverTime = (await run('SELECT now() AS server_time')).rows[0]?.server_time || new Date().toISOString();
