@@ -1,5 +1,5 @@
 import { dzd } from "./pos/pos-utils.js";
-import React, { useMemo, useRef, useState, useEffect } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, XCircle, AlertTriangle, Bell, Minus, Plus, Search, ShoppingCart, Trash2, X, UserRound, UserPlus, Printer, Barcode, Clock, Banknote, ChevronDown, ArrowLeft, ArrowRight, Edit3, Package, Save, Star, FileText, LogOut } from "lucide-react";
 import { api, apiEnabled } from "./api-client.js";
@@ -65,13 +65,34 @@ export default function POSView() {
   const setPaidEdited = value => updateActiveCartMeta({ paidEdited: value });
   const setEditingInvoice = value => updateActiveCartMeta({ editingInvoice: value });
   const [customerDebts, setCustomerDebts] = useState([]);
-  // The ticker needs one copy wider than the screen, or it shows a gap and starts mid-bar.
-  // With few debtors the list is repeated until a copy holds at least 8 items.
+  // One ticker copy must be wider than the visible bar, otherwise a gap appears at the loop point.
+  // The copy is repeated until it holds enough items for the measured width (150px is a safe lower bound per item).
+  const debtTickerViewportRef = useRef(null);
+  const debtTickerTrackRef = useRef(null);
+  const [debtTickerWidth, setDebtTickerWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = debtTickerViewportRef.current;
+    if (!el) return undefined;
+    const update = () => setDebtTickerWidth(el.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const debtTickerCopy = useMemo(() => {
     if (customerDebts.length === 0) return [];
-    const repeat = Math.max(1, Math.ceil(8 / customerDebts.length));
+    const needed = Math.max(8, Math.ceil((debtTickerWidth || 1600) / 150) + 1);
+    const repeat = Math.ceil(needed / customerDebts.length);
     return Array.from({ length: repeat }, () => customerDebts).flat();
-  }, [customerDebts]);
+  }, [customerDebts, debtTickerWidth]);
+  // Constant speed (about 70px per second): the loop length follows the rendered copy width.
+  useLayoutEffect(() => {
+    const track = debtTickerTrackRef.current;
+    if (!track) return;
+    const copyWidth = track.scrollWidth / 2;
+    const seconds = Math.min(120, Math.max(20, copyWidth / 70));
+    track.style.setProperty("--ticker-duration", seconds + "s");
+  }, [debtTickerCopy]);
   const [customerDebtLoading, setCustomerDebtLoading] = useState(false);
   const [debtModalOpen, setDebtModalOpen] = useState(false);
   const [debtPaymentCustomer, setDebtPaymentCustomer] = useState(null);
@@ -1708,9 +1729,9 @@ const confirmClearCart = () => {
     ديون العملاء
   </div>
 
-  <div className="posDebtTickerViewport">
+  <div className="posDebtTickerViewport" ref={debtTickerViewportRef}>
     {customerDebts.length > 0 ? (
-      <div className="posDebtTickerTrack">
+      <div className="posDebtTickerTrack" ref={debtTickerTrackRef}>
         {debtTickerCopy.concat(debtTickerCopy).map((c, index) => (
           <button
             type="button"
