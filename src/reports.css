@@ -440,3 +440,15 @@
 @media(max-width:850px){
   .dashboardInventoryOverview{grid-template-columns:1fr !important}
 }
+
+
+/* أقسام التقارير القابلة للطي لتقليل ازدحام الشاشة */
+.reportAccordion{margin:0 0 10px;border:1px solid rgba(120,135,155,.18);border-radius:12px;background:var(--panel-bg, #fff);overflow:hidden}
+.reportAccordion>summary.dashboardSectionLabel{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;margin:0;padding:13px 15px;min-height:44px;user-select:none}
+.reportAccordion>summary.dashboardSectionLabel::-webkit-details-marker{display:none}
+.reportAccordion>summary.dashboardSectionLabel::after{content:"+";margin-inline-start:auto;font-size:19px;font-weight:500;line-height:1;color:#718096}
+.reportAccordion[open]>summary.dashboardSectionLabel::after{content:"−"}
+.reportAccordion[open]>summary.dashboardSectionLabel{border-bottom:1px solid rgba(120,135,155,.15)}
+.reportAccordion>.reportsGrid{margin:0!important;padding:10px}
+.reportAccordion>.reportsGrid.dashboardInventoryOverview{padding:10px}
+.reportAccordion .dashboardSectionLabel::before{flex:none}
