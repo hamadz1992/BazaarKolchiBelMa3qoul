@@ -47,7 +47,7 @@ function getDesktopDeviceInfo() {
 }
 const DESKTOP_ERROR_QUEUE_LIMIT = 60;
 const DESKTOP_ERROR_DEDUPE_MS = 60 * 60 * 1000;
-let desktopErrorFlushBusy = false;
+let desktopErrorFlushBusy = false;\nlet desktopErrorRetryTimer = null;\nfunction scheduleDesktopErrorRetry() {\n  if (desktopErrorRetryTimer) return;\n  desktopErrorRetryTimer = setTimeout(() => { desktopErrorRetryTimer = null; void flushDesktopErrorQueue(); }, 60000);\n  desktopErrorRetryTimer.unref?.();\n}
 function sanitizeDiagnosticText(value, max = 1800) {
   return String(value ?? '')
     .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, ' ')
