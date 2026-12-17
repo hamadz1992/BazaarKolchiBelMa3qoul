@@ -356,3 +356,10 @@
 .stagnantEmpty span{font-size:12px;opacity:.68}
 .stagnantMore{padding:11px 20px;text-align:center;font-size:12px;opacity:.65;background:rgba(0,0,0,.025)}
 @media(max-width:760px){.stagnantHeader{flex-direction:column}.stagnantItem{grid-template-columns:auto 1fr}.stagnantPrices{grid-column:2;justify-content:flex-start}.stagnantApply{grid-column:2;justify-self:start}}
+
+
+/* Match the expense donut size and layout to the other report donuts. */
+.expenseDonutWrap{display:grid;grid-template-columns:190px minmax(0,1fr);align-items:center;justify-items:center;gap:12px;padding:8px 14px;min-height:220px;box-sizing:border-box}
+.expenseDonutWrap>svg{display:block;width:190px;height:190px;max-width:100%}
+.expenseDonutLegend{width:100%;max-width:300px;min-width:0}
+@media(max-width:650px){.expenseDonutWrap{grid-template-columns:1fr;gap:8px}.expenseDonutWrap>svg{width:175px;height:175px}}
