@@ -10,38 +10,10 @@ const os = require('os');
 const { net } = require('electron');
 const ERROR_REPORT_URL = 'https://bazaar-error-relay-production.up.railway.app/api/report';
 function getDesktopDeviceInfo() {
-  let availableStorageMB = null;
-  let manufacturer = 'PC';
-  let model = 'unknown';
-  if (process.platform === 'win32') {
-    try {
-      const readBiosValue = (name) => {
-        const output = execFileSync('reg.exe', [
-          'query', 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS', '/v', name
-        ], { encoding: 'utf8', windowsHide: true, timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] });
-        return output.match(new RegExp(name + '\\s+REG_SZ\\s+([^\\r\\n]+)', 'i'))?.[1]?.trim() || '';
-      };
-      manufacturer = readBiosValue('SystemManufacturer') || manufacturer;
-      model = readBiosValue('SystemProductName') || model;
-    } catch {}
-  }
-  try {
-    const stats = fs.statfsSync(app.getPath('userData'));
-    availableStorageMB = Math.round((stats.bavail * stats.bsize) / (1024 * 1024));
-  } catch {}
-  const cpu = os.cpus()[0];
   return {
-    manufacturer,
-    model,
     os: process.platform,
     osVersion: os.release(),
-    osBuild: process.platform === 'win32' && typeof os.version === 'function' ? os.version() : undefined,
     architecture: process.arch,
-    cpuModel: cpu?.model || 'unknown',
-    cpuCores: os.cpus().length,
-    totalRamMB: Math.round(os.totalmem() / (1024 * 1024)),
-    availableRamMB: Math.round(os.freemem() / (1024 * 1024)),
-    availableStorageMB,
     network: net.isOnline() ? 'online' : 'offline'
   };
 }
