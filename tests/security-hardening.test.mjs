@@ -298,3 +298,33 @@ test('Windows relay consumer validates the local store and event sequence before
   assert.match(cloudSync, /const sequence = Number\(event\.sequence\);[\s\S]*?Number\.isSafeInteger\(sequence\)/);
   assert.match(cloudSync, /await applySyncOperation\([\s\S]*?const ack = await signedCloudRequest\('ack_windows_events', \{ sequence \}\)/);
 });
+
+
+test('Windows HMAC requests bind a one-time nonce and reject replay at both Edge Functions', async () => {
+  const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+  const desktop = read('server/cloud-account-sync.mjs');
+  const fcmSender = read('server/firebase-notifications.mjs');
+  const relay = read('supabase/functions/mobile-sync-relay/index.ts');
+  const fcm = read('supabase/functions/bazaar-fcm/index.ts');
+  const migration = read('supabase/migrations/202612170001_cloud_request_nonces.sql');
+
+  assert.match(desktop, /randomBytes\(24\)\.toString\('base64url'\)/);
+  assert.match(desktop, /timestamp \+ '\\.' \+ nonce \+ '\\.' \+ body/);
+  assert.match(desktop, /'X-Bazaar-Nonce': nonce/);
+  assert.match(fcmSender, /randomBytes\(24\)\.toString\('base64url'\)/);
+  assert.match(fcmSender, /timestamp \+ '\\.' \+ nonce \+ '\\.' \+ body/);
+  assert.match(fcmSender, /'X-Bazaar-Nonce': nonce/);
+
+  for (const edge of [relay, fcm]) {
+    assert.match(edge, /x-bazaar-nonce/);
+    assert.match(edge, /const nonce = req\.headers\.get\("x-bazaar-nonce"\)/);
+    assert.match(edge, /timestamp \+ "\\." \+ nonce \+ "\\." \+ rawBody/);
+    assert.match(edge, /if \(!safeEqualHex\(expected, signature\)\) return false/);
+    assert.match(edge, /db\.rpc\("consume_cloud_request_nonce"/);
+    assert.match(edge, /return !error && data === true/);
+  }
+  assert.match(migration, /nonce_hash text primary key/);
+  assert.match(migration, /on conflict \(nonce_hash\) do nothing/);
+  assert.match(migration, /grant execute on function public\.consume_cloud_request_nonce\(text, timestamptz\) to service_role/);
+});
+
