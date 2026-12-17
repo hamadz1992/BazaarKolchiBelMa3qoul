@@ -33,6 +33,7 @@ export async function dashboard(from, to) {
     FROM sale_items si JOIN sales s ON s.id=si.sale_id ${where} AND si.item_type='product'
   `, args)).rows[0];
 
+  const customersCount = Number((await query(`SELECT COUNT(*)::int count FROM customers WHERE active=true AND is_default=false`)).rows[0].count || 0);
   const low = (await query(`SELECT COUNT(*)::int count FROM products WHERE active=true AND current_stock>0 AND current_stock<=minimum_stock`)).rows[0].count;
   const out = (await query(`SELECT COUNT(*)::int count FROM products WHERE active=true AND current_stock<=0`)).rows[0].count;
   const inv = (await query(`SELECT COALESCE(SUM(current_stock*purchase_price),0) inventory_value FROM products WHERE active=true`)).rows[0];
@@ -102,6 +103,7 @@ export async function dashboard(from, to) {
     inventoryValue: Number(inv.inventory_value || 0),
     expenses: Number(expenses.total || 0),
     debt: Number(debts.total || 0),
+    customersCount,
     totalPaid,
     paymentBreakdown: paymentBreakdown.map(x => ({ method: x.method, amount: Number(x.amount || 0) })),
     daily,
