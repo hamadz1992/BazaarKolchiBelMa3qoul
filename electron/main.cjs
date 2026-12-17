@@ -19,7 +19,7 @@ function getDesktopDeviceInfo() {
         const output = execFileSync('reg.exe', [
           'query', 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS', '/v', name
         ], { encoding: 'utf8', windowsHide: true, timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] });
-        return output.match(new RegExp(name + '\\\\s+REG_SZ\\\\s+([^\\\\r\\\\n]+)', 'i'))?.[1]?.trim() || '';
+        return output.match(new RegExp(name + '\\s+REG_SZ\\s+([^\\r\\n]+)', 'i'))?.[1]?.trim() || '';
       };
       manufacturer = readBiosValue('SystemManufacturer') || manufacturer;
       model = readBiosValue('SystemProductName') || model;
