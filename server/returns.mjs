@@ -26,7 +26,9 @@ if(refundAmount>0&&method!=='customer_balance'){
  const availableTender=Math.max(0,tenderPaid-previouslyRefunded);
  if(refundAmount>availableTender+0.009){const labels={cash:'النقدية',card:'البطاقة',transfer:'التحويل'};throw Object.assign(new Error(`مبلغ الرد أكبر من المبلغ المدفوع بهذه الطريقة في الفاتورة (${labels[method]}).`),{statusCode:409});}
 }
-const ret=await c.query(`INSERT INTO returns(id,sale_id,customer_id,user_id,reason,total) VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5,$6) RETURNING *`,[returnId||null,saleId,saleRow.customer_id,userId,reason||null,total]);
+const methodLabels={cash:'رد نقدي من الصندوق',card:'إرجاع عبر البطاقة',transfer:'إرجاع عبر التحويل',customer_balance:'تخفيض دين العميل'};
+const returnReason=[reason||'مرتجع',`طريقة التسوية: ${methodLabels[method]}`,`المبلغ المعاد: ${refundAmount.toFixed(2)}`,`تخفيض الدين: ${debtReduction.toFixed(2)}`].join(' | ');
+const ret=await c.query(`INSERT INTO returns(id,sale_id,customer_id,user_id,reason,total) VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5,$6) RETURNING *`,[returnId||null,saleId,saleRow.customer_id,userId,returnReason,total]);
 for(const x of normalized){await c.query(`INSERT INTO return_items(return_id,sale_item_id,product_id,quantity,unit_price,line_total,refund_total) VALUES($1,$2,$3,$4,$5,$6,$7)`,[ret.rows[0].id,x.si.id,x.si.product_id,x.qty,x.si.unit_price,x.grossLine,x.refundLine]);await c.query(`UPDATE products SET current_stock=current_stock+$1,updated_at=now() WHERE id=$2`,[x.qty,x.si.product_id]);await c.query(`INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note,user_id) VALUES($1,'RETURN',$2,'return',$3,$4,$5)`,[x.si.product_id,x.qty,ret.rows[0].id,reason||'مرتجع',userId]);}
 const all=await c.query(`SELECT si.quantity,COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0) returned FROM sale_items si WHERE si.sale_id=$1 AND si.item_type='product'`,[saleId]);const complete=all.rows.length && all.rows.every(x=>Number(x.returned)>=Number(x.quantity));await c.query(`UPDATE sales SET status=$2 WHERE id=$1`,[saleId,complete?'returned':'partially_returned']);
 
