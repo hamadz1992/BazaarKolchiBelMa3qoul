@@ -138,6 +138,23 @@ function FinancialDonut({paid,debt}){
   </div>;
 }
 
+function ExpenseDonut({items}) {
+  const colors=["#e05248","#2f7fe0","#d49a1f","#10b981","#7a63d1"];
+  const rows=(Array.isArray(items)?items:[]).slice(0,5).map(x=>({name:x.category||"عام",value:Math.max(Number(x.amount||0),0)})).filter(x=>x.value>0);
+  const total=rows.reduce((n,x)=>n+x.value,0);
+  if(!total)return <div className="emptyReport compactMessage">لا توجد مصاريف في الفترة المحددة.</div>;
+  const radius=62,circ=2*Math.PI*radius; let offset=0;
+  return <div className="expenseDonutWrap">
+    <svg viewBox="0 0 180 180" role="img" aria-label="توزيع المصاريف حسب النوع">
+      <circle cx="90" cy="90" r={radius} fill="none" stroke="#e8edf2" strokeWidth="18"/>
+      {rows.map((r,i)=>{const len=circ*r.value/total,old=offset;offset+=len;return <circle key={i} cx="90" cy="90" r={radius} fill="none" stroke={colors[i]} strokeWidth="18" strokeDasharray={`${len} ${circ-len}`} strokeDashoffset={-old} transform="rotate(-90 90 90)"/>;})}
+      <text x="90" y="86" textAnchor="middle" fontSize="13" fontWeight="700" fill="#172b3a">{dzd(total)}</text>
+      <text x="90" y="104" textAnchor="middle" fontSize="10" fill="#687d8d">إجمالي المصاريف</text>
+    </svg>
+    <div className="expenseDonutLegend">{rows.map((r,i)=><div key={i} style={{display:"flex",alignItems:"center",gap:8,margin:"7px 0",fontSize:12}}><i style={{width:9,height:9,borderRadius:"50%",background:colors[i],flex:"0 0 auto"}}/><span style={{flex:1,minWidth:0}}>{r.name}</span><b>{((r.value/total)*100).toFixed(1)}%</b></div>)}</div>
+  </div>;
+}
+
 function PeriodSummaryDonut({salesTotal,topProducts}){
   const rows=Array.isArray(topProducts)?topProducts:[];
   const topRevenue=Number(rows[0]?.revenue||0);
@@ -301,21 +318,7 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
 
   <div className="reportPanel">
     <h2>المصاريف حسب النوع</h2>
-    {expenseBreakdown.length ? (
-      <div className="reportTable">
-        {expenseBreakdown.slice(0,5).map((r,i)=>(
-          <div key={r.category+i}>
-            <strong>{r.category}</strong>
-            <span>{r.count} عملية</span>
-            <b>{dzd(r.amount)}</b>
-          </div>
-        ))}
-      </div>
-    ) : (
-      <div className="emptyReport compactMessage">
-        لا توجد مصاريف في الفترة المحددة.
-      </div>
-    )}
+    <ExpenseDonut items={expenseBreakdown}/>
   </div>
 
 </section>
