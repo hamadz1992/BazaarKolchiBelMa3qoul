@@ -227,37 +227,33 @@ async function readSnapshotData() {
     await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const run = (sql, params) => client.query(sql, params);
     const [
-    serverTime, products, productCount, customers, salesRows, expenses, returns,
-    customerPayments, inventoryMovements, categories, units, settings,
-    favoriteProducts, payments, cashSessions, cashMovements, suppliers,
-    supplierDebts, supplierPayments, saleRevisions, productBarcodes
-  ] = await Promise.all([
-    run('SELECT now() AS server_time').then(r => r.rows[0]?.server_time || new Date().toISOString()),
-    listProducts({ search: '', includeInactive: true }, client),
-    run('SELECT count(*)::int AS total FROM products').then(r => Number(r.rows[0]?.total ?? -1)),
-    run('SELECT * FROM customers ORDER BY created_at,id').then(r => r.rows),
-    run(`SELECT s.*,COALESCE(c.name,'زبون') AS customer_name,COALESCE(c.is_default,true) AS customer_is_default
-      FROM sales s LEFT JOIN customers c ON c.id=s.customer_id ORDER BY s.created_at,s.id`).then(r => r.rows),
-    run('SELECT * FROM expenses ORDER BY created_at,id').then(r => r.rows),
-    run(`SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items
-      FROM returns r ORDER BY r.created_at,r.id`).then(r => r.rows),
-    run(`SELECT cp.*,COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sale_id) FROM customer_payment_allocations a WHERE a.customer_payment_id=cp.id),'[]'::jsonb) AS allocations
-      FROM customer_payments cp ORDER BY cp.created_at,cp.id`).then(r => r.rows),
-    run(`SELECT sm.*,p.name AS product_name,p.barcode FROM stock_movements sm
-      LEFT JOIN products p ON p.id=sm.product_id ORDER BY sm.created_at,sm.id`).then(r => r.rows),
-    run('SELECT * FROM categories ORDER BY name,id').then(r => r.rows),
-    run('SELECT * FROM units ORDER BY name,id').then(r => r.rows),
-    getSettings(client),
-    run('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id ORDER BY f.created_at,f.user_id,f.product_id').then(r => r.rows),
-    run('SELECT * FROM payments ORDER BY created_at,id').then(r => r.rows),
-    run('SELECT * FROM cash_sessions ORDER BY opened_at,id').then(r => r.rows),
-    run('SELECT * FROM cash_movements ORDER BY created_at,id').then(r => r.rows),
-    run('SELECT * FROM suppliers ORDER BY created_at,id').then(r => r.rows),
-    run('SELECT * FROM supplier_debts ORDER BY created_at,id').then(r => r.rows),
-    run('SELECT * FROM supplier_payments ORDER BY created_at,id').then(r => r.rows),
-    run('SELECT * FROM sale_revisions ORDER BY changed_at,id').then(r => r.rows),
-    run('SELECT * FROM product_barcodes ORDER BY product_id,barcode').then(r => r.rows)
-  ]);
+    // A pg Client can execute only one query at a time. Keep every read on this
+    // transaction connection sequential while preserving the REPEATABLE READ snapshot.
+    const serverTime = (await run('SELECT now() AS server_time')).rows[0]?.server_time || new Date().toISOString();
+    const products = await listProducts({ search: '', includeInactive: true }, client);
+    const productCount = Number((await run('SELECT count(*)::int AS total FROM products')).rows[0]?.total ?? -1);
+    const customers = (await run('SELECT * FROM customers ORDER BY created_at,id')).rows;
+    const salesRows = (await run(`SELECT s.*,COALESCE(c.name,'زبون') AS customer_name,COALESCE(c.is_default,true) AS customer_is_default
+      FROM sales s LEFT JOIN customers c ON c.id=s.customer_id ORDER BY s.created_at,s.id`)).rows;
+    const expenses = (await run('SELECT * FROM expenses ORDER BY created_at,id')).rows;
+    const returns = (await run(`SELECT r.*,COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.id) FROM return_items ri WHERE ri.return_id=r.id),'[]'::jsonb) AS items
+      FROM returns r ORDER BY r.created_at,r.id`)).rows;
+    const customerPayments = (await run(`SELECT cp.*,COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.sale_id) FROM customer_payment_allocations a WHERE a.customer_payment_id=cp.id),'[]'::jsonb) AS allocations
+      FROM customer_payments cp ORDER BY cp.created_at,cp.id`)).rows;
+    const inventoryMovements = (await run(`SELECT sm.*,p.name AS product_name,p.barcode FROM stock_movements sm
+      LEFT JOIN products p ON p.id=sm.product_id ORDER BY sm.created_at,sm.id`)).rows;
+    const categories = (await run('SELECT * FROM categories ORDER BY name,id')).rows;
+    const units = (await run('SELECT * FROM units ORDER BY name,id')).rows;
+    const settings = await getSettings(client);
+    const favoriteProducts = (await run('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id ORDER BY f.created_at,f.user_id,f.product_id')).rows;
+    const payments = (await run('SELECT * FROM payments ORDER BY created_at,id')).rows;
+    const cashSessions = (await run('SELECT * FROM cash_sessions ORDER BY opened_at,id')).rows;
+    const cashMovements = (await run('SELECT * FROM cash_movements ORDER BY created_at,id')).rows;
+    const suppliers = (await run('SELECT * FROM suppliers ORDER BY created_at,id')).rows;
+    const supplierDebts = (await run('SELECT * FROM supplier_debts ORDER BY created_at,id')).rows;
+    const supplierPayments = (await run('SELECT * FROM supplier_payments ORDER BY created_at,id')).rows;
+    const saleRevisions = (await run('SELECT * FROM sale_revisions ORDER BY changed_at,id')).rows;
+    const productBarcodes = (await run('SELECT * FROM product_barcodes ORDER BY product_id,barcode')).rows;
 
   if (!Number.isSafeInteger(productCount) || productCount < 0 || products.length !== productCount) {
     throw new Error(`Cloud snapshot product count mismatch: fetched ${products.length}, local database has ${productCount}.`);
