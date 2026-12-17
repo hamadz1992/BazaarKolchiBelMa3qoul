@@ -16,9 +16,9 @@ const customerIsDefault=saleRow.customer_id?Boolean((await c.query('SELECT is_de
 const initialDebt=saleRow.customer_id&&!customerIsDefault?Math.max(0,Number(saleRow.total||0)-Number(saleRow.paid||0)):0;
 const outstandingBefore=Math.max(0,initialDebt-priorReturnTotal);
 const debtReduction=method==='legacy'?0:Number(Math.min(total,outstandingBefore).toFixed(2));
-const refundAmount=method==='legacy'?0:Number(Math.max(0,total-debtReduction).toFixed(2));
+const refundAmount=method==='legacy'?total:Number(Math.max(0,total-debtReduction).toFixed(2));
 if(method==='customer_balance'&&(!saleRow.customer_id||customerIsDefault||debtReduction+0.009<total)) throw Object.assign(new Error('لا يمكن تحويل هذا المرتجع إلى رصيد عميل؛ لا يوجد دين كافٍ لتخفيضه.'),{statusCode:409});
-if(refundAmount>0&&method!=='customer_balance'){
+if(refundAmount>0&&method==='cash'){
  const paymentRows=(await c.query(`SELECT method,COALESCE(SUM(amount),0) AS amount FROM payments WHERE sale_id=$1 GROUP BY method`,[saleId])).rows;
  const classify=value=>{const v=String(value||'').toLowerCase();if(v.includes('cash')||v.includes('نقد'))return 'cash';if(v.includes('card')||v.includes('بطاق')||v.includes('edahab')||v.includes('ذهبي'))return 'card';if(v.includes('transfer')||v.includes('تحويل')||v.includes('barid')||v.includes('بريد')||v.includes('ccp')||v.includes('bank'))return 'transfer';return 'other';};
  let tenderPaid=paymentRows.filter(row=>classify(row.method)===method).reduce((sum,row)=>sum+Number(row.amount||0),0);
@@ -27,13 +27,13 @@ if(refundAmount>0&&method!=='customer_balance'){
  const availableTender=Math.max(0,tenderPaid-previouslyRefunded);
  if(refundAmount>availableTender+0.009){const labels={cash:'النقدية',card:'البطاقة',transfer:'التحويل'};throw Object.assign(new Error(`مبلغ الرد أكبر من المبلغ المدفوع بهذه الطريقة في الفاتورة (${labels[method]}).`),{statusCode:409});}
 }
-const methodLabels={cash:'رد نقدي من الصندوق',card:'إرجاع عبر البطاقة',transfer:'إرجاع عبر التحويل',customer_balance:'تخفيض دين العميل',legacy:'مرتجع سريع دون تسوية مالية تلقائية'};
+const methodLabels={cash:'رد نقدي من الصندوق',card:'إرجاع عبر البطاقة',transfer:'إرجاع عبر التحويل',customer_balance:'تخفيض دين العميل',legacy:'رد نقدي مباشر من الصندوق'};
 const returnReason=[reason||'مرتجع',`طريقة التسوية: ${methodLabels[method]}`,`المبلغ المعاد: ${refundAmount.toFixed(2)}`,`تخفيض الدين: ${debtReduction.toFixed(2)}`].join(' | ');
 const ret=await c.query(`INSERT INTO returns(id,sale_id,customer_id,user_id,reason,total) VALUES(COALESCE($1::uuid,gen_random_uuid()),$2,$3,$4,$5,$6) RETURNING *`,[returnId||null,saleId,saleRow.customer_id,userId,returnReason,total]);
 for(const x of normalized){await c.query(`INSERT INTO return_items(return_id,sale_item_id,product_id,quantity,unit_price,line_total,refund_total) VALUES($1,$2,$3,$4,$5,$6,$7)`,[ret.rows[0].id,x.si.id,x.si.product_id,x.qty,x.si.unit_price,x.grossLine,x.refundLine]);await c.query(`UPDATE products SET current_stock=current_stock+$1,updated_at=now() WHERE id=$2`,[x.qty,x.si.product_id]);await c.query(`INSERT INTO stock_movements(product_id,type,quantity,reference_type,reference_id,note,user_id) VALUES($1,'RETURN',$2,'return',$3,$4,$5)`,[x.si.product_id,x.qty,ret.rows[0].id,reason||'مرتجع',userId]);}
 const all=await c.query(`SELECT si.quantity,COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0) returned FROM sale_items si WHERE si.sale_id=$1 AND si.item_type='product'`,[saleId]);const complete=all.rows.length && all.rows.every(x=>Number(x.returned)>=Number(x.quantity));await c.query(`UPDATE sales SET status=$2 WHERE id=$1`,[saleId,complete?'returned':'partially_returned']);
 
-if(refundAmount>0&&method==='cash') await recordCashMovement(c,{type:'RETURN',amount:refundAmount,referenceType:'return',referenceId:ret.rows[0].id,note:`رد نقدي لمرتجع الفاتورة ${saleRow.invoice_number||saleId}`,userId});
+if(refundAmount>0&&(method==='cash'||method==='legacy')) await recordCashMovement(c,{type:'RETURN',amount:refundAmount,referenceType:'return',referenceId:ret.rows[0].id,note:`رد نقدي لمرتجع الفاتورة ${saleRow.invoice_number||saleId}`,userId});
 if(sale.rows[0].customer_id) await rebalanceCustomerPaymentsTx(c,sale.rows[0].customer_id);
 
 await logAuditTx(c,{userId,action:'SALE_RETURN',entityType:'return',entityId:ret.rows[0].id,payload:{sale_id:saleId,total,reason:reason||null,refund_method:method,refund_amount:refundAmount,debt_reduction:debtReduction}});
