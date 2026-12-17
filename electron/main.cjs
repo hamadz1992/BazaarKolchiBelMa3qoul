@@ -692,6 +692,7 @@ ipcMain.handle('desktop:get-auth-token', (event) => {
   return authToken;
 });
 ipcMain.handle('desktop:get-info', () => ({ platform: process.platform, arch: process.arch, version: app.getVersion(), isPackaged: app.isPackaged }));
+ipcMain.on('desktop:network-online', () => { void flushDesktopErrorQueue(); });
 ipcMain.handle('desktop:report-error', (event, report = {}) => {
   if (!isTrustedAuthIpc(event)) return { ok: false, error: 'Untrusted renderer' };
   reportDesktopError(
