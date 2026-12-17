@@ -92,10 +92,11 @@ const [newProduct, setNewProduct] = useState({
   const [completingSale, setCompletingSale] = useState(false);
   const [todayInvoicesOpen, setTodayInvoicesOpen] = useState(false);
   const [returnModalOpen, setReturnModalOpen] = useState(false);
-const [returnableProducts, setReturnableProducts] = useState([]);
+const [returnableSales, setReturnableSales] = useState([]);
 const [returnProductsLoading, setReturnProductsLoading] = useState(false);
-const [selectedReturnProduct, setSelectedReturnProduct] = useState(null);
-const [returnQuantity, setReturnQuantity] = useState("1");
+const [selectedReturnSale, setSelectedReturnSale] = useState(null);
+const [returnQuantities, setReturnQuantities] = useState({});
+const [refundMethod, setRefundMethod] = useState("cash");
 const [returnSubmitting, setReturnSubmitting] = useState(false);
   const [todayInvoices, setTodayInvoices] = useState([]);
   const [pendingCancelInvoice, setPendingCancelInvoice] = useState(null);
@@ -229,66 +230,84 @@ const [returnSubmitting, setReturnSubmitting] = useState(false);
       .catch(() => {
         if (!cancelled) { setProductCategories([]); setProductUnits([]); }
       });
-    return () => { cancelled = true; };
-  }, [addProductOpen, remote]);
+    return () => { cance  const openReturnModal = async () => {
+    if (!remote) {
+      notify("الاتصال بالخادم مطلوب لتنفيذ المرتجع.", "error");
+      return;
+    }
+    setReturnModalOpen(true);
+    setReturnProductsLoading(true);
+    setReturnableSales([]);
+    setSelectedReturnSale(null);
+    setReturnQuantities({});
+    setRefundMethod("cash");
+    try {
+      const sales = await api("/sales?limit=500");
+      const eligible = (Array.isArray(sales) ? sales : []).filter(sale =>
+        sale.status !== "cancelled" &&
+        (sale.items || []).some(item =>
+          item.item_type === "product" && item.product_id &&
+          Number(item.quantity || 0) - Number(item.returned_quantity || 0) > 0
+        )
+      );
+      setReturnableSales(eligible);
+    } catch (err) {
+      notify(err?.message || "تعذر تحميل المبيعات القابلة للإرجاع.", "error");
+    } finally {
+      setReturnProductsLoading(false);
+    }
+  };
 
-  const openReturnModal = async () => {
-  if (!remote) {
-    notify("الاتصال بالخادم مطلوب لتنفيذ المرتجع.", "error");
-    return;
-  }
+  const submitProductReturn = async () => {
+    if (!selectedReturnSale) {
+      notify("اختر عملية البيع الأصلية.", "error");
+      return;
+    }
+    const selectedItems = (selectedReturnSale.items || []).map(item => {
+      const remaining = Math.max(0, Number(item.quantity || 0) - Number(item.returned_quantity || 0));
+      const quantity = Number(returnQuantities[item.id] || 0);
+      return { item, quantity, remaining };
+    }).filter(row => row.quantity > 0);
+    if (!selectedItems.length) {
+      notify("حدد كمية منتج واحدة على الأقل.", "error");
+      return;
+    }
+    const invalid = selectedItems.find(row => !Number.isInteger(row.quantity) || row.quantity > row.remaining);
+    if (invalid) {
+      notify("إحدى الكميات أكبر من الكمية المتبقية من البيع.", "error");
+      return;
+    }
+    if (!["cash", "card", "transfer", "customer_balance"].includes(refundMethod)) {
+      notify("اختر طريقة تسوية صحيحة.", "error");
+      return;
+    }
+    setReturnSubmitting(true);
+    try {
+      const result = await api(`/sales/${encodeURIComponent(selectedReturnSale.id)}/return`, {
+        method: "POST",
+        body: JSON.stringify({
+          items: selectedItems.map(({ item, quantity }) => ({ saleItemId: item.id, quantity })),
+          reason: "مرتجع من نقطة البيع",
+          refundMethod
+        })
+      });
+      notify(`تم تسجيل المرتجع بنجاح. مبلغ المرتجع: ${dzd(result?.total || 0)}`);
+      setSelectedReturnSale(null);
+      setReturnQuantities({});
+      const sales = await api("/sales?limit=500");
+      setReturnableSales((Array.isArray(sales) ? sales : []).filter(sale =>
+        sale.status !== "cancelled" &&
+        (sale.items || []).some(item => item.item_type === "product" && item.product_id &&
+          Number(item.quantity || 0) - Number(item.returned_quantity || 0) > 0)
+      ));
+    } catch (err) {
+      notify(err?.message || "تعذر تنفيذ المرتجع.", "error");
+    } finally {
+      setReturnSubmitting(false);
+    }
+  };
 
-  setReturnModalOpen(true);
-  setReturnProductsLoading(true);
-  setReturnableProducts([]);
-  setSelectedReturnProduct(null);
-
-  try {
-    const products = await api("/returns/eligible-products");
-    setReturnableProducts(Array.isArray(products) ? products : []);
-  } catch (err) {
-    notify(err?.message || "تعذر تحميل المنتجات القابلة للإرجاع.", "error");
-  } finally {
-    setReturnProductsLoading(false);
-  }
-};
-
-const submitProductReturn = async () => {
-  const quantity = Number(returnQuantity);
-  const maxQuantity = Number(selectedReturnProduct?.remaining_quantity || 0);
-
-  if (!selectedReturnProduct) {
-    notify("اختر المنتج المراد إرجاعه.", "error");
-    return;
-  }
-
-  if (!Number.isInteger(quantity) || quantity <= 0 || quantity > maxQuantity) {
-    notify(`الكمية يجب أن تكون بين 1 و ${maxQuantity}.`, "error");
-    return;
-  }
-
-  setReturnSubmitting(true);
-
-  try {
-    await api("/returns/product", {
-      method: "POST",
-      body: JSON.stringify({
-        productId: selectedReturnProduct.product_id,
-        quantity,
-        reason: "مرتجع من نقطة البيع"
-      })
-    });
-
-    notify("تم تسجيل المرتجع بنجاح.");
-
-    setSelectedReturnProduct(null);
-    setReturnQuantity("1");
-
-    const products = await api("/returns/eligible-products");
-    setReturnableProducts(Array.isArray(products) ? products : []);
-  } catch (err) {
-    notify(err?.message || "تعذر تنفيذ المرتجع.", "error");
-  } finally {
+inally {
     setReturnSubmitting(false);
   }
 };
@@ -1946,217 +1965,62 @@ boxSizing: 'border-box',
     </div>, document.body)}
 
 {returnModalOpen && createPortal(
-  <div
-    role="dialog"
-    aria-modal="true"
-    dir="rtl"
-    onMouseDown={e => {
-      if (e.target === e.currentTarget) {
-        setReturnModalOpen(false);
-        setSelectedReturnProduct(null);
-      }
-    }}
-    style={{
-      position: "fixed",
-      inset: 0,
-      zIndex: 100001,
-      background: "rgba(15,23,42,.55)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: 16
-    }}
-  >
-    <div style={{
-      width: "min(400px, 94%)",
-      maxHeight: "85vh",
-      overflowY: "auto",
-      background: "#fff",
-      borderRadius: 16,
-      padding: 20,
-      boxSizing: "border-box"
-    }}>
-      <div style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 16
-      }}>
-        <h2 style={{margin: 0}}>مرتجع المنتجات</h2>
-
-        <button
-          type="button"
-          onClick={() => {
-            setReturnModalOpen(false);
-            setSelectedReturnProduct(null);
-          }}
-        >
-          <X size={20} />
-        </button>
+  <div role="dialog" aria-modal="true" dir="rtl" onMouseDown={e => {
+    if (e.target === e.currentTarget && !returnSubmitting) {
+      setReturnModalOpen(false);
+      setSelectedReturnSale(null);
+    }
+  }} style={{position:"fixed",inset:0,zIndex:100001,background:"rgba(15,23,42,.55)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+    <div style={{width:"min(560px,96%)",maxHeight:"88vh",overflowY:"auto",background:"#fff",borderRadius:16,padding:20,boxSizing:"border-box",color:"#111"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
+        <h2 style={{margin:0}}>مرتجع من نقطة البيع</h2>
+        <button type="button" disabled={returnSubmitting} onClick={() => {setReturnModalOpen(false);setSelectedReturnSale(null);}}><X size={20}/></button>
       </div>
-
-      {returnProductsLoading ? (
-        <p>جاري تحميل المنتجات...</p>
-      ) : returnableProducts.length === 0 ? (
-        <p style={{textAlign: "center", padding: 20}}>
-          لا توجد منتجات قابلة للإرجاع خلال آخر 72 ساعة.
-        </p>
-      ) : (
- <div style={{
-  display: "grid",
-  gap: 8,
-  maxHeight: "320px",
-  overflowY: "scroll",
-  overflowX: "hidden",
-  direction: "rtl",
-  padding: "4px 8px 4px 2px",
-  border: "1px solid #e5e7eb",
-  borderRadius: 8,
-  scrollbarWidth: "thin",
-  scrollbarColor: "#64748b #e2e8f0",
-  overscrollBehavior: "contain"
-}}>
-          {returnableProducts.map(product => (
-            <button
-              key={product.product_id}
-              type="button"
-              onClick={() => {
-                setSelectedReturnProduct(product);
-                setReturnQuantity("1");
-              }}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: 12,
-                border: selectedReturnProduct?.product_id === product.product_id
-                  ? "2px solid #2563eb"
-                  : "1px solid #ddd",
-                borderRadius: 10,
-                background: selectedReturnProduct?.product_id === product.product_id
-                  ? "#eff6ff"
-                  : "#fff",
-                cursor: "pointer",
-                textAlign: "right",
-                color: "#111"
-              }}
-            >
-              <span>
-                <strong>{product.product_name}</strong>
-                <br />
-                <small>{product.barcode || "بدون باركود"}</small>
-              </span>
-
-<strong>
-  المتاح: {Number(product.remaining_quantity).toLocaleString("en-US", {
-    maximumFractionDigits: 3
-  })}
-</strong>            </button>
-          ))}
+      {returnProductsLoading ? <p>جاري تحميل عمليات البيع...</p> :
+        returnableSales.length === 0 ? <p style={{textAlign:"center",padding:20}}>لا توجد مبيعات تحتوي على كميات قابلة للإرجاع.</p> :
+        <div style={{display:"grid",gap:8}}>
+          <label style={{fontWeight:700}}>اختر عملية البيع الأصلية</label>
+          <select value={selectedReturnSale?.id || ""} onChange={e => {
+            const sale = returnableSales.find(row => String(row.id) === String(e.target.value)) || null;
+            setSelectedReturnSale(sale);
+            setReturnQuantities({});
+          }} style={{width:"100%",padding:11,border:"1px solid #cbd5e1",borderRadius:8}}>
+            <option value="">اختر عملية بيع...</option>
+            {returnableSales.map(sale => <option key={sale.id} value={sale.id}>
+              {formatInvoiceNumber(sale.invoice_number || sale.id)} — {sale.customer_name || "زبون"} — {dzd(sale.total)}
+            </option>)}
+          </select>
         </div>
-      )}
-
-     {selectedReturnProduct && createPortal(
-  <div
-    role="dialog"
-    aria-modal="true"
-    dir="rtl"
-    style={{
-      position: "fixed",
-      inset: 0,
-      zIndex: 100002,
-      background: "rgba(15,23,42,.65)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: 16
-    }}
-  >
-    <div style={{
-      width: "min(360px, 94%)",
-      background: "#fff",
-      borderRadius: 16,
-      padding: 16,
-      boxSizing: "border-box",
-      color: "#111"
-    }}>
-      <h2 style={{margin: "0 0 10px", fontSize: 20}}>
-  تأكيد مرتجع المنتج
-</h2>
-
-<strong style={{display: "block", marginBottom: 4}}>
-  {selectedReturnProduct.product_name}
-</strong>
-<p style={{margin: "4px 0 12px"}}>
-  الكمية المتاحة للإرجاع: {
-    Number(selectedReturnProduct.remaining_quantity).toLocaleString("en-US", {
-      maximumFractionDigits: 3
-    })
-  }
-</p>
-      <label style={{display: "block", marginBottom: 8}}>
-        كمية المرتجع:
-      </label>
-
-      <input
-        type="number"
-        min="1"
-        max={selectedReturnProduct.remaining_quantity}
-        step="1"
-        value={returnQuantity}
-        onChange={e => setReturnQuantity(e.target.value)}
-        style={{
-          width: "100%",
-          padding: 12,
-          fontSize: 18,
-          border: "2px solid #2563eb",
-          borderRadius: 8,
-          boxSizing: "border-box"
-        }}
-      />
-
-      <button
-        type="button"
-        onClick={submitProductReturn}
-        disabled={returnSubmitting}
-        style={{
-          width: "100%",
-          marginTop: 14,
-          padding: 13,
-          border: 0,
-          borderRadius: 8,
-          background: "#15803d",
-          color: "#fff",
-          fontWeight: "bold"
-        }}
-      >
-        {returnSubmitting ? "جاري تنفيذ المرتجع..." : "تأكيد المرتجع"}
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setSelectedReturnProduct(null)}
-        disabled={returnSubmitting}
-        style={{
-          width: "100%",
-          marginTop: 8,
-          padding: 12,
-          border: "1px solid #ccc",
-          borderRadius: 8,
-          background: "#fff",
-          color: "#111"
-        }}
-      >
-        رجوع إلى قائمة المنتجات
-      </button>
+      }
+      {selectedReturnSale && <>
+        <div style={{marginTop:14,display:"grid",gap:9}}>
+          <strong>المنتجات المباعة</strong>
+          {(selectedReturnSale.items || []).filter(item => item.item_type === "product" && item.product_id &&
+            Number(item.quantity || 0) - Number(item.returned_quantity || 0) > 0
+          ).map(item => {
+            const remaining = Math.max(0, Number(item.quantity || 0) - Number(item.returned_quantity || 0));
+            return <label key={item.id} style={{display:"grid",gridTemplateColumns:"1fr 100px",gap:10,alignItems:"center",padding:10,border:"1px solid #e2e8f0",borderRadius:9}}>
+              <span><strong>{item.name || item.product_name || "منتج"}</strong><small style={{display:"block",color:"#64748b"}}>المتبقي: {remaining} · السعر: {dzd(item.price ?? item.unit_price ?? 0)}</small></span>
+              <input aria-label={"كمية إرجاع "+(item.name||"المنتج")} type="number" min="0" max={remaining} step="1" value={returnQuantities[item.id] ?? ""} placeholder="الكمية" onChange={e=>setReturnQuantities(current=>({...current,[item.id]:e.target.value}))} style={{width:"100%",padding:9,border:"1px solid #cbd5e1",borderRadius:7}}/>
+            </label>;
+          })}
+        </div>
+        <div style={{marginTop:14,display:"grid",gap:8}}>
+          <strong>طريقة تسوية مبلغ المرتجع</strong>
+          <select value={refundMethod} onChange={e=>setRefundMethod(e.target.value)} style={{width:"100%",padding:11,border:"1px solid #cbd5e1",borderRadius:8}}>
+            <option value="cash">نقداً — رد من الصندوق</option>
+            <option value="card">بطاقة</option>
+            <option value="transfer">تحويل بنكي</option>
+            <option value="customer_balance">تخفيض دين العميل</option>
+          </select>
+          <small style={{color:"#64748b"}}>يُخصم الدين المستحق المرتبط بالفاتورة أولاً عند وجوده. خيارات البطاقة والتحويل تسجل طريقة التسوية ولا تنفذ عملية رد خارجية.</small>
+        </div>
+        <button type="button" onClick={submitProductReturn} disabled={returnSubmitting} style={{width:"100%",marginTop:16,padding:13,border:0,borderRadius:8,background:"#15803d",color:"#fff",fontWeight:700}}>
+          {returnSubmitting ? "جاري تنفيذ المرتجع..." : "تأكيد المرتجع"}
+        </button>
+      </>}
     </div>
-  </div>,
-  document.body
-)}
-    </div>
-  </div>,
-  document.body
-)}
+  </div>, document.body)}
     {barcodeModalOpen &&
   createPortal(
     <BarcodeModal
