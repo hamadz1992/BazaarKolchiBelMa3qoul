@@ -59,9 +59,9 @@ function sanitizeDiagnosticText(value, max = 1800) {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/(password|passwd|passcode|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|bot[_-]?token)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+\b/gi, 'Bearer [REDACTED]')
+    .replace(/\b\d{8,}:[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_BOT_TOKEN]')
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[REDACTED_EMAIL]')
     .replace(/\b\d{8,}\b/g, '[REDACTED_NUMBER]')
-    .replace(/\b\d{8,}:[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_BOT_TOKEN]')
     .slice(0, max);
 }
 function desktopErrorQueueFile() {
@@ -110,10 +110,11 @@ async function flushDesktopErrorQueue() {
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(7000)
         });
-      } catch { break; }
-      if (!response.ok) break;
+      } catch { scheduleDesktopErrorRetry(); break; }
+      if (!response.ok) { scheduleDesktopErrorRetry(); break; }
       rows = rows.filter(row => row.id !== item.id);
       writeDesktopErrorQueue(rows);
+      if (rows.length) await new Promise(resolve => setTimeout(resolve, 3200));
     }
   } finally { desktopErrorFlushBusy = false; }
 }
