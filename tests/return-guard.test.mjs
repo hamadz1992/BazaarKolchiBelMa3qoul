@@ -81,4 +81,58 @@ test('return rejects an empty item list without creating a zero-value return', a
   assert.equal(afterStock, beforeStock);
 });
 
+
+test('return rejects non-finite and duplicate item quantities before changing stock', async () => {
+  const itemId = (await query(
+    'SELECT id FROM sale_items WHERE sale_id=$1', [saleId]
+  )).rows[0].id;
+  const beforeStock = Number((await query(
+    'SELECT current_stock FROM products WHERE id=$1', [productId]
+  )).rows[0].current_stock);
+
+  await assert.rejects(
+    createReturn(saleId, [{ saleItemId: itemId, quantity: Number.NaN }], 'invalid quantity', null),
+    error => error?.statusCode === 400
+  );
+  await assert.rejects(
+    createReturn(saleId, [
+      { saleItemId: itemId, quantity: 0.6 },
+      { saleItemId: itemId, quantity: 0.6 },
+    ], 'duplicate item rows', null),
+    error => error?.statusCode === 409
+  );
+
+  assert.equal(Number((await query(
+    'SELECT COUNT(*) AS n FROM returns WHERE sale_id=$1', [saleId]
+  )).rows[0].n), 0);
+  assert.equal(Number((await query(
+    'SELECT current_stock FROM products WHERE id=$1', [productId]
+  )).rows[0].current_stock), beforeStock);
+});
+
+test('return accepts the remaining quantity once and rejects a second over-return', async () => {
+  const itemId = (await query(
+    'SELECT id FROM sale_items WHERE sale_id=$1', [saleId]
+  )).rows[0].id;
+  const beforeStock = Number((await query(
+    'SELECT current_stock FROM products WHERE id=$1', [productId]
+  )).rows[0].current_stock);
+
+  const created = await createReturn(
+    saleId, [{ saleItemId: itemId, quantity: 1 }], 'valid return', null
+  );
+  assert.equal(Number(created.total), 100);
+  assert.equal(Number((await query(
+    'SELECT current_stock FROM products WHERE id=$1', [productId]
+  )).rows[0].current_stock), beforeStock + 1);
+
+  await assert.rejects(
+    createReturn(saleId, [{ saleItemId: itemId, quantity: 1 }], 'over return', null),
+    error => error?.statusCode === 409
+  );
+  assert.equal(Number((await query(
+    'SELECT COUNT(*) AS n FROM returns WHERE sale_id=$1', [saleId]
+  )).rows[0].n), 1);
+});
+
 test.after(cleanup);
