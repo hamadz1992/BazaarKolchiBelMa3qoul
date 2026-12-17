@@ -47,13 +47,19 @@ function getDesktopDeviceInfo() {
 }
 const DESKTOP_ERROR_QUEUE_LIMIT = 60;
 const DESKTOP_ERROR_DEDUPE_MS = 60 * 60 * 1000;
-let desktopErrorFlushBusy = false;\nlet desktopErrorRetryTimer = null;\nfunction scheduleDesktopErrorRetry() {\n  if (desktopErrorRetryTimer) return;\n  desktopErrorRetryTimer = setTimeout(() => { desktopErrorRetryTimer = null; void flushDesktopErrorQueue(); }, 60000);\n  desktopErrorRetryTimer.unref?.();\n}
+let desktopErrorFlushBusy = false;
+let desktopErrorRetryTimer = null;
+function scheduleDesktopErrorRetry() {
+  if (desktopErrorRetryTimer) return;
+  desktopErrorRetryTimer = setTimeout(() => { desktopErrorRetryTimer = null; void flushDesktopErrorQueue(); }, 60000);
+  desktopErrorRetryTimer.unref?.();
+}
 function sanitizeDiagnosticText(value, max = 1800) {
   return String(value ?? '')
-    .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, ' ')
-    .replace(/(password|passwd|passcode|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|bot[_-]?token)\\s*[:=]\\s*[^\\s,;]+/gi, '$1=[REDACTED]')
-    .replace(/\\bBearer\\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
-    .replace(/\\b\\d{8,}:[A-Za-z0-9_-]{20,}\\b/g, '[REDACTED_BOT_TOKEN]')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
+    .replace(/(password|passwd|passcode|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|bot[_-]?token)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+\b/gi, 'Bearer [REDACTED]')
+    .replace(/\b\d{8,}:[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_BOT_TOKEN]')
     .slice(0, max);
 }
 function desktopErrorQueueFile() {
