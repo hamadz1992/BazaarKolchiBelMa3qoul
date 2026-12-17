@@ -169,3 +169,26 @@
 .customerNameLink{white-space:nowrap;flex-wrap:nowrap;max-width:none}
 .customerNameLink strong{display:inline-block;white-space:nowrap;direction:rtl;unicode-bidi:plaintext;flex:0 0 auto;max-width:none;overflow:visible;text-overflow:clip}
 .customerNameLink .customerInactiveBadge{flex:0 0 auto;white-space:nowrap}
+
+
+/* Customer directory layout: reserve a wide, independent area for names. */
+.customerTable{width:100%;table-layout:fixed}
+.customerTable th:nth-child(1),.customerTable td:nth-child(1){width:38%}
+.customerTable th:nth-child(2),.customerTable td:nth-child(2){width:11%}
+.customerTable th:nth-child(3),.customerTable td:nth-child(3){width:12%}
+.customerTable th:nth-child(4),.customerTable td:nth-child(4){width:10%}
+.customerTable th:nth-child(5),.customerTable td:nth-child(5){width:17%}
+.customerTable th:nth-child(6),.customerTable td:nth-child(6){width:12%}
+.customerTable td{font-size:11px;padding:9px 7px;vertical-align:middle}
+.customerTable td:nth-child(n+2){font-size:10px;overflow-wrap:anywhere}
+.customerNameLink{width:100%;min-width:0;justify-content:flex-start;gap:8px;padding:7px 9px;white-space:normal;overflow:visible}
+.customerNameLink>span:first-child{flex:0 0 auto}
+.customerNameLink strong{display:block;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.55;font-size:14px;text-align:right}
+.customerNameLink .customerInactiveBadge{flex:0 0 auto;font-size:9px}
+.customerActions{gap:3px}
+.customerActions button{width:27px;height:27px;min-width:27px;padding:4px}
+.customerActions svg{width:13px;height:13px}
+@media(max-width:900px){
+ .customerTable{min-width:850px}
+ .customerTableWrap{overflow-x:auto}
+}
