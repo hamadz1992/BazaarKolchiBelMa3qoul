@@ -1,6 +1,6 @@
 import { dzd } from "./pos/pos-utils.js";
 import React,{useCallback,useEffect,useMemo,useState} from "react";
-import {BarChart3,Boxes,Package,TrendingUp,ShoppingCart,AlertTriangle,WalletCards,UsersRound,ReceiptText,CalendarDays,Clock3} from "lucide-react";
+import {BarChart3,Package,TrendingUp,ShoppingCart,WalletCards,UsersRound,ReceiptText,CalendarDays} from "lucide-react";
 import {api,apiEnabled} from "./api-client.js";
 import {subscribeDataChanged,affectsDomains,DATA_DOMAINS} from "./data-events.js";
 import "./reports.css";
@@ -187,9 +187,7 @@ export default function ReportsView(){
   const[period,setPeriod]=useState("today");
   const[fromDate,setFromDate]=useState(""); const[toDate,setToDate]=useState("");
   const[remoteData,setRemoteData]=useState(null); const[daily,setDaily]=useState([]); const[expenseBreakdown,setExpenseBreakdown]=useState([]); const[debtors,setDebtors]=useState([]);
-  const[products,setProducts]=useState([]);
-const[stagnant,setStagnant]=useState([]);
-const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError,setLoadError]=useState("");
+  const[loadError,setLoadError]=useState("");
   const remote=apiEnabled();
 
   const loadReports=useCallback(async()=>{
@@ -202,11 +200,9 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
       api(`/reports/daily-sales${suffix}`),
       api(`/reports/expense-summary${suffix}`),
       api('/reports/debtors?limit=10'),
-      api('/reports/stagnant-products?limit=20'),
-      api('/products'),
-      api('/settings')
+      
     ]);
-    const [d,t,ds,es,db,sp,ps,settings]=results;
+    const [d,t,ds,es,db]=results;
 
     if(d.status==='fulfilled'){
       const dashboardData=d.value&&typeof d.value==='object' ? d.value : {};
@@ -238,34 +234,7 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
       setDebtors([]);
     }
 
-    if(sp.status==='fulfilled'){
-      setStagnant(Array.isArray(sp.value)?sp.value:[]);
-    } else {
-      setStagnant([]);
-    }
 
-    if(ps.status==='fulfilled'){
-      const productRows=Array.isArray(ps.value)?ps.value:[];
-      setProducts(productRows.map(p=>({
-        id:p.id,
-        name:p.name,
-        stock:Number(p.current_stock||0),
-        unit:p.unit||'',
-        min:Number(p.minimum_stock||0),
-        purchase:Number(p.purchase_price||0)
-      })));
-    }
-
-    if(settings.status==='fulfilled'){
-      const storeSettings=settings.value?.stagnant||{};
-      setStagnantSettings({
-        days:Number(storeSettings.days||30),
-        minProfitPercent:Number(storeSettings.minProfitPercent??5),
-        discountFirst:Number(storeSettings.discountFirst??10),
-        discountSecond:Number(storeSettings.discountSecond??15),
-        discountThird:Number(storeSettings.discountThird??20)
-      });
-    }
   },[remote,period,fromDate,toDate]);
 
   useEffect(()=>{loadReports(); if(!remote)return; const off=subscribeDataChanged((event)=>{if(affectsDomains(event,[DATA_DOMAINS.SALES,DATA_DOMAINS.INVENTORY,DATA_DOMAINS.CUSTOMERS,DATA_DOMAINS.EXPENSES,DATA_DOMAINS.REPORTS]))loadReports();}); return()=>off?.();},[loadReports,remote]);
@@ -274,7 +243,6 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
 
   const salesTotal=Number((remoteData?.netSales ?? remoteData?.sales?.total) || 0), grossSales=Number(remoteData?.grossSales||remoteData?.sales?.gross_total||salesTotal), returnedSales=Number(remoteData?.returnedSales||remoteData?.sales?.returned_total||0), profit=Number((remoteData?.grossProfit ?? remoteData?.profit) || 0), netProfit=Number(remoteData?.netProfit ?? (profit-Number(remoteData?.expenses||0))), count=Number(remoteData?.sales?.count||0), items=Number(remoteData?.items?.quantity||0);
   const cost=Number(remoteData?.items?.cost||0), expenses=Number(remoteData?.expenses||0), debt=Number(remoteData?.debt||0), paid=Number(remoteData?.totalPaid||0);
-  const low=products.filter(p=>p.stock>0&&p.stock<=p.min), empty=products.filter(p=>p.stock<=0);
   const avg=count?salesTotal/count:0, margin=salesTotal?profit/salesTotal*100:0;
   const chartTotal=daily.reduce((s,r)=>s+Number(r.total||0),0);
 
@@ -289,25 +257,21 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
 
     {loadError&&<div className="emptyReport reportError">تعذر تحميل جزء من البيانات: {loadError}</div>}
 
-    <div className="dashboardSectionLabel">الملخص العام</div>
     <section className="reportStats compactStats dashboardKpis">
       <article><span><ShoppingCart/></span><small>صافي المبيعات</small><strong>{dzd(salesTotal)}</strong></article>
       <article><span><TrendingUp/></span><small>مجمل الربح</small><strong>{dzd(profit)}</strong></article>
       <article className="operationsItemsKpi"><span><Package/></span><small>العمليات والقطع المباعة</small><div className="operationsItemsValues"><div><strong>{count}</strong><em>عملية</em></div><i></i><div><strong>{items}</strong><em>قطعة</em></div></div></article>
     </section>
 
-    <details className="reportAccordion">
-      <summary className="dashboardSectionLabel">المبيعات والأداء</summary>
-      <section className="reportsGrid dashboardSalesCircles">
+    <div className="dashboardSectionLabel">ملخص المبيعات</div>
+    <section className="reportsGrid dashboardSalesCircles">
       <div className="reportPanel circlePanel periodSummaryPanel"><h2>ملخص الفترة</h2><PeriodSummaryDonut salesTotal={salesTotal} topProducts={remoteData?.topProducts||[]} /></div>
       <div className="reportPanel circlePanel chartPanel"><div className="panelTitleRow"><h2>المبيعات خلال الفترة</h2><span>{dzd(chartTotal)}</span></div><SalesChart daily={daily}/></div>
       <div className="reportPanel circlePanel topSellingPanel"><div className="panelTitleRow"><h2>الأكثر مبيعًا</h2><span>أعلى 5 منتجات</span></div><TopSellingDonut topProducts={remoteData?.topProducts||[]} /></div>
-      </section>
-    </details>
+    </section>
 
-    <details className="reportAccordion">
-      <summary className="dashboardSectionLabel">الوضع المالي والمصاريف</summary>
-      <section className="reportsGrid dashboardFinancialPeople">
+    <div className="dashboardSectionLabel">الوضع المالي والمصاريف</div>
+    <section className="reportsGrid dashboardFinancialPeople">
 
   <div className="reportPanel financialPanel">
     <h2><WalletCards/> المدفوعات والديون</h2>
@@ -325,36 +289,5 @@ const[stagnantSettings,setStagnantSettings]=useState({days:30}); const[loadError
   </div>
 
 </section>
-    </details>
-
-    <details className="reportAccordion">
-      <summary className="dashboardSectionLabel">المخزون وتنبيهاته</summary>
-      <section className="reportsGrid dashboardInventoryOverview">
-    <section className="stagnantPanel reportPanel">
-      <div className="stagnantHeader">
-  <div>
-    <h2>
-      <AlertTriangle /> سلع لم تُبع منذ {stagnantSettings.days} يومًا
-    </h2>
-    <p>
-      اقتراحات تلقائية لتصريف المخزون الراكد مع الحفاظ على حد أدنى من الربح.
-    </p>
-  </div>
-  <span className="stagnantCount">{stagnant.length} سلعة</span>
-</div>
-      {stagnant.length ? <div className="stagnantList">{stagnant.slice(0,8).map(p=>{
-        const days=Number(p.days_since_sale||0), pct=Number(p.suggested_discount_percent||0), price=Number(p.sale_price||0), suggested=Number(p.suggested_sale_price||0);
-        return <article className="stagnantItem" key={p.id}>
-          <div className="stagnantProductIcon"><Package size={21}/></div>
-          <div className="stagnantProductInfo"><strong title={p.name}>{p.name}</strong><small><Clock3 size={13}/> آخر بيع منذ {days} يوم · الكمية {Number(p.current_stock||0)} {p.unit||''}</small></div>
-          <div className="stagnantPrices"><span>{dzd(price)}</span><b>{dzd(suggested)}</b><em>-{pct}%</em></div>
-          <button type="button" className="stagnantApply" onClick={async()=>{if(!window.confirm(`تطبيق سعر ${dzd(suggested)} على «${p.name}»؟`))return; try{await api(`/products/${p.id}/suggested-price`,{method:'POST',body:JSON.stringify({suggestedSalePrice:suggested,reason:`تصريف مخزون راكد: ${days} يوم دون بيع`})}); setStagnant(prev=>prev.filter(x=>x.id!==p.id));}catch(e){alert(e?.message||'تعذر تطبيق التخفيض.');}}}>تطبيق التخفيض</button>
-        </article>;
-      })}</div> : <div className="stagnantEmpty"><TrendingUp size={22}/><div><strong>ممتاز، لا توجد سلع راكدة</strong><span>لا توجد سلع نشطة ذات مخزون لم تُبع خلال آخر {stagnantSettings.days} يومًا.</span></div></div>}
-      {stagnant.length>8&&<div className="stagnantMore">يوجد {stagnant.length-8} سلع أخرى تحتاج إلى مراجعة.</div>}
-    </section>
-<div className="reportPanel"><h2>تنبيهات المخزون</h2><div className="stockAlert"><AlertTriangle/><div><strong>منخفضة المخزون</strong><span>{low.length} سلع</span></div></div><div className="stockAlert empty"><Boxes/><div><strong>نافدة</strong><span>{empty.length} سلع</span></div></div><div className="reportTable compact">{[...low,...empty].slice(0,5).map(p=><div key={p.id}><strong>{p.name}</strong><b>{p.stock} {p.unit}</b></div>)}</div></div>
-      </section>
-    </details>
   </div>;
 }
