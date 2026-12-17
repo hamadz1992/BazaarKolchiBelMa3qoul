@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 
 const FUNCTION_NAME = 'bazaar-fcm';
 
@@ -19,8 +19,9 @@ export async function sendSalePush({ saleId, invoiceNumber, total }) {
       total: Number(total || 0)
     });
     const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = randomBytes(24).toString('base64url');
     const signature = createHmac('sha256', secret)
-      .update(timestamp + '.' + body, 'utf8')
+      .update(timestamp + '.' + nonce + '.' + body, 'utf8')
       .digest('hex');
 
     const response = await fetch(`${baseUrl}/functions/v1/${FUNCTION_NAME}`, {
@@ -28,6 +29,7 @@ export async function sendSalePush({ saleId, invoiceNumber, total }) {
       headers: {
         'Content-Type': 'application/json',
         'X-Bazaar-Timestamp': timestamp,
+        'X-Bazaar-Nonce': nonce,
         'X-Bazaar-Signature': signature
       },
       body,
