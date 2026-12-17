@@ -255,7 +255,7 @@ export async function listSales({ limit = 100, from = null, to = null, search = 
   `, params);
   if (!result.rows.length) return [];
   const saleIds=result.rows.map(r=>r.id);
-  const itemRows=(await query(`SELECT id,sale_id,product_id AS product_id,product_name AS name,barcode,unit_price AS price,purchase_price,quantity,line_total,item_type FROM sale_items WHERE sale_id = ANY($1::uuid[]) ORDER BY sale_id,id`, [saleIds])).rows;
+  const itemRows=(await query(`SELECT si.id,si.sale_id,si.product_id AS product_id,si.product_name AS name,si.barcode,si.unit_price AS price,si.purchase_price,si.quantity,si.line_total,si.item_type,COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0) AS returned_quantity FROM sale_items si WHERE si.sale_id = ANY($1::uuid[]) ORDER BY si.sale_id,si.id`, [saleIds])).rows;
   const itemsBySale=new Map();
   for(const item of itemRows){
     const key=String(item.sale_id);
