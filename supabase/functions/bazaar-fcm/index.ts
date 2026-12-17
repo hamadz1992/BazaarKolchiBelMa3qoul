@@ -12,7 +12,7 @@ const db = createClient(supabaseUrl, serviceKey, {
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://appassets.androidplatform.net",
-  "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-signature",
+  "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin"
 };
@@ -103,15 +103,20 @@ async function registerToken(body: Record<string, unknown>, req: Request) {
   return json(200, { ok: true, data: { registered: true } });
 }
 
-function verifyWindowsSignature(req: Request, rawBody: string) {
+async function verifyWindowsSignature(req: Request, rawBody: string) {
   if (!syncSecret) return false;
   const timestamp = req.headers.get("x-bazaar-timestamp") || "";
+  const nonce = req.headers.get("x-bazaar-nonce") || "";
   const signature = req.headers.get("x-bazaar-signature") || "";
-  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
-  const expected = createHmac("sha256", syncSecret)
-    .update(timestamp + "." + rawBody, "utf8")
-    .digest("hex");
-  return safeEqualHex(expected, signature);
+  if (!/^\\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  if (!/^[A-Za-z0-9_-]{22,128}$/.test(nonce)) return false;
+  const expected = createHmac("sha256", syncSecret).update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
+  if (!safeEqualHex(expected, signature)) return false;
+  const { data, error } = await db.rpc("consume_cloud_request_nonce", {
+    p_nonce_hash: digest(nonce),
+    p_expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString()
+  });
+  return !error && data === true;
 }
 
 function base64UrlBytes(bytes: Uint8Array) {
@@ -228,7 +233,7 @@ async function sendToDevice(projectId: string, accessToken: string, fcmToken: st
 }
 
 async function sendSale(body: Record<string, unknown>, req: Request, rawBody: string) {
-  if (!verifyWindowsSignature(req, rawBody)) {
+  if (!await verifyWindowsSignature(req, rawBody)) {
     return json(401, { ok: false, error: "توقيع خادم Windows غير صالح." });
   }
 
