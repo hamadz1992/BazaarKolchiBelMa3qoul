@@ -230,7 +230,10 @@ const [returnSubmitting, setReturnSubmitting] = useState(false);
       .catch(() => {
         if (!cancelled) { setProductCategories([]); setProductUnits([]); }
       });
-    return () => { cance  const openReturnModal = async () => {
+    return () => { cancelled = true; };
+  }, [addProductOpen, remote]);
+
+  const openReturnModal = async () => {
     if (!remote) {
       notify("الاتصال بالخادم مطلوب لتنفيذ المرتجع.", "error");
       return;
@@ -306,11 +309,6 @@ const [returnSubmitting, setReturnSubmitting] = useState(false);
       setReturnSubmitting(false);
     }
   };
-
-inally {
-    setReturnSubmitting(false);
-  }
-};
 
   const openPOSAddProduct = () => {
     setNewProduct({ name: "", barcode: "", category: "", unit: "", purchasePrice: "", salePrice: "", stock: "0", minimumStock: "0" });
