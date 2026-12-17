@@ -66,10 +66,11 @@ async function signedCloudRequest(action, extra = {}) {
     storeName:identity.storeName, installationId:identity.installationId, ownerSourceUserId:identity.ownerSourceUserId
   }), ...extra });
   const timestamp = String(Math.floor(Date.now() / 1000));
-  const signature = crypto.createHmac('sha256', config.secret).update(timestamp + '.' + body, 'utf8').digest('hex');
+  const nonce = crypto.randomBytes(24).toString('base64url');
+  const signature = crypto.createHmac('sha256', config.secret).update(timestamp + '.' + nonce + '.' + body, 'utf8').digest('hex');
   const response = await fetch(config.baseUrl + CLOUD_FUNCTION, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Bazaar-Timestamp': timestamp, 'X-Bazaar-Signature': signature },
+    headers: { 'Content-Type': 'application/json', 'X-Bazaar-Timestamp': timestamp, 'X-Bazaar-Nonce': nonce, 'X-Bazaar-Signature': signature },
     body,
     signal: AbortSignal.timeout(45000)
   });
