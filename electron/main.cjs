@@ -130,7 +130,13 @@ function reportDesktopError(type, error, context = {}) {
         status: Number.isFinite(Number(context.status)) ? Number(context.status) : null,
         severity: String(context.severity || 'error').slice(0, 16),
         screen: sanitizeDiagnosticText(context.screen || '', 60)
-      }
+      },
+      breadcrumbs: Array.isArray(context.breadcrumbs) ? context.breadcrumbs.slice(-15).map(item => ({
+        at: sanitizeDiagnosticText(item?.at || '', 32),
+        kind: sanitizeDiagnosticText(item?.kind || '', 24),
+        target: sanitizeDiagnosticText(item?.target || '', 60),
+        screen: sanitizeDiagnosticText(item?.screen || '', 50)
+      })) : []
     };
     const rows = readDesktopErrorQueue();
     const now = Date.now();
@@ -709,7 +715,8 @@ ipcMain.handle('desktop:report-error', (event, report = {}) => {
       operation: report.operation,
       status: report.status,
       severity: report.severity,
-      screen: report.screen
+      screen: report.screen,
+      breadcrumbs: report.breadcrumbs
     }
   );
   return { ok: true, queued: true };
