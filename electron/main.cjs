@@ -350,6 +350,7 @@ function ensureProductionEnv() {
         'ADMIN_PASSWORD=',
         'VITE_API_URL=http://127.0.0.1:8787/api',
         'PUBLIC_BASE_URL=',
+        'BAZAAR_SENTRY_DSN=',
         ''
       ].join('\n');
       fs.writeFileSync(envPath, defaults, 'utf8');
@@ -358,6 +359,7 @@ function ensureProductionEnv() {
       let current = fs.readFileSync(envPath, 'utf8');
       if (/^HOST=.*$/m.test(current)) current = current.replace(/^HOST=.*$/m, 'HOST=0.0.0.0');
       else current += (current.endsWith('\n') || !current ? '' : '\n') + 'HOST=0.0.0.0\n';
+      if (!/^BAZAAR_SENTRY_DSN=.*$/m.test(current)) current += (current.endsWith('\n') || !current ? '' : '\n') + 'BAZAAR_SENTRY_DSN=\n';
       fs.writeFileSync(envPath, current, 'utf8');
     }
     loadProductionEnv();
@@ -388,6 +390,7 @@ function ensureProductionEnv() {
     else existing += (existing.endsWith('\n') || !existing ? '' : '\n') + key + '=' + value + '\n';
   }
 
+  if (!/^BAZAAR_SENTRY_DSN=.*$/m.test(existing)) existing += (existing.endsWith('\n') || !existing ? '' : '\n') + 'BAZAAR_SENTRY_DSN=\n';
   fs.writeFileSync(envPath, existing, 'utf8');
   loadProductionEnv();
 }
