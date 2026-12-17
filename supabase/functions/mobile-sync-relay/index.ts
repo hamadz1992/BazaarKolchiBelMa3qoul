@@ -8,7 +8,7 @@ const syncSecret = Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
 const relayUrl = supabaseUrl.replace(/\/+$/, "") + "/functions/v1/mobile-sync-relay";
 const DUMMY_PASSWORD_HASH = "scrypt:00000000000000000000000000000000:" + "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-signature", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" };
+const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
 function digest(value: string) { return createHash("sha256").update(value, "utf8").digest("hex"); }
 function hexToBytes(value: string): Uint8Array {
@@ -32,9 +32,20 @@ function verifyPassword(password: string, encoded: string) { const m = /^scrypt:
 function makeToken() { return randomBytes(32).toString("base64url"); }
 async function verifyWindowsSignature(req: Request, rawBody: string) {
   if (!syncSecret) return false;
-  const timestamp = req.headers.get("x-bazaar-timestamp") || "", signature = req.headers.get("x-bazaar-signature") || "";
-  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
-  return safeEqualHex(createHmac("sha256", syncSecret).update(timestamp + "." + rawBody, "utf8").digest("hex"), signature);
+  const timestamp = req.headers.get("x-bazaar-timestamp") || "";
+  const nonce = req.headers.get("x-bazaar-nonce") || "";
+  const signature = req.headers.get("x-bazaar-signature") || "";
+  if (!/^\\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  if (!/^[A-Za-z0-9_-]{22,128}$/.test(nonce)) return false;
+  const expected = createHmac("sha256", syncSecret).update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
+  if (!safeEqualHex(expected, signature)) return false;
+  // Consume only after HMAC verification. The unique nonce hash makes concurrent
+  // replays fail atomically; database errors fail closed.
+  const { data, error } = await db.rpc("consume_cloud_request_nonce", {
+    p_nonce_hash: digest(nonce),
+    p_expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString()
+  });
+  return !error && data === true;
 }
 async function attemptBlocked(key: string) { const { data } = await db.from("cloud_login_attempts").select("blocked_until").eq("username_key", key).maybeSingle(); return Boolean(data?.blocked_until && new Date(data.blocked_until).getTime() > Date.now()); }
 async function recordFailure(keys: string[]) { for (const key of keys) await db.rpc("cloud_record_login_failure", { p_key: key }); }
