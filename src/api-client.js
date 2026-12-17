@@ -23,7 +23,7 @@ async function readAuthToken() {
 
 function reportApiDiagnostic(type, error, path, method, status = 0) {
   try {
-    const safePath = String(path || '').split('?')[0].replace(/\\/[^/]+(?=\\/|$)/g, '/:id').slice(0, 100);
+    const safePath = String(path || '').split('?')[0].replace(/\/[0-9a-f-]{8,}(?=\/|$)/gi, '/:id').replace(/\/\d+(?=\/|$)/g, '/:id').slice(0, 100);
     window.desktopAPI?.reportError?.({
       type,
       message: String(error?.message || error || 'API request failed').slice(0, 1800),
