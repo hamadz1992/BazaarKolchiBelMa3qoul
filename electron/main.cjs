@@ -6,6 +6,27 @@ const { queueThermalPrint, disposeThermalRenderer } = require('./thermal-print.c
 const { listPreviousVersions, rollbackVersion } = require('./updater.cjs');
 const path = require('path');
 const fs = require('fs');
+const ERROR_REPORT_URL = 'https://bazaar-error-relay-production.up.railway.app/api/report';
+function reportDesktopError(type, error) {
+  try {
+    const payload = {
+      platform: 'desktop',
+      appVersion: app.getVersion(),
+      type: String(type || 'desktop_error').slice(0, 60),
+      message: String(error?.message || error || 'Unknown error').slice(0, 1800),
+      stack: String(error?.stack || '').slice(0, 2200)
+    };
+    fetch(ERROR_REPORT_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(5000)
+    }).catch(() => {});
+  } catch {}
+}
+process.on('uncaughtExceptionMonitor', (error, origin) => {
+  reportDesktopError('uncaught_exception_' + String(origin || 'unknown'), error);
+});
 const isDev = !app.isPackaged;
 let appCloseApproved = false;
 let mainWindow = null;
@@ -396,6 +417,12 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true
     }
+  });
+  win.webContents.on('render-process-gone', (_event, details = {}) => {
+    reportDesktopError('renderer_process_gone', new Error(
+      'Renderer process exited: ' + String(details.reason || 'unknown') +
+      ' (exitCode ' + String(details.exitCode ?? 'unknown') + ')'
+    ));
   });
   win.once('ready-to-show', () => win.show());
   if (!mainWindow) mainWindow = win;
