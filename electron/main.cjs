@@ -956,6 +956,39 @@ ipcMain.handle('desktop:open-path', async (_event, target) => {
   return true;
 });
 
+
+const DESKTOP_HEARTBEAT_URL = 'https://bazaar-error-relay-production.up.railway.app/api/heartbeat';
+function getDesktopInstallationId() {
+  try {
+    const file = path.join(app.getPath('userData'), 'installation-id');
+    let id = fs.readFileSync(file, 'utf8').trim();
+    if (!/^[A-Za-z0-9_-]{16,80}$/.test(id)) {
+      id = require('crypto').randomUUID();
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, id, { mode: 0o600 });
+    }
+    return id;
+  } catch {
+    return require('crypto').randomUUID();
+  }
+}
+async function sendDesktopHeartbeat() {
+  if (!app.isReady() || !net.isOnline()) return;
+  try {
+    await fetch(DESKTOP_HEARTBEAT_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        platform: 'desktop',
+        appVersion: app.getVersion(),
+        deviceId: getDesktopInstallationId(),
+        deviceInfo: getDesktopDeviceInfo()
+      }),
+      signal: AbortSignal.timeout(7000)
+    });
+  } catch {}
+}
+
 app.whenReady().then(async () => {
   authToken = loadEncryptedAuthToken();
   registerWindowsStartup();
@@ -963,6 +996,9 @@ app.whenReady().then(async () => {
   installProductionCSP();
   createWindow();
   void flushDesktopErrorQueue();
+  setTimeout(() => void sendDesktopHeartbeat(), 15000).unref?.();
+  const desktopHeartbeatTimer = setInterval(() => void sendDesktopHeartbeat(), 6 * 60 * 60 * 1000);
+  desktopHeartbeatTimer.unref?.();
   // Do not block the first window on the local API startup/health check.
   // The API starts in the background while the UI becomes interactive.
   setImmediate(() => startApiServer().catch(logApiStartupError));
