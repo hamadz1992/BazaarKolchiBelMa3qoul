@@ -85,7 +85,7 @@ function writeDesktopErrorQueue(rows) {
 }
 function desktopErrorFingerprint(payload) {
   const context = payload.context || {};
-  return [payload.type, payload.message, String(payload.stack || '').split('\\n').slice(0, 2).join('\\n'), context.section, context.operation].join('|');
+  return [payload.type, payload.message, String(payload.stack || '').split('\n').slice(0, 2).join('\n'), context.section, context.operation].join('|');
 }
 async function flushDesktopErrorQueue() {
   if (desktopErrorFlushBusy || !app.isReady() || !net.isOnline()) return;
