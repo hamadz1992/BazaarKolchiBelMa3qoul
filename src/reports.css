@@ -363,3 +363,52 @@
 .expenseDonutWrap>svg{display:block;width:190px;height:190px;max-width:100%}
 .expenseDonutLegend{width:100%;max-width:300px;min-width:0}
 @media(max-width:650px){.expenseDonutWrap{grid-template-columns:1fr;gap:8px}.expenseDonutWrap>svg{width:175px;height:175px}}
+
+
+/* Keep the three financial report panels side by side. */
+.dashboardFinancialPeople{
+  display:grid !important;
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  gap:12px !important;
+  align-items:stretch;
+  margin-bottom:12px !important;
+}
+.dashboardFinancialPeople>.reportPanel{
+  min-width:0;
+  min-height:320px;
+  margin:0 !important;
+  overflow:hidden;
+}
+.dashboardFinancialPeople .financialDonutWrap,
+.dashboardFinancialPeople .topDebtorsDonutWrap,
+.dashboardFinancialPeople .expenseDonutWrap{
+  grid-template-columns:1fr;
+  justify-items:center;
+  align-content:center;
+  gap:8px;
+  min-height:260px;
+  padding:6px 10px 12px;
+}
+.dashboardFinancialPeople .financialDonut,
+.dashboardFinancialPeople .topDebtorsDonut{
+  width:165px;
+  max-width:100%;
+}
+.dashboardFinancialPeople .expenseDonutWrap>svg{
+  width:165px;
+  height:165px;
+}
+.dashboardFinancialPeople .financialDonutLegend,
+.dashboardFinancialPeople .topDebtorsDonutLegend,
+.dashboardFinancialPeople .expenseDonutLegend{
+  width:100%;
+  max-width:100%;
+}
+@media(max-width:1000px){
+  .dashboardFinancialPeople{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+  .dashboardFinancialPeople>.reportPanel:first-child{grid-column:1 / -1}
+}
+@media(max-width:650px){
+  .dashboardFinancialPeople{grid-template-columns:1fr !important}
+  .dashboardFinancialPeople>.reportPanel:first-child{grid-column:auto}
+}
