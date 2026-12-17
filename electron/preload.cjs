@@ -69,7 +69,6 @@ contextBridge.exposeInMainWorld('desktopAPI', {
     'تعذر إعادة تركيز نافذة نقطة البيع.'
   ),
   getInfo: () => ipcRenderer.invoke('desktop:get-info'),
-  testErrorReport: () => ipcRenderer.invoke('desktop:test-error-report'),
   reportError: (report) => ipcRenderer.invoke('desktop:report-error', { ...report, breadcrumbs: diagnosticBreadcrumbs.slice(-15) }),
   loadPOSLayout: () => ipcRenderer.invoke('desktop:pos-layout-load'),
   savePOSLayout: (layout) => ipcRenderer.invoke('desktop:pos-layout-save', layout),
