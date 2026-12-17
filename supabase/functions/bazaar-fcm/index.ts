@@ -108,7 +108,7 @@ async function verifyWindowsSignature(req: Request, rawBody: string) {
   const timestamp = req.headers.get("x-bazaar-timestamp") || "";
   const nonce = req.headers.get("x-bazaar-nonce") || "";
   const signature = req.headers.get("x-bazaar-signature") || "";
-  if (!/^\\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
   if (!/^[A-Za-z0-9_-]{22,128}$/.test(nonce)) return false;
   const expected = createHmac("sha256", syncSecret).update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
   if (!safeEqualHex(expected, signature)) return false;
