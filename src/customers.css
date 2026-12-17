@@ -164,3 +164,8 @@
  .customerListFilters{justify-content:space-between}
  .customerListFilters button{flex:1;padding:0 7px}
 }
+
+/* Keep complete customer names on a single readable line. */
+.customerNameLink{white-space:nowrap;flex-wrap:nowrap;max-width:none}
+.customerNameLink strong{display:inline-block;white-space:nowrap;direction:rtl;unicode-bidi:plaintext;flex:0 0 auto;max-width:none;overflow:visible;text-overflow:clip}
+.customerNameLink .customerInactiveBadge{flex:0 0 auto;white-space:nowrap}
