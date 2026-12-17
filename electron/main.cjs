@@ -6,12 +6,36 @@ const { queueThermalPrint, disposeThermalRenderer } = require('./thermal-print.c
 const { listPreviousVersions, rollbackVersion } = require('./updater.cjs');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const { net } = require('electron');
 const ERROR_REPORT_URL = 'https://bazaar-error-relay-production.up.railway.app/api/report';
+function getDesktopDeviceInfo() {
+  let availableStorageMB = null;
+  try {
+    const stats = fs.statfsSync(app.getPath('userData'));
+    availableStorageMB = Math.round((stats.bavail * stats.bsize) / (1024 * 1024));
+  } catch {}
+  const cpu = os.cpus()[0];
+  return {
+    manufacturer: 'PC',
+    os: process.platform,
+    osVersion: os.release(),
+    osBuild: process.platform === 'win32' && typeof os.version === 'function' ? os.version() : undefined,
+    architecture: process.arch,
+    cpuModel: cpu?.model || 'unknown',
+    cpuCores: os.cpus().length,
+    totalRamMB: Math.round(os.totalmem() / (1024 * 1024)),
+    availableRamMB: Math.round(os.freemem() / (1024 * 1024)),
+    availableStorageMB,
+    network: net.isOnline() ? 'online' : 'offline'
+  };
+}
 function reportDesktopError(type, error) {
   try {
     const payload = {
       platform: 'desktop',
       appVersion: app.getVersion(),
+      deviceInfo: getDesktopDeviceInfo(),
       type: String(type || 'desktop_error').slice(0, 60),
       message: String(error?.message || error || 'Unknown error').slice(0, 1800),
       stack: String(error?.stack || '').slice(0, 2200)
