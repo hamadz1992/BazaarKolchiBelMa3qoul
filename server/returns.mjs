@@ -12,11 +12,12 @@ let total=0;const normalized=[];const requestedBySaleItem=new Map();if(!Array.is
 total=Number(total.toFixed(2));
 if(!normalized.length){const e=new Error('يجب تحديد كمية مرتجعة صالحة.');e.statusCode=400;throw e;}
 const priorReturnTotal=Number((await c.query(`SELECT COALESCE(SUM(total),0) AS total FROM returns WHERE sale_id=$1`,[saleId])).rows[0]?.total||0);
-const initialDebt=saleRow.customer_id?Math.max(0,Number(saleRow.total||0)-Number(saleRow.paid||0)):0;
+const customerIsDefault=saleRow.customer_id?Boolean((await c.query('SELECT is_default FROM customers WHERE id=$1',[saleRow.customer_id])).rows[0]?.is_default):true;
+const initialDebt=saleRow.customer_id&&!customerIsDefault?Math.max(0,Number(saleRow.total||0)-Number(saleRow.paid||0)):0;
 const outstandingBefore=Math.max(0,initialDebt-priorReturnTotal);
 const debtReduction=Number(Math.min(total,outstandingBefore).toFixed(2));
 const refundAmount=Number(Math.max(0,total-debtReduction).toFixed(2));
-if(method==='customer_balance'&&(!saleRow.customer_id||debtReduction+0.009<total)) throw Object.assign(new Error('لا يمكن تحويل هذا المرتجع إلى رصيد عميل؛ لا يوجد دين كافٍ لتخفيضه.'),{statusCode:409});
+if(method==='customer_balance'&&(!saleRow.customer_id||customerIsDefault||debtReduction+0.009<total)) throw Object.assign(new Error('لا يمكن تحويل هذا المرتجع إلى رصيد عميل؛ لا يوجد دين كافٍ لتخفيضه.'),{statusCode:409});
 if(refundAmount>0&&method!=='customer_balance'){
  const paymentRows=(await c.query(`SELECT method,COALESCE(SUM(amount),0) AS amount FROM payments WHERE sale_id=$1 GROUP BY method`,[saleId])).rows;
  const classify=value=>{const v=String(value||'').toLowerCase();if(v.includes('cash')||v.includes('نقد'))return 'cash';if(v.includes('card')||v.includes('بطاق')||v.includes('edahab')||v.includes('ذهبي'))return 'card';if(v.includes('transfer')||v.includes('تحويل')||v.includes('barid')||v.includes('بريد')||v.includes('ccp')||v.includes('bank'))return 'transfer';return 'other';};
