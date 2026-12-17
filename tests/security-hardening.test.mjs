@@ -28,7 +28,7 @@ test('Electron bearer tokens are stored with OS-backed encryption, not renderer 
   assert.match(main, /safeStorage\.encryptString/);
   assert.match(main, /safeStorage\.decryptString/);
   assert.match(main, /auth-token\.enc/);
-  assert.match(main, /event\.senderFrame === event\.sender\.mainFrame/);
+  assert.match(main, /event\.senderFrame !== event\.sender\.mainFrame/);
   assert.match(preload, /getAuthToken: \(\) => ipcRenderer\.invoke\('desktop:get-auth-token'\)/);
   assert.match(apiClient, /const token=await readAuthToken\(\)/);
   assert.match(apiClient, /await window\.desktopAPI\.setAuthToken\(d\.token\)/);
@@ -309,16 +309,16 @@ test('Windows HMAC requests bind a one-time nonce and reject replay at both Edge
   const migration = read('supabase/migrations/202612170001_cloud_request_nonces.sql');
 
   assert.match(desktop, /randomBytes\(24\)\.toString\('base64url'\)/);
-  assert.match(desktop, /timestamp \+ '\\.' \+ nonce \+ '\\.' \+ body/);
+  assert.ok(desktop.includes("timestamp + '.' + nonce + '.' + body"));
   assert.match(desktop, /'X-Bazaar-Nonce': nonce/);
   assert.match(fcmSender, /randomBytes\(24\)\.toString\('base64url'\)/);
-  assert.match(fcmSender, /timestamp \+ '\\.' \+ nonce \+ '\\.' \+ body/);
+  assert.ok(fcmSender.includes("timestamp + '.' + nonce + '.' + body"));
   assert.match(fcmSender, /'X-Bazaar-Nonce': nonce/);
 
   for (const edge of [relay, fcm]) {
     assert.match(edge, /x-bazaar-nonce/);
     assert.match(edge, /const nonce = req\.headers\.get\("x-bazaar-nonce"\)/);
-    assert.match(edge, /timestamp \+ "\\." \+ nonce \+ "\\." \+ rawBody/);
+    assert.ok(edge.includes('timestamp + "." + nonce + "." + rawBody'));
     assert.match(edge, /if \(!safeEqualHex\(expected, signature\)\) return false/);
     assert.match(edge, /db\.rpc\("consume_cloud_request_nonce"/);
     assert.match(edge, /return !error && data === true/);
