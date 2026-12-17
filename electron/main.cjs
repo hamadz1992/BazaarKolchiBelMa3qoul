@@ -45,22 +45,99 @@ function getDesktopDeviceInfo() {
     network: net.isOnline() ? 'online' : 'offline'
   };
 }
-function reportDesktopError(type, error) {
+const DESKTOP_ERROR_QUEUE_LIMIT = 60;
+const DESKTOP_ERROR_DEDUPE_MS = 60 * 60 * 1000;
+let desktopErrorFlushBusy = false;
+function sanitizeDiagnosticText(value, max = 1800) {
+  return String(value ?? '')
+    .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, ' ')
+    .replace(/(password|passwd|passcode|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|bot[_-]?token)\\s*[:=]\\s*[^\\s,;]+/gi, '$1=[REDACTED]')
+    .replace(/\\bBearer\\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\\b\\d{8,}:[A-Za-z0-9_-]{20,}\\b/g, '[REDACTED_BOT_TOKEN]')
+    .slice(0, max);
+}
+function desktopErrorQueueFile() {
+  if (!app.isReady()) return '';
+  return path.join(app.getPath('userData'), 'error-report-queue.json');
+}
+function readDesktopErrorQueue() {
+  try {
+    const file = desktopErrorQueueFile();
+    const rows = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+    return Array.isArray(rows) ? rows : [];
+  } catch { return []; }
+}
+function writeDesktopErrorQueue(rows) {
+  try {
+    const file = desktopErrorQueueFile();
+    if (!file) return;
+    const temp = file + '.tmp';
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(temp, JSON.stringify(rows.slice(-DESKTOP_ERROR_QUEUE_LIMIT)), { mode: 0o600 });
+    fs.renameSync(temp, file);
+  } catch {}
+}
+function desktopErrorFingerprint(payload) {
+  const context = payload.context || {};
+  return [payload.type, payload.message, String(payload.stack || '').split('\\n').slice(0, 2).join('\\n'), context.section, context.operation].join('|');
+}
+async function flushDesktopErrorQueue() {
+  if (desktopErrorFlushBusy || !app.isReady() || !net.isOnline()) return;
+  desktopErrorFlushBusy = true;
+  try {
+    let rows = readDesktopErrorQueue();
+    while (rows.length && net.isOnline()) {
+      const item = rows[0];
+      const payload = {
+        ...item.payload,
+        occurrenceCount: item.count || 1,
+        firstSeen: new Date(item.createdAt).toISOString(),
+        lastSeen: new Date(item.lastAt).toISOString()
+      };
+      let response;
+      try {
+        response = await fetch(ERROR_REPORT_URL, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(7000)
+        });
+      } catch { break; }
+      if (!response.ok) break;
+      rows = rows.filter(row => row.id !== item.id);
+      writeDesktopErrorQueue(rows);
+    }
+  } finally { desktopErrorFlushBusy = false; }
+}
+function reportDesktopError(type, error, context = {}) {
   try {
     const payload = {
       platform: 'desktop',
       appVersion: app.getVersion(),
       deviceInfo: getDesktopDeviceInfo(),
       type: String(type || 'desktop_error').slice(0, 60),
-      message: String(error?.message || error || 'Unknown error').slice(0, 1800),
-      stack: String(error?.stack || '').slice(0, 2200)
+      message: sanitizeDiagnosticText(error?.message || error || 'Unknown error', 1800),
+      stack: sanitizeDiagnosticText(error?.stack || '', 2200),
+      context: {
+        section: sanitizeDiagnosticText(context.section || '', 80),
+        operation: sanitizeDiagnosticText(context.operation || '', 40),
+        status: Number.isFinite(Number(context.status)) ? Number(context.status) : null,
+        severity: String(context.severity || 'error').slice(0, 16),
+        screen: sanitizeDiagnosticText(context.screen || '', 60)
+      }
     };
-    fetch(ERROR_REPORT_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(5000)
-    }).catch(() => {});
+    const rows = readDesktopErrorQueue();
+    const now = Date.now();
+    const fingerprint = desktopErrorFingerprint(payload);
+    const existing = rows.find(row => row.fingerprint === fingerprint && now - Number(row.lastAt || row.createdAt || 0) < DESKTOP_ERROR_DEDUPE_MS);
+    if (existing) {
+      existing.count = Math.min(9999, Number(existing.count || 1) + 1);
+      existing.lastAt = now;
+    } else {
+      rows.push({ id: require('crypto').randomUUID(), fingerprint, createdAt: now, lastAt: now, count: 1, payload });
+    }
+    writeDesktopErrorQueue(rows);
+    void flushDesktopErrorQueue();
   } catch {}
 }
 process.on('uncaughtExceptionMonitor', (error, origin) => {
@@ -615,6 +692,21 @@ ipcMain.handle('desktop:get-auth-token', (event) => {
   return authToken;
 });
 ipcMain.handle('desktop:get-info', () => ({ platform: process.platform, arch: process.arch, version: app.getVersion(), isPackaged: app.isPackaged }));
+ipcMain.handle('desktop:report-error', (event, report = {}) => {
+  if (!isTrustedAuthIpc(event)) return { ok: false, error: 'Untrusted renderer' };
+  reportDesktopError(
+    String(report.type || 'renderer_error').slice(0, 60),
+    new Error(sanitizeDiagnosticText(report.message || 'Renderer diagnostic error', 1800)),
+    {
+      section: report.section,
+      operation: report.operation,
+      status: report.status,
+      severity: report.severity,
+      screen: report.screen
+    }
+  );
+  return { ok: true, queued: true };
+});
 ipcMain.handle('desktop:test-error-report', async (event) => {
   if (!isTrustedAuthIpc(event)) return { ok: false, error: 'Untrusted renderer' };
   const payload = {
@@ -845,6 +937,7 @@ app.whenReady().then(() => {
   ensureProductionEnv();
   installProductionCSP();
   createWindow();
+  void flushDesktopErrorQueue();
   // Do not block the first window on the local API startup/health check.
   // The API starts in the background while the UI becomes interactive.
   setImmediate(() => startApiServer().catch(logApiStartupError));
