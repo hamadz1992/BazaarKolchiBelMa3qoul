@@ -910,7 +910,7 @@ transform: none !important;
 
 .posDebtTickerTrack {
   display: flex !important;
-  flex-direction:row-reverse!important;
+  flex-direction: row !important;
   align-items: center !important;
 
   width: max-content !important;
@@ -997,7 +997,7 @@ transform: none !important;
 
 .posDebtTickerTrack {
   display: flex !important;
-  flex-direction:row-reverse!important;
+  flex-direction: row !important;
   align-items: center !important;
   width: max-content !important;
   height: 100% !important;

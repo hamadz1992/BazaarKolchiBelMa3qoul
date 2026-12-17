@@ -65,6 +65,13 @@ export default function POSView() {
   const setPaidEdited = value => updateActiveCartMeta({ paidEdited: value });
   const setEditingInvoice = value => updateActiveCartMeta({ editingInvoice: value });
   const [customerDebts, setCustomerDebts] = useState([]);
+  // The ticker needs one copy wider than the screen, or it shows a gap and starts mid-bar.
+  // With few debtors the list is repeated until a copy holds at least 8 items.
+  const debtTickerCopy = useMemo(() => {
+    if (customerDebts.length === 0) return [];
+    const repeat = Math.max(1, Math.ceil(8 / customerDebts.length));
+    return Array.from({ length: repeat }, () => customerDebts).flat();
+  }, [customerDebts]);
   const [customerDebtLoading, setCustomerDebtLoading] = useState(false);
   const [debtModalOpen, setDebtModalOpen] = useState(false);
   const [debtPaymentCustomer, setDebtPaymentCustomer] = useState(null);
@@ -1704,7 +1711,7 @@ const confirmClearCart = () => {
   <div className="posDebtTickerViewport">
     {customerDebts.length > 0 ? (
       <div className="posDebtTickerTrack">
-        {[...customerDebts, ...customerDebts].map((c, index) => (
+        {debtTickerCopy.concat(debtTickerCopy).map((c, index) => (
           <button
             type="button"
             className="posDebtTickerItem"
