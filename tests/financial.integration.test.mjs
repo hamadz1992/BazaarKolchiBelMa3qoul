@@ -10,7 +10,7 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
   const { query, pool } = await import('../server/db.mjs');
   const { createSale, updateSale, cancelSale } = await import('../server/sales.mjs');
   const { createReturn } = await import('../server/returns.mjs');
-  const { addCustomerPayment, getCustomerBalanceTx } = await import('../server/customers.mjs');
+  const { addCustomerPayment, getCustomerBalanceTx, customerDetails } = await import('../server/customers.mjs');
 
   const tag = `TEST-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
   let productId, customerId;
@@ -22,6 +22,7 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
     await query('BEGIN');
     try {
       if (returnIds.length) {
+        await query(`DELETE FROM cash_movements WHERE reference_type='return' AND reference_id = ANY($1::uuid[])`, [returnIds]);
         await query('DELETE FROM audit_logs WHERE entity_type=$1 AND entity_id = ANY($2::uuid[])', ['return', returnIds]);
         await query('DELETE FROM return_items WHERE return_id = ANY($1::uuid[])', [returnIds]);
         await query('DELETE FROM returns WHERE id = ANY($1::uuid[])', [returnIds]);
@@ -192,4 +193,70 @@ test('returns allocate invoice discount and persist the actual refund amount', a
   const ri = (await query('SELECT line_total,refund_total FROM return_items WHERE return_id=$1',[ret.id])).rows[0];
   assert.equal(Number(ri.line_total), 100);
   assert.equal(Number(ri.refund_total), 90);
+});
+
+test('legacy cash return is recorded as a refund without reducing customer debt', async () => {
+  await query('UPDATE products SET current_stock=5, updated_at=now() WHERE id=$1', [productId]);
+  const customer = (await query(
+    'INSERT INTO customers(name,phone,is_default,active) VALUES($1,$2,false,true) RETURNING id',
+    [`${tag}-legacy-return-customer`, `${tag}-legacy-return-phone`]
+  )).rows[0];
+  customerIds.push(customer.id);
+
+  const sale = await createSale({
+    invoiceNumber: `${tag}-SALE-LEGACY-RETURN`,
+    customerId: customer.id,
+    items: [{ productId, quantity: 1, price: 100, itemType: 'product' }],
+    paid: 50,
+    discount: 0,
+    paymentMethod: 'cash',
+    userId: null,
+  });
+  saleIds.push(sale.id);
+  const itemId = (await query('SELECT id FROM sale_items WHERE sale_id=$1 LIMIT 1', [sale.id])).rows[0].id;
+
+  const legacyReturn = await createReturn(
+    sale.id, [{ saleItemId: itemId, quantity: 0.3 }], 'legacy cash refund', null, null, null, 'legacy'
+  );
+  returnIds.push(legacyReturn.id);
+  assert.equal(Number(legacyReturn.debt_reduction), 0);
+  assert.equal(Number(legacyReturn.refund_amount), 30);
+  assert.equal(legacyReturn.refund_method, 'legacy');
+  assert.equal(Number(await getCustomerBalanceTx({ query }, customer.id)), 50);
+
+  const debtReturn = await createReturn(
+    sale.id, [{ saleItemId: itemId, quantity: 0.3 }], 'cash return offsets debt', null, null, null, 'cash'
+  );
+  returnIds.push(debtReturn.id);
+  assert.equal(Number(debtReturn.debt_reduction), 30);
+  assert.equal(Number(debtReturn.refund_amount), 0);
+  assert.equal(Number(await getCustomerBalanceTx({ query }, customer.id)), 20);
+
+  const finalReturn = await createReturn(
+    sale.id, [{ saleItemId: itemId, quantity: 0.4 }], 'cash refund after debt cleared', null, null, null, 'cash'
+  );
+  returnIds.push(finalReturn.id);
+  assert.equal(Number(finalReturn.debt_reduction), 20);
+  assert.equal(Number(finalReturn.refund_amount), 20);
+  assert.equal(Number(await getCustomerBalanceTx({ query }, customer.id)), 0);
+
+  const details = await customerDetails(customer.id);
+  const ledgerSale = details.sales.find(row => row.id === sale.id);
+  assert.equal(Number(ledgerSale.returned_total), 100);
+  assert.equal(Number(ledgerSale.debt_reduction_total), 50);
+  assert.equal(Number(ledgerSale.refunded_total), 50);
+
+  const settlement = (await query(`
+    SELECT COALESCE(SUM(debt_reduction),0) debt_reduction,
+      COALESCE(SUM(refund_amount),0) refund_amount
+    FROM returns WHERE sale_id=$1
+  `, [sale.id])).rows[0];
+  assert.equal(Number(settlement.debt_reduction), 50);
+  assert.equal(Number(settlement.refund_amount), 50);
+
+  const cashRefund = Number((await query(`
+    SELECT COALESCE(SUM(amount),0) amount
+    FROM cash_movements WHERE reference_type='return' AND reference_id = ANY($1::uuid[])
+  `, [returnIds])).rows[0].amount);
+  assert.equal(cashRefund, 50);
 });
