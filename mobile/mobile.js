@@ -378,7 +378,7 @@ async function moveQueueToAttention(row,error){
 async function completeQueueOperation(row){
   const updated={...row,status:'completed',completedAt:new Date().toISOString(),lastError:null,lastErrorStatus:null};
   const db=await openDB();
-  return new Promise((resolve,reject)=>{
+  await new Promise((resolve,reject)=>{
     const tx=db.transaction(['queue','completedQueue'],'readwrite');
     tx.objectStore('completedQueue').put(updated);
     tx.objectStore('queue').delete(row.id);
