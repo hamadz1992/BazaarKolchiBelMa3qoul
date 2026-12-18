@@ -398,6 +398,27 @@ test('cloud relay preserves and validates cash and non-cash return settlement me
   }
 });
 
+
+test('incremental mobile sync requires a full snapshot after payment or return ledger audit changes', async () => {
+  const cursor = (await query('SELECT now() AS server_time')).rows[0].server_time;
+  const paymentId = crypto.randomUUID();
+  const returnId = crypto.randomUUID();
+  await query(`
+    INSERT INTO audit_logs(user_id,action,entity_type,entity_id,payload)
+    VALUES
+      (NULL,'CUSTOMER_PAYMENT_UPDATE','customer_payment',$1,$3::jsonb),
+      (NULL,'SALE_RETURN','return',$2,$3::jsonb)
+  `, [paymentId, returnId, JSON.stringify({ testTag: tag })]);
+
+  const changes = await getMobileChanges({
+    since: new Date(cursor).toISOString(),
+    limit: 100,
+    can: permission => ['customers.view','reports.view','sales.view'].includes(permission),
+  });
+  assert.equal(changes.mode, 'incremental');
+  assert.equal(changes.fullSyncRequired, true);
+});
+
 test.after(cleanup);
 
 
