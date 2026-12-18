@@ -37,8 +37,9 @@ test('nested sale, return and payment-allocation records are checked against sou
 
 test('a count mismatch aborts snapshot construction before payload return', () => {
   const mismatch = cloudSync.indexOf('if (countMismatch)');
-  const returned = cloudSync.indexOf('return {\n    serverTime:', mismatch);
-  assert.notEqual(mismatch, -1);
-  assert.notEqual(returned, -1);
-  assert.ok(mismatch < returned);
+  assert.notEqual(mismatch, -1, 'independent count mismatch guard must exist');
+  const mismatchThrow = cloudSync.indexOf('throw new Error(`Cloud snapshot ${field} count mismatch:', mismatch);
+  assert.notEqual(mismatchThrow, -1, 'count mismatch must throw before a snapshot can be returned');
+  const returned = cloudSync.slice(mismatchThrow).search(/return\\s*\\{\\s*serverTime:/);
+  assert.notEqual(returned, -1, 'snapshot return must remain present after the validation guard');
 });
