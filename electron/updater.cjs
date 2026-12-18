@@ -163,15 +163,16 @@ function findChecksumAsset(release, installerAsset) {
 function parseChecksumFile(contents, installerName) {
   const lines = String(contents || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const matches = [];
+  const expectedName = path.basename(String(installerName || '')).toLowerCase();
   for (const line of lines) {
-    const match = line.match(/^([a-f0-9]{64})(?:\s+\*?(.+?))?$/i);
+    const match = line.match(/^([a-f0-9]{64})\s+\*?(.+?)$/i);
     if (!match) continue;
-    const filename = String(match[2] || '').trim();
-    if (filename && path.basename(filename).toLowerCase() !== String(installerName || '').toLowerCase()) continue;
+    const filename = String(match[2] || '').trim().replace(/\\/g, '/');
+    if (!filename || filename.includes('/') || filename.toLowerCase() !== expectedName) continue;
     matches.push(match[1].toLowerCase());
   }
   if (matches.length !== 1) {
-    throw new Error('ملف SHA256 مفقود أو غير صالح أو لا يحتوي بصمة واضحة للمثبت المطلوب.');
+    throw new Error('ملف SHA256 مفقود أو غير صالح أو لا يحتوي بصمة واضحة باسم المثبت المطلوب.');
   }
   return matches[0];
 }
