@@ -385,6 +385,20 @@ async function bootstrap(force=false,silent=false){
       if(Array.isArray(data.favorites)){
         await clear('favorites');for(const row of data.favorites) await put('favorites',row);
       }
+      if(data.settings&&typeof data.settings==='object'){
+        await clear('settings');await put('settings',{id:'settings',value:data.settings});
+      }
+      if(Array.isArray(data.categories)&&Array.isArray(data.units)){
+        const categoryNames=new Map(data.categories.map(row=>[String(row.id),row.name]));
+        const unitNames=new Map(data.units.map(row=>[String(row.id),row.name]));
+        for(const product of await all('products')){
+          const category=categoryNames.get(String(product.category_id||''))||'';
+          const unit=unitNames.get(String(product.unit_id||''))||'';
+          if(product.category!==category||product.unit!==unit){
+            await put('products',{...product,category,unit});
+          }
+        }
+      }
       // Only notify for sales created after the previous successful sync.
       if(previousCursor) notifyNewDesktopSales(previousSales,data.sales||[]);
     }else{
