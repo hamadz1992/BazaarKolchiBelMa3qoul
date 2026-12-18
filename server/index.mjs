@@ -1,6 +1,6 @@
 import http from 'node:http';import https from 'node:https';import fs from 'node:fs';import path from 'node:path';import dgram from 'node:dgram';import {URL} from 'node:url';import 'dotenv/config';import {query,withTransaction,pool} from './db.mjs';import {sendJson,sendError,readJson,routeMatch,ensureRequestId,runWithRequestContext} from './http.mjs';import {listProducts,getProduct,createProduct,updateProduct,deleteProduct,applySuggestedPrice} from './products.mjs';import {listCustomers,createCustomer,updateCustomer,setCustomerActive,listDebtors,customerDetails,addCustomerPayment,updateCustomerPayment,deleteCustomerPayment} from './customers.mjs';import {createSale,cancelSale,listSales,updateSale} from './sales.mjs';import {createReturn, listReturnableProducts, createProductReturn} from './returns.mjs';import {listMovements,adjustStock,listStocktake} from './inventory.mjs';import {listExpenses,createExpense,deleteExpense} from './expenses.mjs';
 import {listSuppliers,createSupplier,addSupplierDebt,addSupplierPayment,supplierLedger,supplierDebtSummary} from './suppliers.mjs';import {dashboard,topProducts,dailySales,expenseSummary,debtorSummary,stagnantProducts} from './reports.mjs';import {ensureAdmin,login,requireAuth,requirePermission,logout,getUserPermissions} from './auth.mjs';import {listUsers,upsertUser,setUserRoles,setRolePermissions} from './users.mjs';import {importXlsx, previewXlsx} from './excel.mjs';import {getSettings,saveStoreSettings,saveZakatSettings} from './settings.mjs';import {getZakatOverview} from './zakat.mjs';import {getBackupInfo,createBackup,restoreBackup,verifyBackupRestore,getBackupSchedule,saveBackupSchedule,startBackupScheduler,stopBackupScheduler} from './backup.mjs';import {listCategories,createCategory,updateCategory,deleteCategory,listUnits,createUnit,updateUnit,deleteUnit} from './catalog.mjs';import {listFavorites,toggleFavorite} from './favorites.mjs';import {applySyncOperation,SYNC_PERMISSIONS,SUPPORTED_SYNC_TYPES} from './sync.mjs';
-import {getMobileChanges} from './mobile-sync.mjs';
+import {getMobileChanges,getAppliedMobileOperationIds} from './mobile-sync.mjs';
 import {syncCloudAccounts,syncCloudEventsFromRelay,syncCloudStoreSnapshot,listCloudDevices,decideCloudDevice,createCloudPairing} from './cloud-account-sync.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
 const port=Number(process.env.PORT||8787);
@@ -74,10 +74,16 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   if(!identityRow?.installation_id)throw Object.assign(new Error('هوية تثبيت المتجر غير مهيأة.'),{statusCode:503});
   const storeIdentity={installationId:String(identityRow.installation_id),cloudStoreId:identityRow.store_id==null?null:String(identityRow.store_id)};
   const since=url.searchParams.get('since');
+  const pendingDeviceId=String(url.searchParams.get('deviceId')||'').trim();
+  let pendingOperationIds=[];
+  try{
+    const parsed=JSON.parse(url.searchParams.get('pending')||'[]');
+    if(Array.isArray(parsed))pendingOperationIds=[...new Set(parsed.map(value=>String(value||'').trim()).filter(value=>value&&value.length<=160))].slice(0,200);
+  }catch{}
   const permissions=await getUserPermissions(u.id);
   const can=code=>permissions.has(code);
   if(since){
-    const changes=await getMobileChanges({since,can,userId:u.id});
+    const changes=await getMobileChanges({since,can,userId:u.id,deviceId:pendingDeviceId,pendingOperationIds});
     return sendJson(res,200,{ok:true,data:{
       ...changes,storeIdentity,user:u,permissions:[...permissions]
     }});
@@ -121,11 +127,12 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   for(const item of saleItems){const k=String(item.sale_id);if(!itemsBySale.has(k))itemsBySale.set(k,[]);itemsBySale.get(k).push(item);}
   for(const payment of payments){const k=String(payment.sale_id);if(!paymentsBySale.has(k))paymentsBySale.set(k,[]);paymentsBySale.get(k).push(payment);}
   const sales=salesRows.map(s=>({...s,items:itemsBySale.get(String(s.id))||[],payments:paymentsBySale.get(String(s.id))||[]}));
+  const appliedOperationIds=await getAppliedMobileOperationIds({deviceId:pendingDeviceId,operationIds:pendingOperationIds});
   return sendJson(res,200,{ok:true,data:{
     serverTime:new Date().toISOString(),since:null,storeIdentity,products,customers,sales,debtors,expenses,favorites,
     returns,customerPayments,inventoryMovements,categories,units,settings,payments,
     cashSessions,cashMovements,suppliers,supplierDebts,supplierPayments,saleRevisions,productBarcodes,
-    user:u,permissions:[...permissions],fullSyncRequired:false
+    user:u,permissions:[...permissions],fullSyncRequired:false,appliedOperationIds
   }});
 }
 if(req.method==='GET'&&path==='/api/discovery'){return sendJson(res,200,{ok:true,service:'bazaar-pos',name:'بازار كل شيء بالمعقول',port,version:'1'});}
