@@ -40,6 +40,7 @@ export default function SettingsView(){
   const[savingStagnant,setSavingStagnant]=useState(false);
   const[stagnantMsg,setStagnantMsg]=useState('');
   const[updateInfo,setUpdateInfo]=useState({version:'',checking:false,message:'',versions:[]});
+  const[activeSection,setActiveSection]=useState('shop');
 
   const load=async()=>{
     if(!remote)return;
@@ -164,8 +165,15 @@ export default function SettingsView(){
   return <div className="settingsView" dir="rtl">
     <div className="settingsHeader"><h1><Settings/> الإعدادات العامة</h1><p>إدارة معلومات المحل والإعدادات الأساسية للبرنامج.</p></div>
 
+    <nav className="settingsSectionTabs" aria-label="أقسام الإعدادات">
+      <button type="button" className={activeSection==='shop'?'active':''} aria-current={activeSection==='shop'?'page':undefined} onClick={()=>setActiveSection('shop')}>معلومات المحل والفواتير</button>
+      <button type="button" className={activeSection==='updates'?'active':''} aria-current={activeSection==='updates'?'page':undefined} onClick={()=>setActiveSection('updates')}>تحديث البرنامج</button>
+      <button type="button" className={activeSection==='stagnant'?'active':''} aria-current={activeSection==='stagnant'?'page':undefined} onClick={()=>setActiveSection('stagnant')}>المخزون الراكد</button>
+      <button type="button" className={activeSection==='backup'?'active':''} aria-current={activeSection==='backup'?'page':undefined} onClick={()=>setActiveSection('backup')}>النسخ الاحتياطي</button>
+    </nav>
+
     <div className="settingsGrid">
-      <section className="settingsCard">
+      <section className={"settingsCard settingsSectionCard " + (activeSection==="shop" ? "isActive" : "")}>
         <div className="settingsCardHead"><Store/><div><h2>معلومات المحل</h2><p>تُحفظ في PostgreSQL.</p></div></div>
         <div className="settingsForm">
           <label>اسم المحل<input value={form.shopName||''} onChange={e=>setForm(v=>({...v,shopName:e.target.value}))}/></label>
@@ -174,7 +182,7 @@ export default function SettingsView(){
         </div>
       </section>
 
-      <section className="settingsCard updateCard">
+      <section className={"settingsCard updateCard settingsSectionCard " + (activeSection==="updates" ? "isActive" : "")}>
           <div className="settingsCardHead"><RefreshCw/><div><h2>تحديث البرنامج</h2><p>يفحص البرنامج تلقائيًا بعد تسجيل الدخول، ويسألك قبل التحديث.</p></div></div>
           <div className="updatePanel">
             <div className="updateCurrent"><span>الإصدار الحالي</span><strong>{updateInfo.version||'—'}</strong></div>
@@ -186,7 +194,7 @@ export default function SettingsView(){
           </div>
         </section>
 
-              <section className="settingsCard stagnantSettingsCard">
+              <section className={"settingsCard stagnantSettingsCard settingsSectionCard " + (activeSection==="stagnant" ? "isActive" : "")}>
           <div className="settingsCardHead"><Warehouse/><div><h2>تصريف المخزون الراكد</h2><p>إعداد مستقل يُحفظ مباشرة في PostgreSQL.</p></div></div>
           <div className="settingsForm stagnantSettingsForm">
             <label>يعتبر المنتج راكدًا بعد<input type="number" min="30" max="3650" step="1" value={form.stagnant?.days??30} onChange={e=>setForm(v=>({...v,stagnant:{...v.stagnant,days:e.target.value}}))}/><small>يومًا</small></label>
@@ -219,6 +227,6 @@ export default function SettingsView(){
     </div>
 
     <div className="settingsActions"><button type="button" onClick={save} disabled={saving}><Save size={18}/>{saving?'جاري الحفظ...':'حفظ إعدادات المحل والفواتير'}</button>{msg&&<span>{msg}</span>}</div>
-    <div className="settingsBackupSection"><BackupView/></div>
+    <div className={"settingsBackupSection " + (activeSection==="backup" ? "isActive" : "")}><BackupView/></div>
   </div>;
 }
