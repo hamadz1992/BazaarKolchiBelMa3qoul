@@ -5,6 +5,7 @@ const { checkForUpdates } = require('./auto-updater.cjs');
 const { queueThermalPrint, disposeThermalRenderer } = require('./thermal-print.cjs');
 const { listPreviousVersions, rollbackVersion } = require('./updater.cjs');
 const path = require('path');
+const { fileURLToPath } = require('url');
 const fs = require('fs');
 const os = require('os');
 const { net } = require('electron');
@@ -556,9 +557,16 @@ function isTrustedBazaarUrl(rawUrl) {
       return parsed.protocol === 'http:' &&
         (parsed.origin === 'http://127.0.0.1:5173' || parsed.origin === 'http://localhost:5173');
     }
-    if (parsed.protocol !== 'file:') return false;
-    const expectedPath = path.resolve(path.join(__dirname, '..', 'dist', 'index.html'));
-    const actualPath = path.resolve(decodeURIComponent(parsed.pathname).replace(/^\/([A-Za-z]:)/, '$1'));
+    if (parsed.protocol !== 'file:' || parsed.host) return false;
+
+    // Resolve both paths through the filesystem so encoded paths and symlinks
+    // cannot make an external HTML file appear to be the packaged app entry.
+    const expectedFile = path.resolve(__dirname, '..', 'dist', 'index.html');
+    const candidateFile = path.resolve(fileURLToPath(parsed));
+    if (!fs.existsSync(expectedFile) || !fs.existsSync(candidateFile)) return false;
+    const expectedPath = fs.realpathSync.native(expectedFile);
+    const actualPath = fs.realpathSync.native(candidateFile);
+
     return process.platform === 'win32'
       ? actualPath.toLowerCase() === expectedPath.toLowerCase()
       : actualPath === expectedPath;
