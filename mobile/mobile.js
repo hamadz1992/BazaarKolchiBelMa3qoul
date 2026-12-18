@@ -362,7 +362,7 @@ async function bootstrap(force=false,silent=false){
       ? (await all('queue')).filter(row=>sameQueueScope(
           {accountId:row.accountId,installationId:row.installationId,storeId:row.storeId},state.queueScope
         )&&String(row.deviceId||'')===String(deviceId()))
-        .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))).slice(0,500)
+        .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))).slice(0,200)
       : [];
     const pendingQuery=queuedForThisScope.length
       ? `&deviceId=${encodeURIComponent(deviceId())}&pending=${encodeURIComponent(JSON.stringify(queuedForThisScope.map(row=>String(row.id))))}`
