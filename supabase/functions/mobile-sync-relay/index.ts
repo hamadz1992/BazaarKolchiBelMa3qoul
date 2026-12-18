@@ -726,7 +726,7 @@ async function cloudBootstrap(req: Request) {
       .eq("store_id", session.store_id).maybeSingle();
     const row = meta as Record<string, unknown> | null;
     if (row?.complete === true && snapshotKey(row.updated_at, session.accountId, session.permissions as string[]) === known) {
-      return json(200, { ok: true, data: { unchanged: true } });
+      return json(200, { ok: true, data: { unchanged: true, appliedOperationIds } });
     }
   }
   const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload,updated_at,snapshot_version")
