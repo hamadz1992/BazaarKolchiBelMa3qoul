@@ -145,8 +145,11 @@ export default function SettingsView(){
     try{
       const result=await window.desktopAPI.checkForUpdates();
       let message='لا يوجد إصدار أحدث.';
-      if(result?.available&&result?.postponed)message=`تم تأجيل الإصدار ${result.version}.`;
+      if(result?.ok===false)message=result.error||'تعذر فحص التحديث. حاول مرة أخرى.';
+      else if(result?.skipped)message='فحص التحديث متاح في نسخة Windows المثبتة فقط.';
+      else if(result?.available&&result?.postponed)message=`تم تأجيل الإصدار ${result.version}.`;
       else if(result?.updated)message='تم بدء التحديث وإعادة تشغيل البرنامج.';
+      else if(result?.available&&result?.requiresLogin)message=`الإصدار ${result.version} متاح. سجّل الدخول قبل بدء التحديث.`;
       else if(result?.available&&result?.version)message=`الإصدار المتاح: ${result.version}`;
       else if(result?.error)message=result.error;
       setUpdateInfo(v=>({...v,checking:false,message}));
@@ -202,7 +205,10 @@ export default function SettingsView(){
           <div className="settingsCardHead"><RefreshCw/><div><h2>تحديث البرنامج</h2><p>يفحص البرنامج تلقائيًا بعد تسجيل الدخول، ويسألك قبل التحديث.</p></div></div>
           <div className="updatePanel">
             <div className="updateCurrent"><span>الإصدار الحالي</span><strong>{updateInfo.version||'—'}</strong></div>
-            <button onClick={checkUpdates} disabled={updateInfo.checking}><RefreshCw size={17}/>{updateInfo.checking?'جاري الفحص...':'التحقق من وجود تحديث'}</button>
+            <button type="button" className="updateCheckButton" onClick={checkUpdates} disabled={updateInfo.checking}>
+              <RefreshCw size={16} className={updateInfo.checking?'isSpinning':''}/>
+              {updateInfo.checking?'جاري التحقق من التحديثات...':'التحقق من وجود تحديث'}
+            </button>
             {updateInfo.message&&<div className="settingsMessage">{updateInfo.message}</div>}
             <div className="rollbackBlock"><div className="rollbackHead"><History size={17}/><strong>آخر 3 إصدارات محفوظة</strong></div>
               {updateInfo.versions?.length?<div className="rollbackList">{updateInfo.versions.map(v=><div className="rollbackItem" key={v.version}><div><strong>{v.version}</strong><small>{v.createdAt?new Date(v.createdAt).toLocaleString('ar-DZ'):''}</small></div><button onClick={()=>rollback(v.version)} disabled={updateInfo.checking}><RotateCcw size={15}/> استعادة</button></div>)}</div>:<div className="rollbackEmpty">لا توجد إصدارات سابقة محفوظة بعد.</div>}
