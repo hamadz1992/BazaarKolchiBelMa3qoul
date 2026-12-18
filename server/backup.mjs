@@ -190,6 +190,17 @@ async function inspectRestoredDatabase(client) {
     throw new Error('الاستعادة انتهت دون إنشاء أي جدول مستخدم.');
   }
 
+  const requiredTables = await client.query(`
+    SELECT
+      to_regclass('public.users') IS NOT NULL AS users,
+      to_regclass('public.products') IS NOT NULL AS products,
+      to_regclass('public.sales') IS NOT NULL AS sales
+  `);
+  const required = requiredTables.rows[0] || {};
+  if (!required.users || !required.products || !required.sales) {
+    throw new Error('النسخة المستعادة لا تحتوي على أحد الجداول الأساسية: users أو products أو sales.');
+  }
+
   let totalRows = 0n;
   for (const table of tablesResult.rows) {
     const qualified = `${quoteIdentifier(table.schema_name)}.${quoteIdentifier(table.table_name)}`;
