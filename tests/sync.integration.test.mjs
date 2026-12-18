@@ -467,7 +467,7 @@ test('cloud relay preserves and validates cash and non-cash return settlement me
 
 
 test('incremental mobile sync requires a full snapshot after payment or return ledger audit changes', async () => {
-  const cursor = (await query('SELECT now() AS server_time')).rows[0].server_time;
+  const cursor = new Date(Date.now() - 60_000).toISOString();
   const paymentId = crypto.randomUUID();
   const returnId = crypto.randomUUID();
   await query(`
@@ -483,7 +483,7 @@ test('incremental mobile sync requires a full snapshot after payment or return l
     can: permission => ['customers.view','reports.view','sales.view'].includes(permission),
   });
   assert.equal(changes.mode, 'incremental');
-  assert.equal(changes.fullSyncRequired, true);
+  assert.equal(changes.fullSyncRequired, true, `expected ledger fallback: ${changes.fullSyncReason}`);
 });
 
 test.after(cleanup);
