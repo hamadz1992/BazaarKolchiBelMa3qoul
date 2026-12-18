@@ -95,7 +95,7 @@ async function signedCloudRequest(action, extra = {}) {
   const nonce = crypto.randomBytes(24).toString('base64url');
   // Legacy installations retain the old shared HMAC until migrated. New
   // installations sign with SHA-256(secret), whose hash is stored server-side.
-  const signingKey = config.legacySecret || crypto.createHash('sha256').update(config.installationSecret, 'utf8').digest('hex');
+  const signingKey = config.legacySecret || config.installationSecret;
   const signature = crypto.createHmac('sha256', signingKey).update(timestamp + '.' + nonce + '.' + body, 'utf8').digest('hex');
   const response = await fetch(config.baseUrl + CLOUD_FUNCTION, {
     method: 'POST',
