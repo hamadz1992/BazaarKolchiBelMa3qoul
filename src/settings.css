@@ -547,3 +547,35 @@
     font-size:12px;
   }
 }
+
+
+/* معلومات عنوان المحل والجهاز */
+.shopAddressField{grid-column:1/-1}
+.settingsForm .shopAddressField textarea{
+  width:100%;
+  min-height:78px;
+  height:auto !important;
+  padding:10px 12px;
+  border:1px solid #d6deea;
+  border-radius:8px;
+  background:#fff;
+  font:inherit;
+  line-height:1.6;
+  resize:vertical;
+  box-sizing:border-box;
+}
+.shopDeviceInfo{
+  margin-top:20px;
+  padding:16px;
+  border:1px solid #e5eaf1;
+  border-radius:11px;
+  background:#f8fafc;
+}
+.shopInfoSubhead{display:flex;align-items:center;gap:8px;margin-bottom:12px;color:#344054}
+.shopInfoSubhead svg{color:#e91e63}
+.shopDeviceInfoGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.shopDeviceInfoGrid>div{display:flex;flex-direction:column;gap:5px;min-width:0}
+.shopDeviceInfoGrid span{font-size:11px;color:#718096}
+.shopDeviceInfoGrid strong{font-size:13px;color:#26364a;overflow-wrap:anywhere}
+.shopDeviceInfo>small{display:block;margin-top:12px;color:#718096;font-size:11px}
+@media(max-width:760px){.shopDeviceInfoGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
