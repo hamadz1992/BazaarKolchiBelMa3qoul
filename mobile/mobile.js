@@ -348,14 +348,14 @@ async function syncQueue(silent=false){
     try{
       let result;
       try{
-        result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload})});
+        result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload,accountId:row.accountId,installationId:row.installationId,storeId:row.storeId})});
       }catch(e){
         // A customer balance can be stale locally while the server has the
         // current balance. Refresh once and retry the payment before marking it
         // as failed. Other queue items must never be blocked by this failure.
         if(row.entityType==='customer_payment' && navigator.onLine){
           await bootstrap(false,true);
-          result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload})});
+          result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload,accountId:row.accountId,installationId:row.installationId,storeId:row.storeId})});
         }else{
           throw e;
         }
