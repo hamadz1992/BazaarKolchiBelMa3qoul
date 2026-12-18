@@ -64,8 +64,6 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
         SELECT 1 FROM supplier_payments WHERE created_at>$1 AND created_at<=$2
         UNION ALL
         SELECT 1 FROM sale_revisions WHERE changed_at>$1 AND changed_at<=$2
-        UNION ALL
-        SELECT 1 FROM product_barcodes WHERE created_at>$1 AND created_at<=$2
       ) AS changed
     `,[cursor,to]).then(r=>Boolean(r.rows[0]?.changed)) : false,
   ]);
