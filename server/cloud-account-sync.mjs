@@ -100,7 +100,7 @@ export async function syncCloudAccounts() {
 }
 
 
-function normalizeRelayOperation(event) {
+export function normalizeRelayOperation(event) {
   const p = event.payload || {};
   const entityType = String(event.entity_type || '');
   if (entityType === 'product') {
@@ -164,12 +164,17 @@ function normalizeRelayOperation(event) {
   }
   if (entityType === 'return') {
     const ret = p.return || {};
+    const refundMethod = String(p.refundMethod || ret.refund_method || '').trim().toLowerCase();
+    if (!['cash', 'card', 'transfer', 'customer_balance', 'legacy'].includes(refundMethod)) {
+      throw Object.assign(new Error('Cloud relay return is missing a supported refund method.'), { statusCode: 400 });
+    }
     return { entityType, payload: {
       returnId: ret.id, saleId: p.saleId || ret.sale_id,
       items: (Array.isArray(p.items) ? p.items : []).map(item => ({
         saleItemId: item.saleItemId, quantity: item.quantity
       })),
-      reason: ret.reason || null
+      reason: ret.reason || null,
+      refundMethod
     }};
   }
   throw new Error('Unsupported cloud relay entity type: ' + entityType);
