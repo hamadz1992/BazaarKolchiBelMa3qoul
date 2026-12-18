@@ -14,42 +14,23 @@ function Write-Step([string]$Message) {
 
 function Set-BazaarPrivateAcl([string]$Path, [switch]$Directory) {
     $currentUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User
-    if (-not $currentUserSid) {
-        throw 'Could not resolve the current Windows account SID for credential ACL setup.'
-    }
-
+    if (-not $currentUserSid) { throw 'Could not resolve current Windows account SID.' }
     $acl = Get-Acl -LiteralPath $Path
     $acl.SetAccessRuleProtection($true, $false)
-    foreach ($rule in @($acl.Access)) {
-        $acl.RemoveAccessRuleAll($rule)
-    }
-
-    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-        'SYSTEM','FullControl','Allow'))
-    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-        'BUILTIN\Administrators','FullControl','Allow'))
-
+    foreach ($rule in @($acl.Access)) { $acl.RemoveAccessRuleAll($rule) }
+    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new('SYSTEM','FullControl','Allow'))
+    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new('BUILTIN\Administrators','FullControl','Allow'))
     if ($Directory) {
         $inheritance = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
-        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-            $currentUserSid,'FullControl',$inheritance,
-            [Security.AccessControl.PropagationFlags]::None,
-            [Security.AccessControl.AccessControlType]::Allow))
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($currentUserSid,'FullControl',$inheritance,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow))
+    } else {
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($currentUserSid,'Modify','Allow'))
     }
-    else {
-        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-            $currentUserSid,'Modify','Allow'))
-    }
-
     Set-Acl -LiteralPath $Path -AclObject $acl
-
     $verified = Get-Acl -LiteralPath $Path
     foreach ($rule in @($verified.Access)) {
-        if ($rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow) {
-            continue
-        }
-        $sid = $rule.IdentityReference.Translate(
-            [Security.Principal.SecurityIdentifier]).Value
+        if ($rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow) { continue }
+        $sid = $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
         if ($sid -notin @('S-1-5-18','S-1-5-32-544',$currentUserSid.Value)) {
             throw "Unexpected account remains on protected Bazaar credential path: $($rule.IdentityReference.Value)"
         }
@@ -265,18 +246,11 @@ exit 0
     if (-not (Test-Path -LiteralPath $credentialDirectory -PathType Container)) {
         throw 'Bazaar credential directory was not found. No database objects were changed.'
     }
-
-    # This script runs on both first install and upgrades. Re-apply strict ACLs
-    # here so existing installations are remediated without resetting secrets.
     Set-BazaarPrivateAcl -Path $credentialDirectory -Directory
     $configFile = Join-Path $credentialDirectory 'database.json'
-    if (Test-Path -LiteralPath $configFile -PathType Leaf) {
-        Set-BazaarPrivateAcl $configFile
-    }
-    if (Test-Path -LiteralPath $secretFile -PathType Leaf) {
-        Set-BazaarPrivateAcl $secretFile
-    }
-    Write-Step 'Credential directory and existing database secret files are restricted to SYSTEM, Administrators, and the installing account.'
+    if (Test-Path -LiteralPath $configFile -PathType Leaf) { Set-BazaarPrivateAcl $configFile }
+    if (Test-Path -LiteralPath $secretFile -PathType Leaf) { Set-BazaarPrivateAcl $secretFile }
+    Write-Step 'Database credential files ACLs restricted to SYSTEM, Administrators, and the installing account.'
 
     Write-Step 'Locating the PostgreSQL service...'
     $services = @(
