@@ -3,6 +3,7 @@ import {listSuppliers,createSupplier,addSupplierDebt,addSupplierPayment,supplier
 import {getMobileChanges,getAppliedMobileOperationIds} from './mobile-sync.mjs';
 import {syncCloudAccounts,syncCloudEventsFromRelay,syncCloudStoreSnapshot,listCloudDevices,decideCloudDevice,createCloudPairing} from './cloud-account-sync.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
+import {runDiagnostics} from './diagnostics.mjs';
 const port=Number(process.env.PORT||8787);
 const host=String(process.env.HOST||'127.0.0.1').trim()||'127.0.0.1';
 const tlsKeyFile=String(process.env.TLS_KEY_FILE||'').trim();
@@ -133,6 +134,7 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   }});
 }
 if(req.method==='GET'&&path==='/api/discovery'){return sendJson(res,200,{ok:true,service:'bazaar-pos',name:'بازار كل شيء بالمعقول',port,version:'1'});}
+if(req.method==='GET'&&path==='/api/diagnostics'){await requireAuth(req);return sendJson(res,200,{ok:true,data:await runDiagnostics()});}
 if(req.method==='GET'&&path==='/api/health'){await query('SELECT 1');return sendJson(res,200,{ok:true,service:'bazaar-api',database:'postgresql'});}
 if(req.method==='GET'&&path==='/api/cloud/devices'){const u=await requireAuth(req);return sendJson(res,200,{ok:true,data:await listCloudDevices(u.id)});}
 if(req.method==='POST'&&path==='/api/cloud/pairing'){const u=await requireAuth(req);const b=await json(req);return sendJson(res,200,{ok:true,data:await createCloudPairing(u.id,b)});}
