@@ -11,6 +11,7 @@ import { applySyncOperation, SYNC_PERMISSIONS } from './sync.mjs';
 import { getUserPermissions } from './auth.mjs';
 import { createUploadTracker, snapshotFingerprint } from './snapshot-change.mjs';
 import { canonical, diffSnapshot } from './snapshot-delta.mjs';
+import { createSnapshotUploadPlan, iterateSnapshotUploadChunks } from './snapshot-chunks.mjs';
 
 function isUuidV4(value) {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -385,6 +386,24 @@ async function uploadChanges(storeId) {
     counts: Object.fromEntries(Object.entries(changes).map(([name, change]) => [name, change.upsert.length + change.remove.length])) };
 }
 
+async function uploadSnapshotInChunks(snapshot, { bootstrapToken, storeId, expectedSnapshotVersion }) {
+  const plan = createSnapshotUploadPlan(snapshot);
+  const deadline = Date.now() + 12 * 60 * 1000;
+  let uploadedChunks = 0;
+  for (const chunk of iterateSnapshotUploadChunks(snapshot, plan)) {
+    if (Date.now() >= deadline) throw new Error('Cloud snapshot upload exceeded its 12-minute safety deadline.');
+    await signedCloudRequest('upload_snapshot_chunk', {
+      bootstrapToken, storeId, expectedSnapshotVersion, ...chunk
+    });
+    uploadedChunks++;
+  }
+  if (uploadedChunks !== plan.totalChunks) throw new Error('Cloud snapshot upload ended before all chunks were sent.');
+  return signedCloudRequest('complete_snapshot_chunks', {
+    bootstrapToken, storeId, expectedSnapshotVersion,
+    manifest: plan.manifest, totalChunks: plan.totalChunks, totalRows: plan.totalRows
+  });
+}
+
 async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
   let fullReason = 'periodic_or_forced_full';
   // Checked before the cloud barrier: an unchanged store sends nothing at all.
@@ -427,7 +446,9 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
   try {
     await syncCloudEventsFromRelay({ throughSequence: startSequence });
     const snapshot = await readSnapshotData();
-    const completed = await signedCloudRequest('complete_snapshot', { bootstrapToken: token, storeId, expectedSnapshotVersion, snapshot });
+    const completed = await uploadSnapshotInChunks(snapshot, {
+      bootstrapToken: token, storeId, expectedSnapshotVersion
+    });
     const snapshotVersion = Number(completed.snapshotVersion);
     if (!Number.isSafeInteger(snapshotVersion) || snapshotVersion <= 0) {
       throw new Error('Cloud complete_snapshot response is missing a valid snapshotVersion.');
