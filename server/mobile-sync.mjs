@@ -52,7 +52,7 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
       SELECT EXISTS(
         SELECT 1 FROM audit_logs
         WHERE entity_type IN (
-          'return','customer_payment','payment','cash_movement','cash_session',
+          'return','customer_payment','payment','expense','cash_movement','cash_session',
           'supplier','supplier_debt','supplier_payment','category','unit','favorite',
           'inventory_adjustment','sale_revision','product_barcode'
         )
@@ -70,7 +70,9 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
         UNION ALL
         SELECT 1 FROM cash_sessions WHERE opened_at>$1 AND opened_at<=$2
         UNION ALL
-        SELECT 1 FROM suppliers WHERE created_at>$1 AND created_at<=$2
+        SELECT 1 FROM suppliers WHERE updated_at>$1 AND updated_at<=$2
+        UNION ALL
+        SELECT 1 FROM cash_sessions WHERE closed_at>$1 AND closed_at<=$2
         UNION ALL
         SELECT 1 FROM supplier_debts WHERE created_at>$1 AND created_at<=$2
         UNION ALL
