@@ -157,7 +157,7 @@ function quoteIdentifier(value) {
 }
 
 function getPostgresAdminPasswordPath() {
-  const programData = process.env.ProgramData || (process.platform === 'win32' ? 'C:\\\\ProgramData' : '');
+  const programData = process.env.ProgramData || (process.platform === 'win32' ? 'C:\\ProgramData' : '');
   if (!programData) return '';
   return path.join(programData, 'Bazaar', 'postgres-password.txt');
 }
@@ -233,6 +233,9 @@ async function inspectRestoredDatabase(client) {
 
   if (Number(indexes.rows[0]?.invalid_indexes || 0) > 0) {
     throw new Error('تم العثور على فهارس غير صالحة بعد الاستعادة.');
+  }
+  if (Number(constraints.rows[0]?.unvalidated_foreign_keys || 0) > 0) {
+    throw new Error('توجد علاقات خارجية غير متحقق منها بعد الاستعادة.');
   }
   if (Number(schema.rows[0]?.columns || 0) === 0) {
     throw new Error('الاستعادة لا تحتوي على أعمدة جداول قابلة للفحص.');
@@ -454,51 +457,63 @@ export function startBackupScheduler() {
   const tick = async () => {
     if (backupInProgress) return;
     try {
+      backupInProgress = true;
       const schedule = await getBackupSchedule();
-      if (!schedule.enabled || !schedule.times?.length) return;
       const now = new Date();
       const hhmm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-      if (!schedule.times.includes(hhmm) || !scheduleMatches(now, schedule.frequency)) return;
       const key = scheduleKey(now, hhmm);
-      if (schedule.lastRuns?.[key]) return;
-      backupInProgress = true;
-      const backup = await createBackup();
-      const latest = await getBackupSchedule();
-      latest.lastRuns = { ...(latest.lastRuns || {}), [key]: new Date().toISOString() };
-      const keys = Object.keys(latest.lastRuns).sort().slice(-200);
-      latest.lastRuns = Object.fromEntries(keys.map(k => [k, latest.lastRuns[k]]));
+      let latest = schedule;
+      let changed = false;
+      let backupForTest = null;
 
-      // Run a real restore test once per ISO week, using the new backup and
-      // an isolated temporary database. Backup scheduling remains successful
-      // even when the separate restore test cannot run.
-      const restoreWeek = isoWeekKey(now);
-      if (!latest.lastRestoreTests?.[restoreWeek]) {
-        try {
-          const verification = await verifyBackupRestore(backup.name);
-          latest.lastRestoreTests = {
-            ...(latest.lastRestoreTests || {}),
-            [restoreWeek]: verification
-          };
-          console.info('[backup-restore-test] weekly restore verification passed:', verification);
-        } catch (restoreError) {
-          latest.lastRestoreTests = {
-            ...(latest.lastRestoreTests || {}),
-            [restoreWeek]: {
-              ok: false,
-              name: backup.name,
-              testedAt: new Date().toISOString(),
-              error: String(restoreError?.message || restoreError).slice(0, 1000)
-            }
-          };
-          console.error('[backup-restore-test] weekly restore verification failed:', restoreError?.message || restoreError);
-        }
-        const testKeys = Object.keys(latest.lastRestoreTests).sort().slice(-52);
-        latest.lastRestoreTests = Object.fromEntries(testKeys.map(k => [k, latest.lastRestoreTests[k]]));
+      // Keep scheduled backups independent from restore verification. A
+      // weekly restore test also runs when automatic backup scheduling is off.
+      if (schedule.enabled && schedule.times?.includes(hhmm) && scheduleMatches(now, schedule.frequency) && !schedule.lastRuns?.[key]) {
+        backupForTest = await createBackup();
+        latest.lastRuns = { ...(latest.lastRuns || {}), [key]: new Date().toISOString() };
+        const keys = Object.keys(latest.lastRuns).sort().slice(-200);
+        latest.lastRuns = Object.fromEntries(keys.map(k => [k, latest.lastRuns[k]]));
+        changed = true;
       }
 
-      await fs.writeFile(await scheduleFilePath(), JSON.stringify(latest, null, 2), 'utf8');
+      const restoreWeek = isoWeekKey(now);
+      if (!latest.lastRestoreTests?.[restoreWeek]) {
+        if (!backupForTest) {
+          const backups = await getBackupInfo();
+          backupForTest = backups.files[0] ? { name: backups.files[0].name } : null;
+        }
+
+        if (backupForTest?.name) {
+          try {
+            const verification = await verifyBackupRestore(backupForTest.name);
+            latest.lastRestoreTests = {
+              ...(latest.lastRestoreTests || {}),
+              [restoreWeek]: verification
+            };
+            console.info('[backup-restore-test] weekly restore verification passed:', verification);
+          } catch (restoreError) {
+            latest.lastRestoreTests = {
+              ...(latest.lastRestoreTests || {}),
+              [restoreWeek]: {
+                ok: false,
+                name: backupForTest.name,
+                testedAt: new Date().toISOString(),
+                error: String(restoreError?.message || restoreError).slice(0, 1000)
+              }
+            };
+            console.error('[backup-restore-test] weekly restore verification failed:', restoreError?.message || restoreError);
+          }
+          const testKeys = Object.keys(latest.lastRestoreTests).sort().slice(-52);
+          latest.lastRestoreTests = Object.fromEntries(testKeys.map(k => [k, latest.lastRestoreTests[k]]));
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        await fs.writeFile(await scheduleFilePath(), JSON.stringify(latest, null, 2), 'utf8');
+      }
     } catch (error) {
-      console.error('Automatic backup failed:', error?.message || error);
+      console.error('Automatic backup or restore verification failed:', error?.message || error);
     } finally {
       backupInProgress = false;
     }
