@@ -1,153 +1,148 @@
-# Bazaar Kolchi Bel Ma3qoul
+# Bazaar Kolchi Bel Ma3qoul — Windows POS
 
-نظام نقاط بيع وإدارة متجر لسطح المكتب على Windows.
+تطبيق نقاط بيع وإدارة متجر يعمل على Windows باستخدام Electron وReact وNode.js وPostgreSQL.
 
-## مصدر البيانات
+هذا المستودع يحتوي تطبيق الكمبيوتر وخادم API المحلي وخدمة مزامنة الهاتف. تطبيق Android الأصلي موجود في مستودع مستقل: [BazaarKolchiMobile](https://github.com/hamadz1992/BazaarKolchiMobile).
 
-PostgreSQL هو **المصدر الوحيد للحقيقة** للبيانات التشغيلية:
-- المنتجات والمخزون
-- العملاء والديون والدفعات
-- الفواتير والمدفوعات والمرتجعات
-- المصاريف والصندوق
-- المستخدمون والصلاحيات
-- إعدادات المتجر التشغيلية
-- التقارير
+## المكونات ودور كل واحد
 
-`localStorage` لا يستخدم لتخزين البيانات التشغيلية. يُستخدم فقط لأغراض الجلسة/تفضيلات الواجهة غير المالية.
+| المكوّن | الوظيفة |
+|---|---|
+| Windows Desktop | واجهة إدارة المتجر ونقاط البيع |
+| PostgreSQL المحلي | قاعدة البيانات التشغيلية الأساسية على الكمبيوتر |
+| Windows API | ينفّذ العمليات التجارية ويتحقق من الصلاحيات |
+| Supabase Edge Function | وسيط آمن لمزامنة الحسابات وأحداث الهاتف والنسخ السحابية |
+| Android | تطبيق هاتف مستقل يحتفظ ببيانات محلية وطابور عمليات للعمل دون اتصال |
 
-## التشغيل
+**قاعدة Windows PostgreSQL هي المصدر الأساسي للبيانات التجارية.** Supabase وسيط/نسخة مزامنة للأجهزة، وليس بديلاً عن قاعدة Windows المحلية. لا تحذف قاعدة البيانات المحلية عند إعداد المزامنة.
 
-أنشئ `.env` محليًا من `.env.example`:
+## الوظائف
+
+- المنتجات والتصنيفات والمخزون والباركود.
+- المبيعات والفواتير والمدفوعات والمرتجعات.
+- العملاء والديون ودفعات العملاء.
+- المصاريف والتقارير وإدارة المستخدمين والصلاحيات.
+- استمرار العمل محلياً عند انقطاع الإنترنت.
+- مزامنة بيانات المتجر وعمليات الهاتف عبر Supabase دون فتح منفذ Windows على الإنترنت.
+- دعم إعادة المحاولة ومعرّفات العمليات لمنع تكرار تطبيق العملية عند إعادة إرسالها.
+
+## المتطلبات
+
+- Windows 10/11.
+- Node.js بإصدار متوافق مع المشروع وnpm.
+- PostgreSQL متاح محلياً أو على خادم موثوق.
+- اتصال إنترنت لإعداد المزامنة السحابية، وليس لتشغيل قاعدة Windows المحلية.
+
+## التثبيت والتشغيل من المصدر
+
+1. استنسخ المستودع وافتح PowerShell داخل مجلد المشروع.
+2. ثبّت الاعتماديات:
+
+   ```powershell
+   npm install
+   ```
+
+3. أنشئ ملف البيئة:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+4. عدّل `.env` محلياً:
+   - `DATABASE_URL`: عنوان قاعدة PostgreSQL الخاصة بهذا التثبيت.
+   - `ADMIN_PASSWORD`: كلمة مرور المدير الأولية، من 4 إلى 15 رقماً.
+   - `SUPABASE_URL` و`BAZAAR_CLOUD_SYNC_SECRET`: مطلوبان عند تفعيل المزامنة السحابية. أنشئ سراً عشوائياً خاصاً ببيئتك، وضع القيمة نفسها في أسرار Supabase Edge Function.
+   - لا تضع أسراراً حقيقية في Git أو ترسلها في المحادثات.
+
+5. شغّل ترحيلات قاعدة البيانات **فقط عند إعداد قاعدة جديدة أو بعد مراجعة توافق سجل الترحيلات وأخذ نسخة احتياطية**:
+
+   ```powershell
+   npm run db:migrate
+   ```
+
+   إذا أبلغت الأداة عن إصدارات ترحيل موجودة في قاعدة البيانات وغير موجودة في ملفات المشروع، أوقف العملية ولا تحذف سجلات الترحيل ولا تعدّلها يدوياً. راجع سجل `schema_migrations` مع مسؤول قاعدة البيانات قبل المتابعة. لا تشغّل هذا الأمر على قاعدة تشغيلية لمجرد تجربة التطبيق.
+
+6. شغّل تطبيق الكمبيوتر:
+
+   ```powershell
+   npm run desktop
+   ```
+
+## تشغيل API الهاتف المحلي
+
+لتشغيل خادم الهاتف المحلي على الكمبيوتر:
 
 ```powershell
-Copy-Item .env.example .env
+npm run mobile:serve
 ```
 
-ثم ضع `DATABASE_URL`. عند أول تشغيل فقط، يُستخدم `ADMIN_PASSWORD` لإنشاء حساب المدير، ويجب أن يتكون من 4 إلى 15 رقماً. بعد إنشاء الحساب لا يُعاد ضبط كلمة المرور تلقائيًا عند إعادة تشغيل الخادم.
+يستمع الخادم افتراضياً على المنفذ المحدد في `PORT` (القيمة النموذجية 8787). للوصول من شبكة محلية، اضبط `CORS_ORIGIN` على أصول التطبيق المطلوبة فقط، وتأكد من قواعد جدار الحماية. لا تفتح API مباشرة على الإنترنت؛ مسار المزامنة السحابية مصمم لتجنب ذلك.
 
-التثبيت:
+## إعداد مزامنة الحسابات والسحابة
+
+راجع دليل [إعداد المصادقة السحابية ومزامنة حسابات Windows](docs/SUPABASE_CLOUD_AUTH_SETUP.md).
+
+ملخص الحدود الأمنية:
+- Windows يحتفظ بقاعدة PostgreSQL المحلية بوصفها المصدر الأساسي لحسابات المستخدمين والبيانات التجارية.
+- تتم مزامنة بيانات الحسابات اللازمة للمصادقة؛ لا تُرسل كلمات المرور الأصلية.
+- يوقّع Windows طلبات المزامنة بخادم سري محفوظ في بيئة الخادم وSupabase Edge Function.
+- لا تضع `service_role` أو سر توقيع المزامنة داخل تطبيق Android أو ملفات الواجهة أو المستودع.
+- لا يلزم فتح منفذ Windows على الإنترنت كي يتصل الهاتف بمسار Supabase.
+
+لشرح مسار البيانات بين الأجهزة وحدود الحماية، راجع [مزامنة الهاتف وسطح المكتب](docs/CROSS_DEVICE_SYNC.md).
+
+## الاختبارات والفحوصات
 
 ```powershell
-npm install
-```
-
-قاعدة البيانات:
-
-```powershell
-npm run db:migrate
-```
-
-فحص الأمان:
-
-```powershell
-npm run test:security
 npm run check
-```
-
-الاختبارات المالية التكاملية (تحتاج PostgreSQL اختبارية عبر `TEST_DATABASE_URL`):
-
-```powershell
+npm run test:security
 npm run test:financial
-```
-
-أو:
-
-```powershell
+npm run test:sync
 npm test
 ```
 
-البناء:
+أو تشغيل المجموعات كلها:
+
+```powershell
+npm run test:all
+```
+
+اختبارات المالية التكاملية تستخدم قاعدة اختبار منفصلة. عيّن `TEST_DATABASE_URL` إلى قاعدة PostgreSQL مخصصة للاختبار فقط، ولا تستخدم عنوان قاعدة المتجر التشغيلية. لا تشغّل الاختبارات التي تكتب بيانات على قاعدة الإنتاج.
+
+## البناء
+
+بناء واجهة الويب:
 
 ```powershell
 npm run build
 ```
 
-تشغيل سطح المكتب:
+إنشاء مثبت Windows:
 
 ```powershell
-npm run desktop
+npm run dist:win
 ```
 
-## الاختبارات المالية
+يُنشأ الناتج داخل مجلد `release/`. إنشاء مثبت أو إصدار جديد خطوة إصدار مستقلة؛ شغّل الفحوصات والاختبارات المناسبة أولاً.
 
-تشمل مجموعة الاختبارات:
-- البيع مع دفعة جزئية
-- دفعة العميل وإعادة توزيع `customer_payment_allocations`
-- المرتجع الجزئي وتحديث الدين
-- إلغاء الفاتورة وإرجاع المخزون
-- ربط حركة البيع بجلسة الصندوق
-- التسوية التاريخية عند غياب جلسة مفتوحة
-- تعارض بيعين متزامنين على مخزون مقدارُه 1
-
-شغّل الاختبارات على قاعدة بيانات مخصصة للاختبار فقط.
-
-## الأمان
-
-- Electron sandbox + contextIsolation
-- `nodeIntegration: false`
-- CSP وCORS allowlist
-- Rate limiting لمحاولات تسجيل الدخول
-- لا يتم شحن `.env`
-- لا توجد migration إنتاجية تحذف الفواتير تلقائيًا
-- فحص أمني آلي قبل البناء
-
-## البنية
+## هيكل المستودع
 
 ```text
-src/                  واجهة React
-src/pos/components/   مكونات POS
-src/pos/hooks/        Hooks خاصة بـPOS
-server/               API وطبقة PostgreSQL
-database/migrations/  Migrations إنتاجية
-tests/                اختبارات تكامل مالية
-scripts/              فحوصات وأدوات البناء
-docs/                 التوثيق التشغيلي والمعماري
-electron/             Main/Preload/سطح المكتب
+src/                   واجهة React
+server/                API ومنطق الأعمال ومزامنة الأجهزة
+database/migrations/   ترحيلات PostgreSQL
+electron/              Electron main/preload
+mobile/                واجهة الهاتف/PWA المشتركة
+supabase/functions/    Supabase Edge Functions
+tests/                 اختبارات الوحدة والتكامل
+scripts/               أدوات التشغيل والفحص والبناء
+docs/                  التوثيق المعماري والتشغيلي
 ```
 
-## ملاحظات البيانات
+## قواعد تشغيل مهمة
 
-لا تستخدم أي أدوات import/reset القديمة في التشغيل. أي استيراد أو تنظيف تاريخي يجب أن يكون إجراءً منفصلًا ومدروسًا خارج مسار الإنتاج.
-
-
-## Architecture rule
-
-PostgreSQL is the only runtime source of truth for operational data. LocalStorage is limited to explicitly documented session and UI preferences. Legacy LocalStorage import/reset tooling is not part of production.
-
-
-## تطبيق الهاتف
-
-مجلد `mobile/` هو PWA مرتبط بنفس API وقاعدة PostgreSQL. يدعم:
-- تسجيل الدخول بنفس المستخدمين والصلاحيات.
-- البيع والعملاء والدفعات والمخزون والمصاريف.
-- العمل Offline عبر IndexedDB مع طابور مزامنة.
-- مزامنة تلقائية عند عودة الاتصال.
-- منع تكرار العمليات عبر `deviceId + operationId`.
-
-تشغيل خادم الهاتف المحلي:
-```powershell
-npm run mobile:serve
-```
-
-للوصول من الهاتف على الشبكة المحلية، اجعل `CORS_ORIGIN` في `.env` يتضمن أصل التطبيق الذي ستستخدمه.
-
-
-### Password policy
-Application user passwords and `ADMIN_PASSWORD` contain 4 to 15 digits.
-
-
-## 0.3.1 Integrity Hardening
-
-This release keeps the existing 4-to-15-digit password policy and strengthens runtime integrity: `/api/sync` now performs idempotency locking and the business write in one PostgreSQL transaction, cash sessions are database-enforced as single-open, and the admin bootstrap secret is no longer used to overwrite an existing password. Additional integration/static tests cover these controls.
-
-Electron remains pinned to `43.2.0` in this release to avoid changing the dependency lockfile without a validated package installation.
-
-## بنية الاتصال والمزامنة
-
-- يتصل تطبيق Android بخدمة Supabase مباشرة لتسجيل الدخول وتحميل البيانات وإرسال عمليات المزامنة.
-- يحتفظ Windows بقاعدة PostgreSQL المحلية، ويرسل الحسابات وبيانات المتجر وأحداث الهاتف إلى Supabase عبر Edge Function موقّعة.
-- يواصل Windows المزامنة في الخلفية عند تشغيله؛ لا يحتاج Android إلى عنوان IP عام للكمبيوتر.
-- يعمل Android مع البيانات السحابية حتى عندما يكون كمبيوتر المحل مغلقًا، وفق البيانات التي تمت مزامنتها إلى Supabase.
-- يعتمد الاتصال بين الهاتف وWindows على مزامنة Supabase، دون فتح منفذ Windows على الإنترنت.
-
-يجب ضبط `SUPABASE_URL` و`BAZAAR_CLOUD_SYNC_SECRET` في بيئة خادم Windows، ووضع قيمة السر نفسها في أسرار Supabase Edge Function. راجع `docs/SUPABASE_CLOUD_AUTH_SETUP.md` للتعليمات.
+- خذ نسخة احتياطية موثوقة قبل أي ترحيل لقاعدة بيانات قائمة.
+- لا تحذف أو تعِد إنشاء قاعدة بيانات المتجر لإصلاح مشكلة مزامنة.
+- لا تعتبر قبول Relay للعملية دليلاً وحده على أن Windows طبّقها نهائياً؛ انتظر اكتمال المزامنة والتأكيد من الخادم.
+- عند فشل المزامنة، احتفظ بسجلات التشخيص ومعرّفات العمليات ولا تمسح طابور الهاتف يدوياً.
+- لا تضع ملفات `.env` أو مفاتيح التوقيع أو كلمات المرور في المستودع.
