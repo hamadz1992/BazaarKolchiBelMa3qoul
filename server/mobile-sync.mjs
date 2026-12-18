@@ -15,6 +15,8 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
 
   const serverTime=(await query(`SELECT now() AS server_time`)).rows[0].server_time;
   const to=serverTime;
+  if (new Date(cursor).getTime() > new Date(to).getTime())
+    return { mode:'incremental', fullSyncRequired:true, fullSyncReason:'cursor_ahead_of_server', serverTime:new Date(to).toISOString() };
   const max=Math.min(Math.max(Number(limit)||1000,50),2000);
 
   const [products,customers,expenses,sales,categories,units,favorites,productBarcodes,settings,inventoryMovements,cashMovements,cashSessions,ledgerChange]=await Promise.all([
