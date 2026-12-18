@@ -70,10 +70,11 @@ async function ensureCloudStoreRegistered() {
     storeName:identity.storeName, installationId:identity.installationId,
     ownerSourceUserId:identity.ownerSourceUserId
   };
-  // First-time installations enroll with their own random key. Existing
-  // legacy installations continue using the already configured project secret.
-  if (config?.installationSecret && !config.legacySecret && !identity.storeId) {
+  // Every installation using its private credential sends it during registration.
+  // Existing stores also send their already-known storeId as proof of the legacy binding.
+  if (config?.installationSecret && !config.legacySecret) {
     registrationPayload.installationSecret = config.installationSecret;
+    if (identity.storeId) registrationPayload.legacyStoreId = identity.storeId;
   }
   const registered = await signedCloudRequest('register_store', registrationPayload);
   if (registered.skipped) return registered;
