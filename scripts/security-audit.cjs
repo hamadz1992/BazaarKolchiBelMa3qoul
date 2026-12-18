@@ -15,7 +15,10 @@ assert(!packageJson.scripts?.['db:reset-invoices'],'reset-invoices must not be a
 assert(!packageJson.scripts?.['db:import'] && !packageJson.scripts?.['db:validate-import'],'Legacy localStorage import scripts must not be production scripts.');
 
 const migrations=fs.readdirSync(path.join(root,'database/migrations'));
-assert(!migrations.some(n=>/^011_.*\.sql$/.test(n)),'Destructive migration 011 remains.');
+assert(!migrations.some(n=>/^011_.*\.sql$/.test(n)),'Retired migration 011 must not be reused.');
+for (const n of ['038_sync_outbox.sql','039_multi_device_push_tokens.sql','040_sync_inbox.sql','041_mobile_bootstrap_write_barrier.sql','042_sync_outbox_relay_sequence.sql','043_cloud_store_identity.sql','044_return_settlement_split.sql']) {
+  assert(migrations.includes(n),`Required forward migration is missing: ${n}`);
+}
 assert(!migrations.includes('002_legacy_import.sql'),'Legacy import migration remains.');
 assert(migrations.includes('012_security_hardening.sql'),'Security hardening migration missing.');
 

@@ -29,9 +29,12 @@ try {
     if (error.code !== '42P01') throw error;
   }
 
+  // These version numbers were used by older, different migrations.
+  // Never reuse them; forward replacements live under versions 038+.
+  const retiredVersions = new Set(['011', '034', '035', '036', '037']);
   const knownVersions = new Set(files.map(name => name.split('_', 1)[0]));
   const applied = new Set(appliedRows.map(row => String(row.version)));
-  const unknown = [...applied].filter(version => !knownVersions.has(version));
+  const unknown = [...applied].filter(version => !knownVersions.has(version) && !retiredVersions.has(version));
   if (unknown.length) {
     throw new Error(`Database contains migration versions absent from this application: ${unknown.join(', ')}. Refusing to continue.`);
   }

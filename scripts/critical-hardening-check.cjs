@@ -19,7 +19,18 @@ function filesUnder(dir, predicate = () => true) {
 
 const migrationsDir = path.join(root, 'database', 'migrations');
 const migrations = fs.readdirSync(migrationsDir);
-assert(!migrations.some((name) => /^011_.*\.sql$/.test(name)), 'Destructive migration 011 is still present.');
+assert(!migrations.some((name) => /^011_.*\.sql$/.test(name)), 'Retired migration 011 must not be reused.');
+for (const name of [
+  '038_sync_outbox.sql',
+  '039_multi_device_push_tokens.sql',
+  '040_sync_inbox.sql',
+  '041_mobile_bootstrap_write_barrier.sql',
+  '042_sync_outbox_relay_sequence.sql',
+  '043_cloud_store_identity.sql',
+  '044_return_settlement_split.sql'
+]) {
+  assert(migrations.includes(name), `Required forward migration is missing: ${name}`);
+}
 assert(migrations.includes('012_security_hardening.sql'), 'Migration 012 security hardening is missing.');
 
 const sourceFiles = [
