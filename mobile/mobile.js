@@ -160,12 +160,12 @@ async function del(store,id){const db=await openDB();return new Promise((resolve
 
 function token(){return localStorage.getItem(TOKEN_KEY)||''}
 
-async function moveQueueToHeld(row,reason){
+async function moveQueueToHeld(row,reason,sourceStore='queue'){
   const db=await openDB();
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction(['queue','heldQueue'],'readwrite');
+    const tx=db.transaction([sourceStore,'heldQueue'],'readwrite');
     tx.objectStore('heldQueue').put({...row,heldAt:new Date().toISOString(),holdReason:reason});
-    tx.objectStore('queue').delete(row.id);
+    tx.objectStore(sourceStore).delete(row.id);
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
   });
 }
@@ -175,11 +175,13 @@ function sameQueueScope(a,b){
 }
 async function reconcileQueueScope(scope){
   if(!scope?.accountId||!scope?.installationId||!scope?.storeId)throw new Error('تعذر التحقق من هوية الحساب والمتجر؛ أوقفنا إرسال العمليات المعلقة.');
-  for(const row of await all('queue')){
-    const rowScope={accountId:row.accountId,installationId:row.installationId,storeId:row.storeId};
-    if(!sameQueueScope(rowScope,scope)){
-      const reason=!row.accountId||!row.installationId||!row.storeId?'legacy_unscoped_operation':'account_or_store_scope_mismatch';
-      await moveQueueToHeld(row,reason);
+  for(const store of ['queue','needsAttentionQueue']){
+    for(const row of await all(store)){
+      const rowScope={accountId:row.accountId,installationId:row.installationId,storeId:row.storeId};
+      if(!sameQueueScope(rowScope,scope)){
+        const reason=!row.accountId||!row.installationId||!row.storeId?'legacy_unscoped_operation':'account_or_store_scope_mismatch';
+        await moveQueueToHeld(row,reason,store);
+      }
     }
   }
   state.queueScope=scope;
@@ -382,6 +384,9 @@ async function completeQueueOperation(row){
     tx.objectStore('queue').delete(row.id);
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
   });
+  const completed=await all('completedQueue');
+  completed.sort((a,b)=>String(b.completedAt||'').localeCompare(String(a.completedAt||'')));
+  for(const old of completed.slice(50))await del('completedQueue',old.id);
 }
 async function retryQueueOperation(id){
   const row=(await all('needsAttentionQueue')).find(item=>String(item.id)===String(id));
