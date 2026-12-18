@@ -535,12 +535,17 @@ function openExternalUrl(rawUrl) {
 }
 
 function installWindowSecurityPolicy(contents) {
-  contents.on('will-navigate', (event, url) => {
+  contents.on('will-navigate', (event, detailsOrUrl) => {
+    const url = typeof detailsOrUrl === 'string' ? detailsOrUrl : detailsOrUrl?.url;
     if (isTrustedBazaarUrl(url)) return;
     event.preventDefault();
     openExternalUrl(url);
   });
-  contents.on('will-redirect', (event, url, _isInPlace, isMainFrame) => {
+  contents.on('will-redirect', (event, detailsOrUrl, _isInPlace, legacyIsMainFrame) => {
+    const url = typeof detailsOrUrl === 'string' ? detailsOrUrl : detailsOrUrl?.url;
+    const isMainFrame = typeof detailsOrUrl === 'object' && detailsOrUrl !== null
+      ? detailsOrUrl.isMainFrame
+      : legacyIsMainFrame;
     if (isMainFrame === false || isTrustedBazaarUrl(url)) return;
     event.preventDefault();
     openExternalUrl(url);
