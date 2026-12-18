@@ -104,3 +104,11 @@ body.nonHomeView .topbar,body.nonHomeView .bottomNav{display:none!important}
 .invoiceBarcodeSvg { display:block!important; width:auto!important; height:112px!important; max-width:100%!important; margin:0 auto!important; background:#fff!important; image-rendering:pixelated!important; shape-rendering:crispEdges!important; }
 .invoiceBarcodeSvg .barcodeBg { fill:#fff!important; }
 .invoiceBarcodeSvg .barcodeBar { fill:#000!important; }
+
+/* Mobile sync queue operation-state details */
+.queueStatusPanel{display:grid;gap:7px;width:100%;margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+.queueStatusSummary{font-weight:800;color:var(--text)}
+.queueStatusRow{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:8px 9px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff)}
+.queueStatusRow span{min-width:0;overflow-wrap:anywhere}
+.queueStatusRow small{display:block;margin-top:3px;color:var(--muted);font-weight:400;line-height:1.5}
+.queueStatusRow button{flex:none;padding:6px 9px;font-size:10px}
