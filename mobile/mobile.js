@@ -182,7 +182,8 @@ async function replaceBootstrapSnapshotAtomically(data,stores){
   });
 }
 async function overlayPendingQueueOnSnapshot(data){
-  const rows=(await all('queue')).filter(row=>row&&row.status!=='needs_attention');
+  const rows=(await all('queue')).filter(row=>row&&row.status!=='needs_attention')
+    .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.id).localeCompare(String(b.id)));
   const scoped=rows.filter(row=>sameQueueScope(
     {accountId:row.accountId,installationId:row.installationId,storeId:row.storeId},
     state.queueScope
