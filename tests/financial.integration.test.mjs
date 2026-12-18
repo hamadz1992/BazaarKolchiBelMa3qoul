@@ -199,7 +199,7 @@ test('legacy cash return is recorded as a refund without reducing customer debt'
   await query('UPDATE products SET current_stock=5, updated_at=now() WHERE id=$1', [productId]);
   const customer = (await query(
     'INSERT INTO customers(name,phone,is_default,active) VALUES($1,$2,false,true) RETURNING id',
-    [`${tag}-legacy-return-customer`, `${tag}-legacy-return-phone`]
+    [`${tag}-legacy`, `${tag}-legacy-phone`]
   )).rows[0];
   customerIds.push(customer.id);
 
