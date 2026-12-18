@@ -335,6 +335,8 @@ test('cloud relay preserves and validates cash and non-cash return settlement me
   try {
     for (const item of cases) {
       const productId = crypto.randomUUID();
+      await query(`INSERT INTO products(id,name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
+        VALUES($1,$2,$3,10,100,1,0,true)`, [productId, `${tag}-return-${item.suffix}`, `${tag}-return-${item.suffix}-barcode`]);
       const saleOperationId = `${tag}-RETURN-SALE-${item.suffix}`;
       const sale = (await applySyncOperation({
         deviceId: tag, operationId: saleOperationId, entityType: 'sale', userId: null,
