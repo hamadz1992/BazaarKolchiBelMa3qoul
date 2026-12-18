@@ -324,6 +324,78 @@ test('supplier creation, debt and payment relay operations are idempotent and en
   assert.equal(paymentCount, 1);
 });
 
+
+test('cloud relay preserves and validates cash and non-cash return settlement methods', async () => {
+  const { normalizeRelayOperation } = await import('../server/cloud-account-sync.mjs');
+  const cases = [
+    { method: 'cash', suffix: 'CASH' },
+    { method: 'card', suffix: 'CARD' },
+  ];
+  const created = [];
+  try {
+    for (const item of cases) {
+      const productId = crypto.randomUUID();
+      const saleOperationId = `${tag}-RETURN-SALE-${item.suffix}`;
+      const sale = (await applySyncOperation({
+        deviceId: tag, operationId: saleOperationId, entityType: 'sale', userId: null,
+        payload: {
+          items: [{ productId, name: `${tag}-return-${item.suffix}`, quantity: 1, price: 100, purchasePrice: 10, itemType: 'product' }],
+          paid: 100, paymentMethod: item.method,
+          payments: [{ method: item.method, amount: 100 }],
+        },
+      })).data.entity;
+      const saleId = sale.id;
+      const saleItem = (await query('SELECT id FROM sale_items WHERE sale_id=$1', [saleId])).rows[0];
+      created.push({ saleId, productId, returnId: null });
+
+      const returnId = crypto.randomUUID();
+      const normalized = normalizeRelayOperation({
+        entity_type: 'return', event_type: 'return.created',
+        payload: {
+          saleId, refundMethod: item.method,
+          return: { id: returnId, sale_id: saleId, reason: `relay ${item.suffix}`, refund_method: item.method },
+          items: [{ saleItemId: saleItem.id, quantity: 1 }],
+        },
+      });
+      assert.equal(normalized.payload.refundMethod, item.method);
+      const applied = await applySyncOperation({
+        deviceId: tag, operationId: `${tag}-RETURN-${item.suffix}`,
+        entityType: normalized.entityType, payload: normalized.payload, userId: null,
+      });
+      assert.equal(applied.data.applied, true);
+      assert.equal(applied.data.entity.refund_method, item.method);
+      created[created.length - 1].returnId = returnId;
+
+      const saved = (await query('SELECT reason,total FROM returns WHERE id=$1', [returnId])).rows[0];
+      assert.match(saved.reason, new RegExp(item.method === 'cash' ? 'رد نقدي' : 'البطاقة'));
+      assert.equal(Number(saved.total), 100);
+    }
+    assert.throws(() => normalizeRelayOperation({
+      entity_type: 'return', payload: { saleId: crypto.randomUUID(), return: { id: crypto.randomUUID() }, items: [] },
+    }), /supported refund method/);
+    assert.throws(() => normalizeRelayOperation({
+      entity_type: 'return', payload: { refundMethod: 'bitcoin', saleId: crypto.randomUUID(), return: { id: crypto.randomUUID() }, items: [] },
+    }), /supported refund method/);
+  } finally {
+    for (const row of created) {
+      if (row.returnId) {
+        await query('DELETE FROM audit_logs WHERE entity_type=$1 AND entity_id=$2', ['return', row.returnId]);
+        await query('DELETE FROM return_items WHERE return_id=$1', [row.returnId]);
+        await query('DELETE FROM returns WHERE id=$1', [row.returnId]);
+        await query('DELETE FROM cash_movements WHERE reference_type=$1 AND reference_id=$2', ['return', row.returnId]);
+      }
+      await query('DELETE FROM stock_movements WHERE product_id=$1', [row.productId]);
+      await query('DELETE FROM audit_logs WHERE entity_type=$1 AND entity_id=$2', ['sale', row.saleId]);
+      await query('DELETE FROM payments WHERE sale_id=$1', [row.saleId]);
+      await query('DELETE FROM sale_items WHERE sale_id=$1', [row.saleId]);
+      await query('DELETE FROM sale_revisions WHERE sale_id=$1', [row.saleId]);
+      await query('DELETE FROM sales WHERE id=$1', [row.saleId]);
+      await query('DELETE FROM products WHERE id=$1', [row.productId]);
+      await query('DELETE FROM sync_events WHERE device_id=$1 AND operation_id LIKE $2', [tag, `${tag}-RETURN-%`]);
+    }
+  }
+});
+
 test.after(cleanup);
 
 
