@@ -100,5 +100,5 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
   // tombstones in this timestamp protocol. Fall back only when one of them
   // actually changed; unchanged polling requests remain incremental.
   const fullSyncRequired=truncated||ledgerChange;
-  return {mode:'incremental',fullSyncRequired,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,categories,units,favorites,productBarcodes,settings,inventoryMovements,cashMovements,cashSessions,payments,paymentSaleIds,debtors,debtorsChanged};
+  return {mode:'incremental',fullSyncRequired,fullSyncReason:truncated?'collection_limit':ledgerChange?'supplemental_ledger_change':null,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,categories,units,favorites,productBarcodes,settings,inventoryMovements,cashMovements,cashSessions,payments,paymentSaleIds,debtors,debtorsChanged};
 }
