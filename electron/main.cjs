@@ -203,6 +203,20 @@ function isTrustedIpcSource(rawUrl, requirePos = false) {
   }
 }
 
+function isTrustedMainIpc(event) {
+  try {
+    const sender = event?.sender;
+    if (!sender || sender.isDestroyed() || !event.senderFrame || event.senderFrame !== sender.mainFrame) return false;
+    const senderWindow = BrowserWindow.fromWebContents(sender);
+    return Boolean(senderWindow && !senderWindow.isDestroyed() && senderWindow === mainWindow &&
+      isTrustedIpcSource(event.senderFrame.url, false));
+  } catch { return false; }
+}
+
+function isTrustedRendererIpc(event) {
+  return isTrustedAuthIpc(event);
+}
+
 function isTrustedAuthIpc(event) {
   try {
     const sender = event?.sender;
@@ -724,33 +738,55 @@ ipcMain.handle('desktop:set-auth-token', async (event, token) => {
     return false;
   }
 });
-ipcMain.handle('desktop:update-check', async () => checkForUpdates({ silent: false, token: authToken }));
-ipcMain.handle('desktop:update-versions', async () => listPreviousVersions());
-ipcMain.handle('desktop:rollback-version', async (_event, version) => rollbackVersion(version, authToken));
+ipcMain.handle('desktop:update-check', async (event) => {
+  if (!isTrustedMainIpc(event)) return { ok: false, error: 'Untrusted renderer' };
+  return checkForUpdates({ silent: false, token: authToken });
+});
+ipcMain.handle('desktop:update-versions', async (event) => {
+  if (!isTrustedMainIpc(event)) return [];
+  return listPreviousVersions();
+});
+ipcMain.handle('desktop:rollback-version', async (event, version) => {
+  if (!isTrustedMainIpc(event)) return { ok: false, error: 'Untrusted renderer' };
+  if (typeof version !== 'string' || version.length > 100 || !/^[A-Za-z0-9._-]+$/.test(version)) {
+    return { ok: false, error: 'Invalid version identifier' };
+  }
+  return rollbackVersion(version, authToken);
+});
 
-ipcMain.on('desktop:cash-updated', () => {
+ipcMain.on('desktop:cash-updated', (event) => {
+  if (!isTrustedRendererIpc(event)) return;
   for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send('desktop:cash-updated');
 });
-ipcMain.on('desktop:inventory-updated', () => {
+ipcMain.on('desktop:inventory-updated', (event) => {
+  if (!isTrustedRendererIpc(event)) return;
   for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send('desktop:inventory-updated');
 });
-ipcMain.on('desktop:reports-updated', () => {
+ipcMain.on('desktop:reports-updated', (event) => {
+  if (!isTrustedRendererIpc(event)) return;
   for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send('desktop:reports-updated');
 });
 ipcMain.on('desktop:data-changed', (_event, payload = {}) => {
-  const domains = Array.isArray(payload.domains) ? [...new Set(payload.domains.map(String).filter(Boolean))] : [];
+  if (!isTrustedRendererIpc(_event)) return;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+  const allowedDomains = new Set(['sales', 'products', 'customers', 'expenses', 'suppliers', 'cash', 'settings', 'returns', 'inventory']);
+  const domains = Array.isArray(payload.domains)
+    ? [...new Set(payload.domains.filter(value => typeof value === 'string' && allowedDomains.has(value))]
+    : [];
   if (!domains.length) return;
   const message = { domains, at: Number(payload.meta?.at || Date.now()), source: payload.meta?.source || 'ui' };
   // The originating renderer already received the local CustomEvent; echoing
   // IPC back to it causes a duplicate refresh. Notify only other windows.
   for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed() && win.webContents !== _event.sender) win.webContents.send('desktop:data-changed', message);
 });
-ipcMain.on('desktop:confirm-app-close', () => {
+ipcMain.on('desktop:confirm-app-close', (event) => {
+  if (!isTrustedMainIpc(event)) return;
   appCloseApproved = true;
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.close();
   app.quit();
 });
 ipcMain.handle('desktop:focus-window', (event) => {
+  if (!isTrustedRendererIpc(event)) return false;
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win || win.isDestroyed()) return false;
   if (win.isMinimized()) win.restore();
@@ -763,8 +799,14 @@ ipcMain.handle('desktop:get-auth-token', (event) => {
   if (!isTrustedAuthIpc(event)) return '';
   return authToken;
 });
-ipcMain.handle('desktop:get-info', () => ({ platform: process.platform, arch: process.arch, version: app.getVersion(), isPackaged: app.isPackaged }));
-ipcMain.on('desktop:network-online', () => { void flushDesktopErrorQueue(); });
+ipcMain.handle('desktop:get-info', (event) => {
+  if (!isTrustedRendererIpc(event)) return null;
+  return { platform: process.platform, arch: process.arch, version: app.getVersion(), isPackaged: app.isPackaged };
+});
+ipcMain.on('desktop:network-online', (event) => {
+  if (!isTrustedRendererIpc(event)) return;
+  void flushDesktopErrorQueue();
+});
 ipcMain.handle('desktop:report-error', (event, report = {}) => {
   if (!isTrustedAuthIpc(event)) return { ok: false, error: 'Untrusted renderer' };
   reportDesktopError(
@@ -782,7 +824,8 @@ ipcMain.handle('desktop:report-error', (event, report = {}) => {
   return { ok: true, queued: true };
 });
 const posLayoutFile = () => path.join(app.getPath('userData'), 'pos-layout.json');
-ipcMain.handle('desktop:pos-layout-load', async () => {
+ipcMain.handle('desktop:pos-layout-load', async (event) => {
+  if (!isTrustedAuthIpc(event)) return {};
   try {
     const value = JSON.parse(await fs.promises.readFile(posLayoutFile(), 'utf8'));
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -793,7 +836,8 @@ ipcMain.handle('desktop:pos-layout-load', async () => {
   } catch { return {}; }
 });
 ipcMain.handle('desktop:pos-layout-save', async (_event, layout) => {
-  if (!layout || typeof layout !== 'object' || Array.isArray(layout)) throw new Error('Invalid POS layout');
+  if (!isTrustedAuthIpc(_event)) return false;
+  if (!layout || typeof layout !== 'object' || Array.isArray(layout) || Object.keys(layout).length > 20) return false;
   const safe = Object.fromEntries(Object.entries(layout).filter(([key, point]) =>
     ['posSearchSection', 'posCartSection', 'posFavoritesSection', 'posSideActions', 'posSaleDetails', 'posPriceBar', 'posCartTabs'].includes(key) &&
     point && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y))
@@ -804,6 +848,7 @@ ipcMain.handle('desktop:pos-layout-save', async (_event, layout) => {
 });
 
 ipcMain.handle('desktop:printers', async (event) => {
+  if (!isTrustedRendererIpc(event)) return [];
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win) return [];
   try {
@@ -816,7 +861,11 @@ ipcMain.handle('desktop:printers', async (event) => {
 });
 
 ipcMain.handle('desktop:print-thermal-html', async (event, payload = {}) => {
-  if (!payload || typeof payload.html !== 'string' || !payload.html.trim()) return { ok: false, error: 'محتوى الفاتورة غير صالح.' };
+  if (!isTrustedRendererIpc(event)) return { ok: false, error: 'Untrusted renderer' };
+  if (!payload || typeof payload !== 'object' || typeof payload.html !== 'string' || !payload.html.trim() || payload.html.length > 5_000_000) return { ok: false, error: 'محتوى الفاتورة غير صالح.' };
+  if (payload.copies !== undefined && (!Number.isInteger(Number(payload.copies)) || Number(payload.copies) < 1 || Number(payload.copies) > 20)) return { ok: false, error: 'عدد النسخ غير صالح.' };
+  if (payload.printWidthDots !== undefined && ![384, 576, 640, 832].includes(Number(payload.printWidthDots))) return { ok: false, error: 'عرض الطباعة غير صالح.' };
+  if (typeof payload.deviceName !== 'string' || !payload.deviceName.trim() || payload.deviceName.length > 256) return { ok: false, error: 'اسم الطابعة غير صالح.' };
   if (process.platform !== 'win32') return { ok: false, error: 'الطباعة الحرارية المباشرة متاحة على Windows فقط.' };
   const printerName = typeof payload.deviceName === 'string' ? payload.deviceName.trim() : '';
   if (!printerName || printerName === '__AUTO__') return { ok: false, error: 'اختر طابعة محددة قبل اختبار الطباعة المباشرة.' };
@@ -836,7 +885,9 @@ ipcMain.handle('desktop:print-thermal-html', async (event, payload = {}) => {
 });
 
 ipcMain.handle('desktop:print-html', async (event, payload = {}) => {
-  if (!payload || typeof payload.html !== 'string' || !payload.html.trim()) return { ok: false, error: 'محتوى الطباعة غير صالح.' };
+  if (!isTrustedRendererIpc(event)) return { ok: false, error: 'Untrusted renderer' };
+  if (!payload || typeof payload !== 'object' || typeof payload.html !== 'string' || !payload.html.trim() || payload.html.length > 10_000_000) return { ok: false, error: 'محتوى الطباعة غير صالح.' };
+  if (payload.copies !== undefined && (!Number.isInteger(Number(payload.copies)) || Number(payload.copies) < 1 || Number(payload.copies) > 20)) return { ok: false, error: 'عدد النسخ غير صالح.' };
   const sourceWindow = BrowserWindow.fromWebContents(event.sender);
   if (!sourceWindow) return { ok: false, error: 'نافذة البرنامج غير متاحة.' };
   const requestedDevice = typeof payload.deviceName === 'string' ? payload.deviceName.trim() : '';
@@ -940,7 +991,8 @@ const height = Math.max(
 });
 
 ipcMain.handle('desktop:save-pdf', async (event, payload = {}) => {
-  if (!payload || typeof payload.html !== 'string' || !payload.html.trim() || payload.html.length > 20_000_000) {
+  if (!isTrustedMainIpc(event)) return { ok: false, error: 'Untrusted renderer' };
+  if (!payload || typeof payload !== 'object' || typeof payload.html !== 'string' || !payload.html.trim() || payload.html.length > 10_000_000) {
     return { ok: false, error: 'محتوى ملف PDF غير صالح.' };
   }
   const sourceWindow = BrowserWindow.fromWebContents(event.sender);
@@ -985,9 +1037,21 @@ ipcMain.handle('desktop:save-pdf', async (event, payload = {}) => {
 });
 
 ipcMain.handle('desktop:open-path', async (_event, target) => {
-  if (typeof target !== 'string') return false;
-  await shell.openPath(target);
-  return true;
+  if (!isTrustedMainIpc(_event)) return false;
+  if (typeof target !== 'string' || !target.trim() || target.length > 2048 || /^(?:\\\\|\/\/)/.test(target)) return false;
+  try {
+    const resolved = path.resolve(target);
+    const roots = [app.getPath('userData'), app.getPath('documents'), app.getPath('downloads')];
+    const allowed = roots.some(root => {
+      const relative = path.relative(path.resolve(root), resolved);
+      return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+    });
+    if (!allowed || !fs.existsSync(resolved)) return false;
+    const stat = await fs.promises.stat(resolved);
+    if (!stat.isFile() && !stat.isDirectory()) return false;
+    const error = await shell.openPath(resolved);
+    return error ? false : true;
+  } catch { return false; }
 });
 
 app.on('web-contents-created', (_event, contents) => {\n  installWindowSecurityPolicy(contents);\n});\n\napp.whenReady().then(async () => {
