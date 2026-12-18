@@ -9,7 +9,8 @@ if (!sourceUrl) throw new Error('DATABASE_URL is required to create the sync tes
 const source = new URL(sourceUrl);
 const sourceDb = decodeURIComponent(source.pathname.slice(1));
 if (!sourceDb) throw new Error('DATABASE_URL must include a database name');
-const testDb = `${sourceDb}_test`;
+const testDb = process.env.TEST_SYNC_DATABASE_NAME || `${sourceDb}_sync_test`;
+if (!testDb.toLowerCase().endsWith('_test')) throw new Error('Refusing a sync test database name that does not end with _test');
 
 const admin = new URL(sourceUrl);
 admin.pathname = '/postgres';
