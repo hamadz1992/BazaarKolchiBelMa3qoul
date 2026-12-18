@@ -230,6 +230,73 @@ test('relay product create reconciles an existing stable product ID instead of f
   assert.equal(Number(saved.minimum_stock), 1);
 });
 
+
+test('offline-created product keeps its client UUID and can be sold after reconnect sync', async () => {
+  const offlineProductId = crypto.randomUUID();
+  const createOperationId = `${tag}-OFFLINE-PRODUCT-${crypto.randomBytes(3).toString('hex')}`;
+  const saleOperationId = `${tag}-OFFLINE-SALE-${crypto.randomBytes(3).toString('hex')}`;
+  let offlineSaleId;
+  try {
+    const productPayload = {
+      id: offlineProductId,
+      name: `${tag}-offline-product`,
+      barcode: `${tag}-offline-barcode`,
+      purchasePrice: 10,
+      salePrice: 80,
+      stock: 2,
+      minimumStock: 0,
+      active: true,
+    };
+    const created = await applySyncOperation({
+      deviceId: tag, operationId: createOperationId,
+      entityType: 'product', payload: productPayload, userId: null,
+    });
+    assert.equal(created.data.applied, true);
+    assert.equal(String(created.data.entityId), offlineProductId);
+
+    const savedProduct = (await query(
+      'SELECT id,current_stock,sale_price FROM products WHERE id=$1',
+      [offlineProductId]
+    )).rows[0];
+    assert.equal(String(savedProduct.id), offlineProductId);
+    assert.equal(Number(savedProduct.current_stock), 2);
+
+    const sold = await applySyncOperation({
+      deviceId: tag, operationId: saleOperationId,
+      entityType: 'sale', userId: null,
+      payload: {
+        items: [{ productId: offlineProductId, quantity: 1, price: 80, itemType: 'product' }],
+        paid: 80, discount: 0, paymentMethod: 'cash',
+      },
+    });
+    assert.equal(sold.data.applied, true);
+    offlineSaleId = sold.data.entityId;
+
+    const saleItem = (await query(
+      'SELECT product_id,quantity FROM sale_items WHERE sale_id=$1',
+      [offlineSaleId]
+    )).rows[0];
+    assert.equal(String(saleItem.product_id), offlineProductId);
+    assert.equal(Number(saleItem.quantity), 1);
+    const remainingStock = Number((await query(
+      'SELECT current_stock FROM products WHERE id=$1', [offlineProductId]
+    )).rows[0].current_stock);
+    assert.equal(remainingStock, 1);
+  } finally {
+    if (offlineSaleId) {
+      await query("DELETE FROM audit_logs WHERE entity_type='sale' AND entity_id=$1", [offlineSaleId]);
+      await query('DELETE FROM customer_payments WHERE source_sale_id=$1', [offlineSaleId]);
+      await query('DELETE FROM payments WHERE sale_id=$1', [offlineSaleId]);
+      await query('DELETE FROM sale_items WHERE sale_id=$1', [offlineSaleId]);
+      await query('DELETE FROM sale_revisions WHERE sale_id=$1', [offlineSaleId]);
+      await query('DELETE FROM sales WHERE id=$1', [offlineSaleId]);
+    }
+    await query('DELETE FROM sync_events WHERE device_id=$1 AND operation_id IN ($2,$3)', [tag, createOperationId, saleOperationId]);
+    await query('DELETE FROM stock_movements WHERE product_id=$1', [offlineProductId]);
+    await query('DELETE FROM products WHERE id=$1', [offlineProductId]);
+  }
+});
+
 test('relay credit sale remaps a colliding sale item ID without overwriting the earlier sale', async () => {
   const customer = (await query(`
     INSERT INTO customers(name,phone,address,note,active)
