@@ -178,21 +178,51 @@ function persistEncryptedAuthToken(token) {
   fs.writeFileSync(temporary, encrypted, { mode: 0o600 });
   fs.renameSync(temporary, file);
 }
+const posWindows = new Set();
+
+function isTrustedIpcSource(rawUrl, requirePos = false) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.username || parsed.password) return false;
+
+    if (isDev) {
+      if (
+        parsed.protocol !== 'http:' ||
+        parsed.origin !== 'http://127.0.0.1:5173' ||
+        parsed.pathname !== '/'
+      ) return false;
+    } else if (!isTrustedBazaarUrl(parsed.href) || parsed.protocol !== 'file:') {
+      return false;
+    }
+
+    return requirePos
+      ? parsed.searchParams.get('pos') === '1'
+      : parsed.searchParams.get('pos') !== '1';
+  } catch {
+    return false;
+  }
+}
+
 function isTrustedAuthIpc(event) {
   try {
-    if (!mainWindow || mainWindow.isDestroyed()) return false;
-    if (!event?.sender || event.sender.isDestroyed()) return false;
-    if (event.senderFrame !== event.sender.mainFrame) return false;
+    const sender = event?.sender;
+    if (!sender || sender.isDestroyed()) return false;
+    if (!event.senderFrame || event.senderFrame !== sender.mainFrame) return false;
 
-    const mainUrl = new URL(mainWindow.webContents.getURL());
-    const senderUrl = new URL(event.senderFrame.url);
+    const senderWindow = BrowserWindow.fromWebContents(sender);
+    if (!senderWindow || senderWindow.isDestroyed()) return false;
 
-    // Only the main application page and its same-origin POS window.
-    return senderUrl.protocol === mainUrl.protocol &&
-      senderUrl.host === mainUrl.host &&
-      senderUrl.pathname === mainUrl.pathname;
+    if (senderWindow === mainWindow) {
+      return isTrustedIpcSource(event.senderFrame.url, false);
+    }
+
+    if (posWindows.has(senderWindow)) {
+      return isTrustedIpcSource(event.senderFrame.url, true);
+    }
+
+    return false;
   } catch (error) {
-    console.error('[desktop-auth] IPC origin validation failed:', error?.message || error);
+    console.error('[desktop-auth] IPC source validation failed:', error?.message || error);
     return false;
   }
 }
@@ -535,6 +565,14 @@ function openExternalUrl(rawUrl) {
 }
 
 function installWindowSecurityPolicy(contents) {
+  contents.on('did-create-window', (childWindow, details = {}) => {
+    if (!isTrustedIpcSource(details.url, true)) {
+      childWindow.close();
+      return;
+    }
+    posWindows.add(childWindow);
+    childWindow.once('closed', () => posWindows.delete(childWindow));
+  });
   contents.on('will-navigate', (event, detailsOrUrl) => {
     const url = typeof detailsOrUrl === 'string' ? detailsOrUrl : detailsOrUrl?.url;
     if (isTrustedBazaarUrl(url)) return;
