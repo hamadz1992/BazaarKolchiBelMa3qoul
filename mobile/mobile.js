@@ -537,7 +537,7 @@ function renderOnline(){
   if($('connectionModeLabel')) $('connectionModeLabel').textContent=`الوضع: ${connectionMode()==='auto'?'تلقائي':connectionMode()==='local'?'محلي':connectionMode()==='wifi'?'Wi-Fi':'سحابي'}`;
 }
 async function renderQueue(){
-  const active=await all('queue'),held=await all('heldQueue'),attention=await all('needsAttentionQueue'),completed=await all('completedQueue'),count=$('queueCount');
+  const active=await all('queue'),held=await all('heldQueue'),attention=await all('needsAttentionQueue'),completed=(await all('completedQueue')).filter(row=>sameQueueScope({accountId:row.accountId,installationId:row.installationId,storeId:row.storeId},state.queueScope)),count=$('queueCount');
   if(count)count.textContent=String(active.length);
   if(count?.parentElement){
     let button=$('exportHeldQueueBtn');if(!button){button=document.createElement('button');button.id='exportHeldQueueBtn';button.type='button';button.className='secondary';button.style.marginInlineStart='8px';button.onclick=()=>void exportHeldQueue();count.parentElement.appendChild(button);}
