@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {Download,Upload,Database,Clock,ShieldCheck,RefreshCw,Save,Plus,Trash2,FolderOpen,RotateCcw} from 'lucide-react';
+import {Download,Upload,Database,Clock,RefreshCw,Save,Plus,Trash2,FolderOpen,RotateCcw} from 'lucide-react';
 import {api} from './api-client.js';
 import './backup.css';
 
@@ -51,11 +51,6 @@ export default function BackupView(){
   return <div className="backupView">
     <div className="backupHeader"><h1><Database/> النسخ الاحتياطي</h1><p>نسخ PostgreSQL حقيقية محفوظة تلقائيًا داخل مجلد النسخ الاحتياطية في الجهاز.</p></div>
     <div className="backupGrid">
-      <section className="backupCard primary">
-        <div className="backupIcon"><ShieldCheck/></div>
-        <div><h2>النسخة الاحتياطية</h2><p>يمكنك إنشاء نسخة فورًا، أو الاعتماد على الجدول التلقائي أدناه.</p></div>
-      </section>
-
       <section className="backupCard backupHistory">
         <div className="backupCardHead"><Database/><div><h2>النسخ الاحتياطية المتاحة</h2><strong>{info.files?.length||0} نسخة محفوظة</strong></div></div>
         {latest ? <div className="latestBackupInfo">
