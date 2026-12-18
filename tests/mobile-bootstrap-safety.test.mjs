@@ -30,7 +30,7 @@ test('full bootstrap stores and cursor are committed in one IndexedDB transactio
 });
 
 test('local mobile bootstrap calls the incremental change reader for since cursors', () => {
-  assert.match(index, /const changes=await getMobileChanges\(\{since,can,userId:u\.id\}\)/);
+  assert.match(index, /const changes=await getMobileChanges\(\{since,can,userId:u\.id,deviceId:pendingDeviceId,pendingOperationIds\}\)/);
   assert.match(mobileSync, /const fullSyncRequired=truncated\|\|ledgerChange/);
   assert.doesNotMatch(index, /if\(since\)return sendJson\(res,200,\{ok:true,data:\{mode:'incremental',fullSyncRequired:true/);
 });
