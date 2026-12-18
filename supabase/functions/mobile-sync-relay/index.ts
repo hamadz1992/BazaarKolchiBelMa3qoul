@@ -712,11 +712,20 @@ async function cloudBootstrap(req: Request) {
     .map(value => value.trim()).filter(value => value && value.length <= 160))].slice(0, 200);
   let appliedOperationIds: string[] = [];
   if (pendingDeviceId.length > 0 && pendingDeviceId.length <= 120 && pendingOperationIds.length > 0) {
-    const { data: appliedRows, error: appliedError } = await db.from("sync_events")
-      .select("operation_id").eq("store_id", session.store_id).eq("device_id", pendingDeviceId)
-      .in("operation_id", pendingOperationIds).eq("status", "applied");
-    if (appliedError) return json(503, { ok: false, error: "تعذر التحقق من العمليات المعلقة للهاتف." });
-    appliedOperationIds = (appliedRows || []).map((row: Record<string, unknown>) => String(row.operation_id));
+    // The Windows acknowledgement is a contiguous applied sequence, not a
+    // per-event status update. Only IDs at or below that durable high-water
+    // mark are safe to remove from the phone's pending overlay.
+    const { data: appliedState, error: appliedStateError } = await db.from("cloud_store_sync_state")
+      .select("last_applied_sequence").eq("store_id", session.store_id).maybeSingle();
+    if (appliedStateError) return json(503, { ok: false, error: "تعذر قراءة مؤشر تطبيق مزامنة Windows." });
+    const appliedThrough = Math.max(0, Number(appliedState?.last_applied_sequence || 0));
+    if (appliedThrough > 0) {
+      const { data: appliedRows, error: appliedError } = await db.from("sync_events")
+        .select("operation_id").eq("store_id", session.store_id).eq("device_id", pendingDeviceId)
+        .in("operation_id", pendingOperationIds).lte("sequence", appliedThrough);
+      if (appliedError) return json(503, { ok: false, error: "تعذر التحقق من العمليات المعلقة للهاتف." });
+      appliedOperationIds = (appliedRows || []).map((row: Record<string, unknown>) => String(row.operation_id));
+    }
   }
   // A client that already holds this snapshot gets a tiny answer; the payload is not read.
   const known = requestUrl.searchParams.get("known");
