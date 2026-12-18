@@ -399,8 +399,15 @@ async function retryQueueOperation(id){
 async function syncQueue(silent=false){
   if(syncQueueInFlight)return syncQueueInFlight;
   syncQueueInFlight=(async()=>{
+  const queueReport=async(succeeded,failed=0,blocked=false)=>{
+    const [pendingRows,attentionRows]=await Promise.all([all('queue'),all('needsAttentionQueue')]);
+    return {succeeded,failed,remaining:pendingRows.length,needsAttention:attentionRows.length,pending:pendingRows.length,blocked};
+  };
   const scope=state.queueScope;
-  if(!token()||!state.user?.id||!scope||String(state.user.id)!==String(scope.accountId)){if(!silent)setStatus('هوية الحساب غير مطابقة للطابور؛ لم تُرسل أي عملية.','warn',{autoHide:false});return 0;}
+  if(!token()||!state.user?.id||!scope||String(state.user.id)!==String(scope.accountId)){
+    if(!silent)setStatus('هوية الحساب غير مطابقة للطابور؛ لم تُرسل أي عملية.','warn',{autoHide:false});
+    return queueReport(0,0,true);
+  }
   await reconcileQueueScope(scope);
   const allRows=await all('queue');
   // Upgrade product operations created by older app versions before any sale
@@ -434,7 +441,7 @@ async function syncQueue(silent=false){
     state.products=await all('products');
   }
   const rows=allRows.filter(row=>queueRetryDue(row));
-  if(!rows.length){renderQueue();return 0;}
+  if(!rows.length){renderQueue();return queueReport(0,0);}
   // Product creates must be attempted before sales; a sale referencing a
   // still-pending product is held in the queue until that create succeeds.
   rows.sort((a,b)=>{
@@ -442,7 +449,7 @@ async function syncQueue(silent=false){
     return priority||new Date(a.createdAt)-new Date(b.createdAt);
   });
   const pendingProductIds=new Set(allRows.filter(r=>r.entityType==='product'&&r.payload?.id).map(r=>String(r.payload.id)));
-  let ok=0;
+  let ok=0,failed=0;
   for(const row of rows){
     if(row.entityType==='sale'){
       const dependencies=(row.payload?.items||[]).filter(item=>item?.itemType!=='direct_amount'&&item?.isDirectAmount!==true).map(item=>String(item.productId||item.id||''));
@@ -468,6 +475,7 @@ async function syncQueue(silent=false){
       if(result?.applied||result?.duplicate){await completeQueueOperation(sending);if(row.entityType==='product'&&row.payload?.id)pendingProductIds.delete(String(row.payload.id));ok++;}
       else throw new Error(result?.message||result?.error||'لم يؤكد الخادم قبول العملية؛ ستتم إعادة المحاولة لاحقًا.');
     }catch(e){
+      failed++;
       if(queueErrorRetryable(e)){
         await recordQueueFailure(row,e);
         if(!silent)setStatus(`تعذر مزامنة ${row.entityType==='customer_payment'?'دفعة الدين':'العملية'}؛ ستُعاد المحاولة: ${e.message}`,'warn');
@@ -479,15 +487,27 @@ async function syncQueue(silent=false){
       continue;
     }
   }
-  if(ok) await bootstrap(false,silent);
+  if(ok) await bootstrap(false,true);
   renderQueue();
-  return ok;
+  return queueReport(ok,failed);
   })();
   try{return await syncQueueInFlight}finally{syncQueueInFlight=null}
 }
 async function syncNow(){
   if(!navigator.onLine)return setStatus('لا يوجد اتصال بالإنترنت. ستتم المزامنة تلقائيًا عند عودته.','warn');
-  await syncQueue(false);if(navigator.onLine)await bootstrap(false,true);renderAll();setStatus('تم','ok',{action:true})
+  setStatus('جارٍ مزامنة العمليات…','info');
+  const report=await syncQueue(true);
+  if(navigator.onLine)await bootstrap(false,true);
+  renderAll();
+  if(report.blocked){
+    setStatus('توقفت المزامنة: تعذر التحقق من هوية الحساب والمتجر.','warn',{autoHide:false});
+  }else if(report.remaining===0&&report.needsAttention===0&&report.failed===0){
+    setStatus(`تمت المزامنة بنجاح: ${report.succeeded} عملية.`,'ok',{action:true});
+  }else{
+    const message=`نتيجة المزامنة: تمت ${report.succeeded} · فشلت ${report.failed} · معلقة ${report.pending} · تحتاج تدخلاً ${report.needsAttention}.`;
+    setStatus(message,'warn',{autoHide:false});
+  }
+  return report;
 }
 
 function renderAll(){
