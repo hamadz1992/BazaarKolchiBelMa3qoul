@@ -3,13 +3,25 @@ import { listSales } from './sales.mjs';
 import { listDebtors } from './customers.mjs';
 import { getSettings } from './settings.mjs';
 
+export async function getAppliedMobileOperationIds({deviceId,operationIds=[]}={}){
+  const device=String(deviceId||'').trim();
+  const ids=[...new Set((Array.isArray(operationIds)?operationIds:[])
+    .map(value=>String(value||'').trim()).filter(value=>value&&value.length<=160))].slice(0,200);
+  if(!device||device.length>120||!ids.length)return [];
+  const result=await query(`
+    SELECT operation_id FROM sync_events
+    WHERE device_id=$1 AND operation_id=ANY($2::text[]) AND status='applied'
+  `,[device,ids]);
+  return result.rows.map(row=>String(row.operation_id));
+}
+
 function validSince(value){
   if(!value) return null;
   const d=new Date(value);
   return Number.isFinite(d.getTime()) ? d.toISOString() : null;
 }
 
-export async function getMobileChanges({ since, limit = 1000, can, userId }) {
+export async function getMobileChanges({ since, limit = 1000, can, userId, deviceId, pendingOperationIds=[] }) {
   const cursor=validSince(since);
   if(!cursor) return { mode:'incremental', fullSyncRequired:true, fullSyncReason:'invalid_cursor', serverTime:new Date().toISOString() };
 
@@ -97,10 +109,11 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
   const truncated = [products,customers,expenses,sales,categories,units,favorites,productBarcodes,inventoryMovements,cashMovements,cashSessions,payments].some(rows => Array.isArray(rows) && rows.length >= max);
   const debtorsChanged=Boolean(sales.length||ledgerChange);
   const debtors=debtorsChanged && can('reports.view') ? await listDebtors() : null;
+  const appliedOperationIds=await getAppliedMobileOperationIds({deviceId,operationIds:pendingOperationIds});
 
   // These supplementary ledgers do not yet expose complete row-level
   // tombstones in this timestamp protocol. Fall back only when one of them
   // actually changed; unchanged polling requests remain incremental.
   const fullSyncRequired=truncated||ledgerChange;
-  return {mode:'incremental',fullSyncRequired,fullSyncReason:truncated?'collection_limit':ledgerChange?'supplemental_ledger_change':null,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,categories,units,favorites,productBarcodes,settings,inventoryMovements,cashMovements,cashSessions,payments,paymentSaleIds,debtors,debtorsChanged};
+  return {mode:'incremental',fullSyncRequired,fullSyncReason:truncated?'collection_limit':ledgerChange?'supplemental_ledger_change':null,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,categories,units,favorites,productBarcodes,settings,inventoryMovements,cashMovements,cashSessions,payments,paymentSaleIds,debtors,debtorsChanged,appliedOperationIds};
 }
