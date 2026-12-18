@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {Settings,Store,ReceiptText,Save,RefreshCw,History,RotateCcw,Warehouse,Monitor,MapPin} from 'lucide-react';
 import './settings.css';
 import BackupView from './BackupView.jsx';
+import DiagnosticsPanel from './DiagnosticsPanel.jsx';
 import {api,apiEnabled} from './api-client.js';
 
 const defaults={
@@ -249,6 +250,7 @@ export default function SettingsView(){
     </div>
 
     <div className={"settingsActions " + (activeSection==="shop" ? "isActive" : "")}><button type="button" onClick={save} disabled={saving}><Save size={18}/>{saving?'جاري الحفظ...':'حفظ الإعدادات'}</button>{msg&&<span>{msg}</span>}</div>
+    <div className={"settingsDiagnosticsWrap " + (activeSection==="backup" ? "isActive" : "")}><DiagnosticsPanel/></div>
     <div className={"settingsBackupSection " + (activeSection==="backup" ? "isActive" : "")}><BackupView/></div>
   </div>;
 }
