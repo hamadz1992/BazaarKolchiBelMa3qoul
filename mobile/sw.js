@@ -50,10 +50,9 @@ self.addEventListener('fetch', event => {
 
   event.respondWith(
     fetch(request)
-      .then(response => {
+      .then(async response => {
         if (response.ok && response.type === 'basic') {
-          const copy = response.clone();
-          event.waitUntil(caches.open(CACHE).then(cache => cache.put(request, copy)));
+          await caches.open(CACHE).then(cache => cache.put(request, response.clone()));
         }
         return response;
       })
