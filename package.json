@@ -1,7 +1,7 @@
 {
     "name": "bazaar-kolchi-belma3qoul",
     "private": true,
-    "version": "0.5.16",
+    "version": "0.6.0",
     "type": "module",
     "main": "electron/main.cjs",
     "scripts": {
@@ -130,7 +130,11 @@
         "electronDist": "node_modules/electron/dist"
     },
     "allowScripts": {
-        "electron@43.9.2": true
+        "electron@43.9.2": true,
+        "esbuild@0.25.12": true,
+        "protobufjs@7.6.6": true,
+        "electron-winstaller": false,
+        "@firebase/util@1.15.3": true
     },
     "overrides": {
         "tar": "8.1.8"

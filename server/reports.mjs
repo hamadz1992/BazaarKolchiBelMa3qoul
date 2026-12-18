@@ -52,7 +52,7 @@ export async function dashboard(from, to) {
     SELECT c.id,
       GREATEST(
       COALESCE(SUM(CASE WHEN s.status <> 'cancelled' THEN GREATEST(
-        s.total-s.paid-COALESCE((SELECT SUM(r.debt_reduction) FROM returns r WHERE r.sale_id=s.id),0),0
+        s.total-s.paid-COALESCE((SELECT SUM(CASE WHEN r.refund_method IS NULL THEN r.total ELSE COALESCE(r.debt_reduction,0) END) FROM returns r WHERE r.sale_id=s.id),0),0
       ) ELSE 0 END),0)
       - COALESCE((SELECT SUM(cp.amount) FROM customer_payments cp WHERE cp.customer_id=c.id),0),
       0
@@ -149,7 +149,7 @@ export async function dailySales(from, to) {
       COUNT(*)::int AS count,
       COALESCE(SUM(s.total-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0)),0) AS total,
       COALESCE(SUM(s.paid),0) AS paid,
-      COALESCE(SUM(GREATEST(s.total-s.paid-COALESCE((SELECT SUM(r.debt_reduction) FROM returns r WHERE r.sale_id=s.id),0),0)),0) AS debt,
+      COALESCE(SUM(GREATEST(s.total-s.paid-COALESCE((SELECT SUM(CASE WHEN r.refund_method IS NULL THEN r.total ELSE COALESCE(r.debt_reduction,0) END) FROM returns r WHERE r.sale_id=s.id),0),0)),0) AS debt,
       COALESCE(SUM((SELECT COALESCE(SUM(si.purchase_price*(si.quantity-COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0))),0) FROM sale_items si WHERE si.sale_id=s.id AND si.item_type='product')),0) AS cost
     FROM sales s
     ${where}
@@ -180,7 +180,7 @@ export async function debtorSummary(limit=10) {
     SELECT c.id, c.name,
       GREATEST(
       COALESCE(SUM(CASE WHEN s.status <> 'cancelled' THEN GREATEST(
-        s.total-s.paid-COALESCE((SELECT SUM(r.debt_reduction) FROM returns r WHERE r.sale_id=s.id),0),0
+        s.total-s.paid-COALESCE((SELECT SUM(CASE WHEN r.refund_method IS NULL THEN r.total ELSE COALESCE(r.debt_reduction,0) END) FROM returns r WHERE r.sale_id=s.id),0),0
       ) ELSE 0 END),0)
       - COALESCE((SELECT SUM(cp.amount) FROM customer_payments cp WHERE cp.customer_id=c.id),0),
       0
@@ -190,7 +190,7 @@ export async function debtorSummary(limit=10) {
     WHERE c.active=true AND c.is_default=false
     GROUP BY c.id, c.name
     HAVING (
-      COALESCE(SUM(CASE WHEN s.status <> 'cancelled' THEN GREATEST(s.total-s.paid-COALESCE((SELECT SUM(r.debt_reduction) FROM returns r WHERE r.sale_id=s.id),0),0) ELSE 0 END),0)
+      COALESCE(SUM(CASE WHEN s.status <> 'cancelled' THEN GREATEST(s.total-s.paid-COALESCE((SELECT SUM(CASE WHEN r.refund_method IS NULL THEN r.total ELSE COALESCE(r.debt_reduction,0) END) FROM returns r WHERE r.sale_id=s.id),0),0) ELSE 0 END),0)
       - COALESCE((SELECT SUM(cp.amount) FROM customer_payments cp WHERE cp.customer_id=c.id),0)
     ) > 0
     ORDER BY balance DESC

@@ -228,7 +228,7 @@ export async function listSales({ limit = 100, from = null, to = null, search = 
   const result = await query(`
     WITH sale_base AS (
       SELECT s.*,COALESCE(c.name,'زبون') customer_name,COALESCE(c.is_default,true) customer_is_default,
-        GREATEST(s.total-s.paid-COALESCE((SELECT SUM(r.debt_reduction) FROM returns r WHERE r.sale_id=s.id),0),0) outstanding
+        GREATEST(s.total-s.paid-COALESCE((SELECT SUM(CASE WHEN r.refund_method IS NULL THEN r.total ELSE COALESCE(r.debt_reduction,0) END) FROM returns r WHERE r.sale_id=s.id),0),0) outstanding
       FROM sales s LEFT JOIN customers c ON c.id=s.customer_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ),
@@ -238,14 +238,14 @@ export async function listSales({ limit = 100, from = null, to = null, search = 
     )
     SELECT sb.*,
       CASE WHEN sb.customer_id IS NULL OR sb.customer_is_default THEN 0 ELSE GREATEST(
-        COALESCE((SELECT SUM(GREATEST(s2.total-s2.paid-COALESCE((SELECT SUM(r2.debt_reduction) FROM returns r2 WHERE r2.sale_id=s2.id),0),0))
+        COALESCE((SELECT SUM(GREATEST(s2.total-s2.paid-COALESCE((SELECT SUM(CASE WHEN r2.refund_method IS NULL THEN r2.total ELSE COALESCE(r2.debt_reduction,0) END) FROM returns r2 WHERE r2.sale_id=s2.id),0),0))
                   FROM sales s2 WHERE s2.customer_id=sb.customer_id AND s2.status<>'cancelled'),0)
         -COALESCE(cpt.total_paid,0),0
       ) END AS customer_total_debt,
       CASE WHEN sb.customer_id IS NULL OR sb.customer_is_default THEN 0 ELSE GREATEST(
         sb.outstanding-
         GREATEST(LEAST(
-          COALESCE(cpt.total_paid,0)-COALESCE((SELECT SUM(GREATEST(s2.total-s2.paid-COALESCE((SELECT SUM(r2.debt_reduction) FROM returns r2 WHERE r2.sale_id=s2.id),0),0))
+          COALESCE(cpt.total_paid,0)-COALESCE((SELECT SUM(GREATEST(s2.total-s2.paid-COALESCE((SELECT SUM(CASE WHEN r2.refund_method IS NULL THEN r2.total ELSE COALESCE(r2.debt_reduction,0) END) FROM returns r2 WHERE r2.sale_id=s2.id),0),0))
                                                 FROM sales s2
                                                 WHERE s2.customer_id=sb.customer_id AND s2.status<>'cancelled'
                                                   AND (s2.created_at<sb.created_at OR (s2.created_at=sb.created_at AND s2.id<sb.id))),0),

@@ -153,7 +153,64 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
     assert.equal(Number(await getCustomerBalanceTx({ query }, debtCustomer)), 50);
   });
 
-  test('inventory concurrency allows only one sale when stock is one', async () => {
+  test('historical returns remain unchanged and preserve the old customer debt calculation', async () => {
+  await query('UPDATE products SET current_stock=2, updated_at=now() WHERE id=$1', [productId]);
+
+  const customer = (await query(
+    'INSERT INTO customers(name,phone,is_default,active) VALUES($1,$2,false,true) RETURNING id',
+    [`${tag}-historical-return`, `${tag}-historical-return-phone`]
+  )).rows[0];
+  customerIds.push(customer.id);
+
+  const sale = await createSale({
+    invoiceNumber: `${tag}-HISTORICAL-RETURN`,
+    customerId: customer.id,
+    items: [{ productId, quantity: 1, price: 100, itemType: 'product' }],
+    paid: 0,
+    discount: 0,
+    paymentMethod: 'credit',
+    userId: null
+  });
+  saleIds.push(sale.id);
+
+  const legacyReturn = (await query(`
+    INSERT INTO returns(sale_id,customer_id,total,reason)
+    VALUES($1,$2,30,'historical return')
+    RETURNING id
+  `, [sale.id, customer.id])).rows[0];
+  returnIds.push(legacyReturn.id);
+
+  const payment = await addCustomerPayment(customer.id, 40, 'historical return test', null);
+  assert(payment.id);
+
+  // Old behavior: 100 invoice debt - 30 old return - 40 customer payment = 30.
+  assert.equal(Number(await getCustomerBalanceTx({ query }, customer.id)), 30);
+
+  const details = await customerDetails(customer.id);
+  const ledgerSale = details.sales.find(row => row.id === sale.id);
+
+  assert.equal(Number(ledgerSale.debt_reduction_total), 30);
+  assert.equal(Number(ledgerSale.refunded_total), 0);
+  assert.equal(Number(ledgerSale.remaining), 30);
+
+  const allocation = Number((await query(`
+    SELECT COALESCE(SUM(amount),0) AS amount
+    FROM customer_payment_allocations
+    WHERE customer_payment_id=$1 AND sale_id=$2
+  `, [payment.id, sale.id])).rows[0].amount);
+
+  assert.equal(allocation, 40);
+
+  const storedReturn = (await query(`
+    SELECT debt_reduction,refund_amount,refund_method
+    FROM returns WHERE id=$1
+  `, [legacyReturn.id])).rows[0];
+
+  assert.equal(storedReturn.debt_reduction, null);
+  assert.equal(storedReturn.refund_amount, null);
+  assert.equal(storedReturn.refund_method, null);
+});
+test('inventory concurrency allows only one sale when stock is one', async () => {
     const row = (await query(`
       UPDATE products SET current_stock=1, updated_at=now() WHERE id=$1 RETURNING id
     `, [productId])).rows[0];
