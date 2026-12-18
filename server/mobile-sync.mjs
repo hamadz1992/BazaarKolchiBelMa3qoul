@@ -38,8 +38,34 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
     can('customers.view') ? query(`
       SELECT EXISTS(
         SELECT 1 FROM audit_logs
-        WHERE entity_type IN ('customer_payment','return')
+        WHERE entity_type IN (
+          'return','customer_payment','payment','cash_movement','cash_session',
+          'supplier','supplier_debt','supplier_payment','category','unit','favorite',
+          'inventory_adjustment','sale_revision','product_barcode'
+        )
           AND created_at>$1 AND created_at<=$2
+        UNION ALL
+        SELECT 1 FROM payments WHERE created_at>$1 AND created_at<=$2
+        UNION ALL
+        SELECT 1 FROM returns WHERE created_at>$1 AND created_at<=$2
+        UNION ALL
+        SELECT 1 FROM customer_payments WHERE created_at>$1 AND created_at<=$2
+        UNION ALL
+        SELECT 1 FROM stock_movements WHERE created_at>$1 AND created_at<=$2
+        UNION ALL
+        SELECT 1 FROM cash_movements WHERE created_at>$1 AND created_at<=$2
+        UNION ALL
+        SELECT 1 FROM cash_sessions WHERE opened_at>$1 AND opened_at<=$2
+        UNION ALL
+        SELECT 1 FROM suppliers WHERE created_at>$1 AND created_at<=$2
+        UNION ALL
+        SELECT 1 FROM supplier_debts WHERE created_at>$1 AND created_at<=$2
+        UNION ALL
+        SELECT 1 FROM supplier_payments WHERE created_at>$1 AND created_at<=$2
+        UNION ALL
+        SELECT 1 FROM sale_revisions WHERE changed_at>$1 AND changed_at<=$2
+        UNION ALL
+        SELECT 1 FROM product_barcodes WHERE created_at>$1 AND created_at<=$2
       ) AS changed
     `,[cursor,to]).then(r=>Boolean(r.rows[0]?.changed)) : false,
   ]);
@@ -48,9 +74,9 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
   const debtorsChanged=Boolean(sales.length||ledgerChange);
   const debtors=debtorsChanged && can('reports.view') ? await listDebtors() : null;
 
-  // Payment and return records can be edited or deleted. The incremental
-  // payload has no tombstones or complete ledger records, so never advance its
-  // cursor past such an audit event: the client must bootstrap a full snapshot.
+  // These supplementary ledgers do not yet expose complete row-level
+  // tombstones in this timestamp protocol. Fall back only when one of them
+  // actually changed; unchanged polling requests remain incremental.
   const fullSyncRequired=truncated||ledgerChange;
   return {mode:'incremental',fullSyncRequired,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,debtors,debtorsChanged};
 }
