@@ -94,8 +94,15 @@ function Invoke-Psql {
 
 try {
     New-Item -ItemType Directory -Force -Path $base | Out-Null
-    # Lock down the containing directory before reading or writing any secrets.
+    # Lock down the containing directory and any existing secret files
+    # before reading them, so legacy permissive file ACLs are removed too.
     Set-PrivateAcl -Path $base -Directory
+    if (Test-Path -LiteralPath $configFile) {
+        Set-PrivateAcl $configFile
+    }
+    if (Test-Path -LiteralPath $secretFile) {
+        Set-PrivateAcl $secretFile
+    }
 
     Write-Step 'Searching for PostgreSQL service...'
 
