@@ -423,6 +423,7 @@ async function syncQueue(silent=false){
         }
       }
       if(result?.applied||result?.duplicate){await del('queue',row.id);if(row.entityType==='product'&&row.payload?.id)pendingProductIds.delete(String(row.payload.id));ok++;}
+      else throw new Error(result?.message||result?.error||'لم يؤكد الخادم قبول العملية؛ ستتم إعادة المحاولة لاحقًا.');
     }catch(e){
       await recordQueueFailure(row,e);
       if(!silent)setStatus(`تعذر مزامنة ${row.entityType==='customer_payment'?'دفعة الدين':'العملية'}: ${e.message}`,'warn');
