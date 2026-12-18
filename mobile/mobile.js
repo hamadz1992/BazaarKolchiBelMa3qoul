@@ -337,13 +337,32 @@ async function enqueue(entityType,payload){
   const row={id:uid(),entityType,payload,createdAt:new Date().toISOString(),deviceId:deviceId(),accountId:String(scope.accountId),installationId:String(scope.installationId),storeId:String(scope.storeId)};
   await put('queue',row); return row;
 }
+const QUEUE_RETRY_BASE_MS=2000;
+const QUEUE_RETRY_MAX_MS=15*60*1000;
+function queueRetryDelay(attempts){
+  const exponent=Math.max(0,Math.min(20,Number(attempts||1)-1));
+  const ceiling=Math.min(QUEUE_RETRY_MAX_MS,QUEUE_RETRY_BASE_MS*(2**exponent));
+  return Math.max(1000,Math.round(ceiling*(0.75+Math.random()*0.5)));
+}
+function queueRetryDue(row,now=Date.now()){
+  const next=Date.parse(row?.nextRetryAt||'');
+  return !Number.isFinite(next)||next<=now;
+}
+async function recordQueueFailure(row,error){
+  const attempts=Math.max(0,Number(row.attempts)||0)+1;
+  const delay=queueRetryDelay(attempts);
+  const updated={...row,attempts,lastAttemptAt:new Date().toISOString(),nextRetryAt:new Date(Date.now()+delay).toISOString(),lastError:String(error?.message||error||'Unknown sync error').slice(0,1000)};
+  await put('queue',updated);
+  return updated;
+}
 async function syncQueue(silent=false){
   if(syncQueueInFlight)return syncQueueInFlight;
   syncQueueInFlight=(async()=>{
   const scope=state.queueScope;
   if(!token()||!state.user?.id||!scope||String(state.user.id)!==String(scope.accountId)){if(!silent)setStatus('هوية الحساب غير مطابقة للطابور؛ لم تُرسل أي عملية.','warn',{autoHide:false});return 0;}
   await reconcileQueueScope(scope);
-  const rows=await all('queue');
+  const rows=(await all('queue')).filter(row=>queueRetryDue(row));
+  if(!rows.length){renderQueue();return 0;}
   // Upgrade product operations created by older app versions before any sale
   // can reference their former local-{operationId{'}'} IDs.
   const legacyProductIds=new Map();
@@ -404,8 +423,9 @@ async function syncQueue(silent=false){
       }
       if(result?.applied||result?.duplicate){await del('queue',row.id);if(row.entityType==='product'&&row.payload?.id)pendingProductIds.delete(String(row.payload.id));ok++;}
     }catch(e){
+      await recordQueueFailure(row,e);
       if(!silent)setStatus(`تعذر مزامنة ${row.entityType==='customer_payment'?'دفعة الدين':'العملية'}: ${e.message}`,'warn');
-      // Keep this operation queued, but continue with the remaining operations.
+      // Keep the operation with a scheduled retry; unrelated queue items continue.
       continue;
     }
   }
@@ -1068,6 +1088,7 @@ async function initMobile(){
       setInterval(async()=>{
         if(!document.hidden && navigator.onLine && token()){
           try{
+            await syncQueue(true);
             await bootstrap(false,true);
             // Never rebuild the whole UI while the payment dialog is being edited.
             // Rebuilding it every 5 seconds was resetting the customer selector.
@@ -1079,6 +1100,7 @@ async function initMobile(){
       document.addEventListener('visibilitychange',async()=>{
         if(!document.hidden && navigator.onLine && token()){
           try{
+            await syncQueue(true);
             await bootstrap(false,true);
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
@@ -1088,6 +1110,7 @@ async function initMobile(){
       window.addEventListener('focus',async()=>{
         if(navigator.onLine && token()){
           try{
+            await syncQueue(true);
             await bootstrap(false,true);
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
