@@ -14,7 +14,17 @@ if(!normalized.length){const e=new Error('يجب تحديد كمية مرتجع�
 const priorDebtReduction=Number((await c.query(`SELECT COALESCE(SUM(debt_reduction),0) AS total FROM returns WHERE sale_id=$1`,[saleId])).rows[0]?.total||0);
 const customerIsDefault=saleRow.customer_id?Boolean((await c.query('SELECT is_default FROM customers WHERE id=$1',[saleRow.customer_id])).rows[0]?.is_default):true;
 const initialDebt=saleRow.customer_id&&!customerIsDefault?Math.max(0,Number(saleRow.total||0)-Number(saleRow.paid||0)):0;
-const outstandingBefore=Math.max(0,initialDebt-priorDebtReduction);
+let allocatedPayments=0;
+if(saleRow.customer_id&&!customerIsDefault){
+  // Refresh FIFO allocations before deciding how much invoice debt still exists.
+  await rebalanceCustomerPaymentsTx(c,saleRow.customer_id);
+  allocatedPayments=Number((await c.query(`
+    SELECT COALESCE(SUM(amount),0) AS total
+    FROM customer_payment_allocations
+    WHERE sale_id=$1
+  `,[saleId])).rows[0]?.total||0);
+}
+const outstandingBefore=Math.max(0,initialDebt-priorDebtReduction-allocatedPayments);
 const debtReduction=method==='legacy'?0:Number(Math.min(total,outstandingBefore).toFixed(2));
 const refundAmount=method==='legacy'?total:Number(Math.max(0,total-debtReduction).toFixed(2));
 if(method==='customer_balance'&&(!saleRow.customer_id||customerIsDefault||debtReduction+0.009<total)) throw Object.assign(new Error('لا يمكن تحويل هذا المرتجع إلى رصيد عميل؛ لا يوجد دين كافٍ لتخفيضه.'),{statusCode:409});
