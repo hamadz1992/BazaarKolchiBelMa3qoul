@@ -31,7 +31,9 @@ ALTER TABLE public.cloud_install_enrollment_attempts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.cloud_install_enrollment_attempts FROM anon, authenticated;
 GRANT ALL ON TABLE public.cloud_install_enrollment_attempts TO service_role;
 
-CREATE OR REPLACE FUNCTION public.enroll_cloud_installation(
+DROP FUNCTION IF EXISTS public.enroll_cloud_installation(uuid, text, text, uuid, uuid, text, text);
+
+CREATE FUNCTION public.enroll_cloud_installation(
   p_store_id uuid,
   p_store_key text,
   p_display_name text,
@@ -40,7 +42,7 @@ CREATE OR REPLACE FUNCTION public.enroll_cloud_installation(
   p_secret_hash text,
   p_ip_hash text
 )
-RETURNS TABLE(out_store_id uuid, out_display_name text)
+RETURNS TABLE(out_store_id uuid, out_display_name text, out_status text)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
@@ -81,14 +83,16 @@ BEGIN
   WHERE window_started_at < now() - interval '2 days';
 
   IF v_attempt_count > 8 THEN
-    RAISE EXCEPTION 'ENROLLMENT_RATE_LIMIT';
+    RETURN QUERY SELECT NULL::uuid, NULL::text, 'rate_limited'::text;
+    RETURN;
   END IF;
 
   IF EXISTS (
     SELECT 1 FROM public.cloud_stores s
     WHERE s.store_key = p_store_key OR s.installation_id = p_installation_id
   ) THEN
-    RAISE EXCEPTION 'STORE_OR_INSTALLATION_ALREADY_REGISTERED';
+    RETURN QUERY SELECT NULL::uuid, NULL::text, 'conflict'::text;
+    RETURN;
   END IF;
 
   INSERT INTO public.cloud_stores (
@@ -109,7 +113,7 @@ BEGIN
   VALUES (p_store_id, 0, now())
   ON CONFLICT (store_id) DO NOTHING;
 
-  RETURN QUERY SELECT p_store_id, p_display_name;
+  RETURN QUERY SELECT p_store_id, p_display_name, 'created'::text;
 END;
 $$;
 
