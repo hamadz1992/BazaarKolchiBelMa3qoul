@@ -342,4 +342,6 @@ test('mobile queued operations are bound to the authenticated account and stable
   assert.match(mobile, /heldQueue/);
   assert.match(server, /SELECT installation_id,store_id FROM cloud_store_identity WHERE singleton=true/);
   assert.match(server, /storeIdentity/);
+  assert.match(server, /String\(b\.accountId\|\|''\)!==String\(u\.id\)/);
+  assert.match(server, /String\(b\.installationId\|\|''\)!==installationId/);
 });
