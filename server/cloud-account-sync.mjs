@@ -551,6 +551,9 @@ export async function decideCloudDevice(ownerUserId, { deviceId, decision, note 
 }
 
 export async function createCloudPairing(ownerUserId, { sourceUserId } = {}) {
+  if (!cloudConfig()) {
+    throw Object.assign(new Error('إعداد المزامنة السحابية ناقص. أضف SUPABASE_URL وBAZAAR_CLOUD_SYNC_SECRET إلى ملف إعدادات التطبيق ثم أعد تشغيله.'), { statusCode: 503 });
+  }
   const identity = await readLocalStoreIdentity();
   if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('ربط الهواتف متاح لحساب admin المالك فقط.'), { statusCode: 403 });
   if (identity.registrationState !== 'registered') throw Object.assign(new Error('يجب تسجيل المتجر سحابياً أولاً.'), { statusCode: 409 });
