@@ -174,8 +174,13 @@ export async function restoreBackup(filename) {
   );
 
   const binary = findBinary('pg_restore');
+  // pg_restore applies every restore command in one PostgreSQL transaction.
+  // If any statement fails, PostgreSQL rolls back the whole restore and the
+  // pre-restore database objects remain intact. This is compatible here because
+  // the restore does not use --create or parallel --jobs.
   await runBinary(binary, [
     '--exit-on-error',
+    '--single-transaction',
     '--clean',
     '--if-exists',
     '--no-owner',
