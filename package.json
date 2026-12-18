@@ -10,7 +10,7 @@
         "desktop:dev": "npm run desktop",
         "build": "vite build",
         "preview": "vite preview",
-        "dist:win": "npm run build && electron-builder --win",
+        "dist:win": "npm run build && electron-builder --win --publish never",
         "api": "node server/index.mjs",
         "db:migrate": "node server/migrate.mjs",
         "mobile:serve": "node scripts/mobile-server.cjs",
