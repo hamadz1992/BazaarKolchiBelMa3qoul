@@ -11,6 +11,7 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
   const { createSale, updateSale, cancelSale } = await import('../server/sales.mjs');
   const { createReturn } = await import('../server/returns.mjs');
   const { addCustomerPayment, getCustomerBalanceTx, customerDetails } = await import('../server/customers.mjs');
+  const { dashboard } = await import('../server/reports.mjs');
 
   const tag = `TEST-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
   let productId, customerId;
@@ -261,4 +262,66 @@ test('legacy cash return is recorded as a refund without reducing customer debt'
     WHERE cm.reference_type='return' AND r.sale_id=$1
   `, [sale.id])).rows[0].amount);
   assert.equal(cashRefund, 50);
+});
+
+test('dashboard profit includes discounted direct amounts with zero cost', async () => {
+  await query('UPDATE products SET current_stock=10, updated_at=now() WHERE id=$1', [productId]);
+  const sale = await createSale({
+    invoiceNumber: `${tag}-SALE-DIRECT-AMOUNT`,
+    items: [
+      { productId, quantity: 1, itemType: 'product' },
+      { name: 'خدمة مباشرة', quantity: 1, price: 50, itemType: 'direct_amount' },
+    ],
+    paid: 135,
+    discount: 15,
+    paymentMethod: 'cash',
+    userId: null,
+  });
+  saleIds.push(sale.id);
+  const start = new Date(new Date(sale.created_at).getTime() - 1000).toISOString();
+  const end = new Date(new Date(sale.created_at).getTime() + 1000).toISOString();
+  const report = await dashboard(start, end);
+  assert.equal(Number(sale.total), 135);
+  assert.equal(Number(report.items.revenue), 135);
+  assert.equal(Number(report.items.cost), 10);
+  assert.equal(Number(report.grossProfit), 125);
+});
+
+test('return settlement subtracts customer payments allocated after the invoice', async () => {
+  await query('UPDATE products SET current_stock=10, updated_at=now() WHERE id=$1', [productId]);
+  const customer = (await query(
+    'INSERT INTO customers(name,phone,is_default,active) VALUES($1,$2,false,true) RETURNING id',
+    [`${tag}-postpay`, `${tag}-postpay-phone`]
+  )).rows[0];
+  customerIds.push(customer.id);
+
+  const sale = await createSale({
+    invoiceNumber: `${tag}-SALE-POSTPAY-RETURN`,
+    customerId: customer.id,
+    items: [{ productId, quantity: 1, price: 100, itemType: 'product' }],
+    paid: 50,
+    discount: 0,
+    paymentMethod: 'cash',
+    userId: null,
+  });
+  saleIds.push(sale.id);
+
+  const payment = await addCustomerPayment(customer.id, 20, 'payment after invoice', null);
+  assert(payment.id);
+  const allocatedBefore = Number((await query(
+    'SELECT COALESCE(SUM(amount),0) amount FROM customer_payment_allocations WHERE customer_payment_id=$1 AND sale_id=$2',
+    [payment.id, sale.id]
+  )).rows[0].amount);
+  assert.equal(allocatedBefore, 20);
+
+  const itemId = (await query('SELECT id FROM sale_items WHERE sale_id=$1 LIMIT 1', [sale.id])).rows[0].id;
+  const ret = await createReturn(
+    sale.id, [{ saleItemId: itemId, quantity: 0.5 }], 'return after later payment', null, null, null, 'cash'
+  );
+  returnIds.push(ret.id);
+
+  assert.equal(Number(ret.total), 50);
+  assert.equal(Number(ret.debt_reduction), 30);
+  assert.equal(Number(ret.refund_amount), 20);
+  assert.equal(Number(await getCustomerBalanceTx({ query }, customer.id)), 0);
 });
