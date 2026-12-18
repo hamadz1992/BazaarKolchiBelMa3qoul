@@ -379,3 +379,21 @@ test('mobile queued operations are bound to the authenticated account and stable
   assert.match(server, /String\(b\.accountId\|\|''\)!==String\(u\.id\)/);
   assert.match(server, /String\(b\.installationId\|\|''\)!==installationId/);
 });
+
+test('mobile sync queue separates permanent HTTP rejections from transient failures and exposes operation states', () => {
+  const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
+  assert.match(mobile, /error\.statusCode=r\.status/);
+  assert.match(mobile, /if\(Number\.isInteger\(e\?\.statusCode\)\)throw e/);
+  assert.match(mobile, /function queueErrorRetryable\(error\)/);
+  assert.match(mobile, /return status===408\|\|status===425\|\|status===429\|\|status>=500/);
+  assert.match(mobile, /async function moveQueueToAttention\(row,error\)/);
+  assert.match(mobile, /status:'needs_attention'/);
+  assert.match(mobile, /async function completeQueueOperation\(row\)/);
+  assert.match(mobile, /status:'completed'/);
+  assert.match(mobile, /status:'sending'/);
+  assert.match(mobile, /await moveQueueToAttention\(row,e\)/);
+  assert.match(mobile, /await recordQueueFailure\(row,e\)/);
+  assert.match(mobile, /needsAttentionQueue/);
+  assert.match(mobile, /completedQueue/);
+  assert.match(mobile, /data-retry-queue/);
+});
