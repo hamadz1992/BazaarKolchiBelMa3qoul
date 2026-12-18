@@ -156,15 +156,15 @@ function findChecksumAsset(release, installerAsset) {
   const assets = Array.isArray(release?.assets) ? release.assets : [];
   const installerName = String(installerAsset?.name || '').toLowerCase();
   return assets.find((asset) => String(asset.name || '').toLowerCase() === `${installerName}.sha256`)
-    || assets.find((asset) => /^(sha256sums?|checksums?)(\\.(txt|sha256))?$/i.test(String(asset.name || '')))
+    || assets.find((asset) => /^(sha256sums?|checksums?)(\.(txt|sha256))?$/i.test(String(asset.name || '')))
     || assets.find((asset) => /sha256|checksums?/i.test(String(asset.name || '')));
 }
 
 function parseChecksumFile(contents, installerName) {
-  const lines = String(contents || '').split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
+  const lines = String(contents || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const matches = [];
   for (const line of lines) {
-    const match = line.match(/^([a-f0-9]{64})(?:\\s+\\*?(.+?))?$/i);
+    const match = line.match(/^([a-f0-9]{64})(?:\s+\*?(.+?))?$/i);
     if (!match) continue;
     const filename = String(match[2] || '').trim();
     if (filename && path.basename(filename).toLowerCase() !== String(installerName || '').toLowerCase()) continue;
@@ -178,7 +178,7 @@ function parseChecksumFile(contents, installerName) {
 
 async function verifyChecksum(target, release, installerAsset) {
   const checksumAsset = findChecksumAsset(release, installerAsset);
-  if (!checksumAsset?.browser_download_url || !/^https:\\/\\//i.test(checksumAsset.browser_download_url)) {
+  if (!checksumAsset?.browser_download_url || !String(checksumAsset.browser_download_url).startsWith('https://')) {
     throw new Error('التحديث مرفوض: أصل SHA256 إلزامي وغير متوفر ضمن الإصدار.');
   }
   const checkFile = `${target}.sha256`;
