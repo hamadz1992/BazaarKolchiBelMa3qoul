@@ -707,6 +707,17 @@ async function cloudBootstrap(req: Request) {
   const incrementalRequest = Boolean(requestUrl.searchParams.get('since'));
   const session = await authenticatedSession(req);
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  const pendingDeviceId = String(requestUrl.searchParams.get("deviceId") || "").trim();
+  const pendingOperationIds = [...new Set(String(requestUrl.searchParams.get("pending") || "").split(",")
+    .map(value => value.trim()).filter(value => value && value.length <= 160))].slice(0, 200);
+  let appliedOperationIds: string[] = [];
+  if (pendingDeviceId.length > 0 && pendingDeviceId.length <= 120 && pendingOperationIds.length > 0) {
+    const { data: appliedRows, error: appliedError } = await db.from("sync_events")
+      .select("operation_id").eq("store_id", session.store_id).eq("device_id", pendingDeviceId)
+      .in("operation_id", pendingOperationIds).eq("status", "applied");
+    if (appliedError) return json(503, { ok: false, error: "تعذر التحقق من العمليات المعلقة للهاتف." });
+    appliedOperationIds = (appliedRows || []).map((row: Record<string, unknown>) => String(row.operation_id));
+  }
   // A client that already holds this snapshot gets a tiny answer; the payload is not read.
   const known = requestUrl.searchParams.get("known");
   if (known) {
@@ -763,7 +774,8 @@ async function cloudBootstrap(req: Request) {
     productBarcodes: can("products.view") ? snapshot.productBarcodes ?? [] : [],
     settings: (can("settings.view") || can("settings.manage")) ? snapshot.settings : {},
     user: { id: session.accountId, username: session.username, name: session.displayName },
-    permissions
+    permissions,
+    appliedOperationIds
   };
   // A phone that already holds an earlier version gets only the changed rows.
   // It must be the same account with the same permissions.
