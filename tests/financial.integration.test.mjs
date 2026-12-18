@@ -29,7 +29,8 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
         await query('DELETE FROM returns WHERE id = ANY($1::uuid[])', [returnIds]);
       }
       if (saleIds.length) {
-        await query('DELETE FROM customer_payment_allocations WHERE customer_payment_id IN (SELECT id FROM customer_payments WHERE customer_id=$1)', [customerId]);
+        await query('DELETE FROM customer_payment_allocations WHERE sale_id = ANY($1::uuid[])', [saleIds]);
+        await query('DELETE FROM customer_payment_allocations WHERE customer_payment_id IN (SELECT id FROM customer_payments WHERE customer_id = ANY($1::uuid[]))', [customerIds]);
         await query('DELETE FROM audit_logs WHERE entity_type=$1 AND entity_id = ANY($2::uuid[])', ['sale', saleIds]);
         await query('DELETE FROM sale_revisions WHERE sale_id = ANY($1::uuid[])', [saleIds]);
         await query('DELETE FROM payments WHERE sale_id = ANY($1::uuid[])', [saleIds]);
@@ -268,6 +269,9 @@ test('legacy cash return is recorded as a refund without reducing customer debt'
 
 test('dashboard profit includes discounted direct amounts with zero cost', async () => {
   await query('UPDATE products SET current_stock=10, updated_at=now() WHERE id=$1', [productId]);
+  const start = new Date(Date.now() - 1000).toISOString();
+  const end = new Date(Date.now() + 5000).toISOString();
+  const before = await dashboard(start, end);
   const sale = await createSale({
     invoiceNumber: `${tag}-SALE-DIRECT-AMOUNT`,
     items: [
@@ -280,13 +284,11 @@ test('dashboard profit includes discounted direct amounts with zero cost', async
     userId: null,
   });
   saleIds.push(sale.id);
-  const start = new Date(new Date(sale.created_at).getTime() - 1000).toISOString();
-  const end = new Date(new Date(sale.created_at).getTime() + 1000).toISOString();
-  const report = await dashboard(start, end);
+  const after = await dashboard(start, end);
   assert.equal(Number(sale.total), 135);
-  assert.equal(Number(report.items.revenue), 135);
-  assert.equal(Number(report.items.cost), 10);
-  assert.equal(Number(report.grossProfit), 125);
+  assert.equal(Number(after.items.revenue) - Number(before.items.revenue), 135);
+  assert.equal(Number(after.items.cost) - Number(before.items.cost), 10);
+  assert.equal(Number(after.grossProfit) - Number(before.grossProfit), 125);
 });
 
 test('return settlement subtracts customer payments allocated after the invoice', async () => {
