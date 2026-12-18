@@ -409,3 +409,19 @@ test('mobile sync reports actual queue outcomes and never shows success with rem
   assert.match(mobile, /نتيجة المزامنة: تمت/);
   assert.doesNotMatch(mobile.slice(mobile.indexOf('async function syncNow'), mobile.indexOf('function renderAll')), /setStatus\('تم','ok'/);
 });
+
+
+test('mobile sale persistence waits for IndexedDB commit and always releases the submit state', () => {
+  const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
+  const start = mobile.indexOf('async function createSale(){');
+  const end = mobile.indexOf('\\nasync function addCustomer', start);
+  assert.ok(start >= 0 && end > start, 'createSale boundaries must exist');
+  const sale = mobile.slice(start, end);
+  assert.match(mobile, /tx\\.oncomplete=resolve;tx\\.onerror=[^;]+;tx\\.onabort=/);
+  assert.match(sale, /await enqueue\\('sale',payload\\)/);
+  assert.ok(sale.indexOf("await enqueue('sale',payload)") < sale.indexOf('cart=[]'));
+  assert.match(sale, /تعذر حفظ البيع محليًا؛ لم تُفرغ السلة/);
+  assert.match(sale, /finally\\{\\s*saleSubmitting=false;\\s*if\\(confirmBtn\\)confirmBtn\\.disabled=false;/);
+  assert.match(sale, /if\\(navigator\\.onLine\\)\\{[\\s\\S]*?await syncQueue\\(true\\)/);
+  assert.match(sale, /حُفظ البيع محليًا، لكن المزامنة غير مكتملة/);
+});
