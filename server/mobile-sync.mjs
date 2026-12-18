@@ -16,7 +16,7 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
   const to=serverTime;
   const max=Math.min(Math.max(Number(limit)||1000,50),2000);
 
-  const [products,customers,expenses,sales,ledgerChange]=await Promise.all([
+  const [products,customers,expenses,sales,categories,units,favorites,productBarcodes,ledgerChange]=await Promise.all([
     can('products.view') ? query(`
       SELECT p.id,p.barcode,p.name,p.category_id,c.name category,p.unit_id,u.name unit,
              p.purchase_price,p.sale_price,p.current_stock,p.minimum_stock,p.active,p.created_at,p.updated_at
@@ -35,6 +35,19 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
       WHERE updated_at>$1 AND updated_at<=$2
       ORDER BY updated_at,id LIMIT $3`,[cursor,to,max]).then(r=>r.rows) : [],
     can('sales.view') ? listSales({limit:max,updatedSince:cursor,updatedTo:to,includeCancelled:true}) : [],
+    can('products.view') ? query(`
+      SELECT id,name,active FROM categories WHERE active=true ORDER BY name,id LIMIT $1
+    `,[max]).then(r=>r.rows) : [],
+    can('products.view') ? query(`
+      SELECT id,name,symbol,active FROM units WHERE active=true ORDER BY name,id LIMIT $1
+    `,[max]).then(r=>r.rows) : [],
+    query(`
+      SELECT p.* FROM favorite_products f JOIN products p ON p.id=f.product_id
+      WHERE f.user_id=$1 AND p.active=true ORDER BY f.created_at DESC LIMIT $2
+    `,[userId,max]).then(r=>r.rows),
+    can('products.view') ? query(`
+      SELECT id,product_id,barcode FROM product_barcodes ORDER BY product_id,barcode LIMIT $1
+    `,[max]).then(r=>r.rows) : [],
     can('customers.view') ? query(`
       SELECT EXISTS(
         SELECT 1 FROM audit_logs
@@ -68,7 +81,7 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
     `,[cursor,to]).then(r=>Boolean(r.rows[0]?.changed)) : false,
   ]);
 
-  const truncated = [products,customers,expenses,sales].some(rows => Array.isArray(rows) && rows.length >= max);
+  const truncated = [products,customers,expenses,sales,categories,units,favorites,productBarcodes].some(rows => Array.isArray(rows) && rows.length >= max);
   const debtorsChanged=Boolean(sales.length||ledgerChange);
   const debtors=debtorsChanged && can('reports.view') ? await listDebtors() : null;
 
@@ -76,5 +89,5 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
   // tombstones in this timestamp protocol. Fall back only when one of them
   // actually changed; unchanged polling requests remain incremental.
   const fullSyncRequired=truncated||ledgerChange;
-  return {mode:'incremental',fullSyncRequired,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,debtors,debtorsChanged};
+  return {mode:'incremental',fullSyncRequired,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,categories,units,favorites,productBarcodes,debtors,debtorsChanged};
 }
