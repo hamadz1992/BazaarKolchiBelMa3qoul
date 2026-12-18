@@ -435,7 +435,7 @@ async function uploadSnapshotChunk(body: Record<string, unknown>, req: Request, 
       (collection !== "__meta" && !(SNAPSHOT_UPLOAD_COLLECTIONS as readonly string[]).includes(collection))) {
     return json(400, { ok: false, error: "بيانات جزء اللقطة غير صالحة." });
   }
-  const payloadText = JSON.stringify(payload);
+  const payloadText = JSON.stringify(payload ?? null);
   if (new TextEncoder().encode(payloadText).byteLength > SNAPSHOT_UPLOAD_MAX_CHUNK_BYTES ||
       digest(payloadText) !== payloadSha256.toLowerCase()) {
     return json(413, { ok: false, error: "حجم جزء اللقطة كبير أو بصمته غير مطابقة." });
