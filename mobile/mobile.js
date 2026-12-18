@@ -182,7 +182,8 @@ async function replaceBootstrapSnapshotAtomically(data,stores){
   });
 }
 async function overlayPendingQueueOnSnapshot(data){
-  const rows=(await all('queue')).filter(row=>row&&row.status!=='needs_attention')
+  const alreadyApplied=new Set((data?.appliedOperationIds||[]).map(String));
+  const rows=(await all('queue')).filter(row=>row&&row.status!=='needs_attention'&&!alreadyApplied.has(String(row.id)))
     .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.id).localeCompare(String(b.id)));
   const scoped=rows.filter(row=>sameQueueScope(
     {accountId:row.accountId,installationId:row.installationId,storeId:row.storeId},
@@ -357,7 +358,16 @@ async function bootstrap(force=false,silent=false){
     const meta=(await all('meta')).find(x=>x.id==='bootstrap');
     const previousCursor=meta?.at||null;
     const since=!force&&previousCursor ? `&since=${encodeURIComponent(previousCursor)}` : '';
-    let data=await api(`/mobile/bootstrap?limit=500${since}`);
+    const queuedForThisScope=state.queueScope
+      ? (await all('queue')).filter(row=>sameQueueScope(
+          {accountId:row.accountId,installationId:row.installationId,storeId:row.storeId},state.queueScope
+        )&&String(row.deviceId||'')===String(deviceId()))
+        .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))).slice(0,500)
+      : [];
+    const pendingQuery=queuedForThisScope.length
+      ? `&deviceId=${encodeURIComponent(deviceId())}&pending=${encodeURIComponent(JSON.stringify(queuedForThisScope.map(row=>String(row.id))))}`
+      : '';
+    let data=await api(`/mobile/bootstrap?limit=500${since}${pendingQuery}`);
     if(data.mode==='incremental' && data.fullSyncRequired){
       data=await api('/mobile/bootstrap?limit=500');
     }
