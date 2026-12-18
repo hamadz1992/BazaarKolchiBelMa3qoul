@@ -75,11 +75,8 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   const storeIdentity={installationId:String(identityRow.installation_id),cloudStoreId:identityRow.store_id==null?null:String(identityRow.store_id)};
   const since=url.searchParams.get('since');
   const pendingDeviceId=String(url.searchParams.get('deviceId')||'').trim();
-  let pendingOperationIds=[];
-  try{
-    const parsed=JSON.parse(url.searchParams.get('pending')||'[]');
-    if(Array.isArray(parsed))pendingOperationIds=[...new Set(parsed.map(value=>String(value||'').trim()).filter(value=>value&&value.length<=160))].slice(0,200);
-  }catch{}
+  const pendingOperationIds=[...new Set(String(url.searchParams.get('pending')||'')
+    .split(',').map(value=>String(value||'').trim()).filter(value=>value&&value.length<=160))].slice(0,200);
   const permissions=await getUserPermissions(u.id);
   const can=code=>permissions.has(code);
   if(since){
