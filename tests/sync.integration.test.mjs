@@ -496,6 +496,9 @@ test('full incremental sync returns a newly applied sale and remains idempotent 
   const localProductId = localProduct.id;
   const localOperationId = `${tag}-INCREMENTAL-SALE`;
 
+  // Separate the cursor from the preceding audit-log test; JS ISO timestamps
+  // have millisecond precision while PostgreSQL stores microseconds.
+  await new Promise(resolve => setTimeout(resolve, 25));
   const cursor = (await query(`SELECT now() AS server_time`)).rows[0].server_time;
   await new Promise(resolve => setTimeout(resolve, 25));
 
