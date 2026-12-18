@@ -397,3 +397,15 @@ test('mobile sync queue separates permanent HTTP rejections from transient failu
   assert.match(mobile, /completedQueue/);
   assert.match(mobile, /data-retry-queue/);
 });
+
+test('mobile sync reports actual queue outcomes and never shows success with remaining or failed operations', () => {
+  const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
+  assert.match(mobile, /return \{succeeded,failed,remaining:pendingRows\.length,needsAttention:attentionRows\.length,pending:pendingRows\.length,blocked\}/);
+  assert.match(mobile, /let ok=0,failed=0/);
+  assert.match(mobile, /failed\+\+/);
+  assert.match(mobile, /return queueReport\(ok,failed\)/);
+  assert.match(mobile, /const report=await syncQueue\(true\)/);
+  assert.match(mobile, /report\.remaining===0&&report\.needsAttention===0&&report\.failed===0/);
+  assert.match(mobile, /نتيجة المزامنة: تمت/);
+  assert.doesNotMatch(mobile.slice(mobile.indexOf('async function syncNow'), mobile.indexOf('function renderAll')), /setStatus\('تم','ok'/);
+});
