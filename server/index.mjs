@@ -4,12 +4,20 @@ import {getMobileChanges} from './mobile-sync.mjs';
 import {syncCloudAccounts,syncCloudEventsFromRelay,syncCloudStoreSnapshot,listCloudDevices,decideCloudDevice,createCloudPairing} from './cloud-account-sync.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
 const port=Number(process.env.PORT||8787);
-const host=String(process.env.HOST||'0.0.0.0').trim()||'0.0.0.0';
+const host=String(process.env.HOST||'127.0.0.1').trim()||'127.0.0.1';
 const tlsKeyFile=String(process.env.TLS_KEY_FILE||'').trim();
 const tlsCertFile=String(process.env.TLS_CERT_FILE||'').trim();
 const tlsEnabled=Boolean(tlsKeyFile&&tlsCertFile);
 if((tlsKeyFile&&!tlsCertFile)||(!tlsKeyFile&&tlsCertFile)){
   throw new Error('يجب تحديد TLS_KEY_FILE وTLS_CERT_FILE معًا.');
+}
+const isLoopbackHost = value => {
+  const normalized = String(value || '').trim().toLowerCase();
+  return normalized === 'localhost' || normalized === '::1' ||
+    normalized === '127.0.0.1' || normalized.startsWith('127.');
+};
+if (!isLoopbackHost(host) && !tlsEnabled) {
+  throw new Error('تشغيل API على الشبكة المحلية يتطلب TLS_KEY_FILE وTLS_CERT_FILE. استخدم HOST=127.0.0.1 للوضع المحلي.');
 }
 const corsOrigins = new Set(String(process.env.CORS_ORIGIN || 'http://127.0.0.1:5173,http://localhost:5173')
   .split(',').map(x => x.trim()).filter(Boolean));
