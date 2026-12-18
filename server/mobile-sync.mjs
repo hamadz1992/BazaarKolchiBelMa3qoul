@@ -50,19 +50,19 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
       SELECT id,product_id,barcode FROM product_barcodes ORDER BY product_id,barcode LIMIT $1
     `,[max]).then(r=>r.rows) : [],
     (can('settings.view')||can('settings.manage')) ? getSettings() : null,
-    can('inventory.view') ? query(`
+    can('products.view') ? query(`
       SELECT sm.*,p.name AS product_name,p.barcode
       FROM stock_movements sm JOIN products p ON p.id=sm.product_id
       WHERE sm.created_at>$1 AND sm.created_at<=$2
       ORDER BY sm.created_at,sm.id LIMIT $3
     `,[cursor,to,max]).then(r=>r.rows) : [],
-    query(`
+    can('cash.view') ? query(`
       SELECT * FROM cash_movements WHERE created_at>$1 AND created_at<=$2
       ORDER BY created_at,id LIMIT $3
-    `,[cursor,to,max]).then(r=>r.rows),
-    query(`
+    `,[cursor,to,max]).then(r=>r.rows) : [],
+    can('cash.view') ? query(`
       SELECT * FROM cash_sessions ORDER BY opened_at DESC,id LIMIT $1
-    `,[max]).then(r=>r.rows),
+    `,[max]).then(r=>r.rows) : [],
     query(`
       SELECT EXISTS(
         SELECT 1 FROM audit_logs
