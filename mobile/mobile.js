@@ -158,6 +158,93 @@ async function clear(store){const db=await openDB();return new Promise((resolve,
 async function all(store){const db=await openDB();return new Promise((resolve,reject)=>{const r=db.transaction(store).objectStore(store).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 async function del(store,id){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
 
+async function replaceBootstrapSnapshotAtomically(data,stores){
+  const db=await openDB();
+  const transactionStores=[...new Set([...stores,'debtors','favorites','settings','meta'])];
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(transactionStores,'readwrite');
+    const fail=()=>reject(tx.error||new Error('تعذر اعتماد لقطة المزامنة المحلية؛ بقيت النسخة السابقة كما هي.'));
+    tx.oncomplete=resolve;tx.onerror=fail;tx.onabort=fail;
+    try{
+      for(const storeName of [...stores,'debtors','favorites']){
+        const store=tx.objectStore(storeName);
+        store.clear();
+        for(const row of (Array.isArray(data?.[storeName])?data[storeName]:[])){
+          const id=storeName==='productBarcodes'?(row.id||`${row.product_id||row.productId}:${row.barcode}`):row.id;
+          if(id!=null)store.put({...row,id});
+        }
+      }
+      const settings=tx.objectStore('settings');
+      settings.clear();
+      if(data?.settings&&typeof data.settings==='object')settings.put({id:'settings',value:data.settings});
+      tx.objectStore('meta').put({id:'bootstrap',at:data.serverTime||new Date().toISOString()});
+    }catch(error){try{tx.abort()}catch{}reject(error);}
+  });
+}
+async function overlayPendingQueueOnSnapshot(data){
+  const rows=(await all('queue')).filter(row=>row&&row.status!=='needs_attention');
+  const scoped=rows.filter(row=>sameQueueScope(
+    {accountId:row.accountId,installationId:row.installationId,storeId:row.storeId},
+    state.queueScope
+  ));
+  const merged={...data};
+  for(const key of ['products','customers','sales','expenses','customerPayments','debtors']){
+    merged[key]=Array.isArray(data?.[key])?[...data[key]]:[];
+  }
+  const byId=key=>new Map(merged[key].map(row=>[String(row.id),row]));
+  const products=byId('products'),customers=byId('customers'),sales=byId('sales'),expenses=byId('expenses'),payments=byId('customerPayments');
+  const sold=new Map();
+  for(const row of scoped){
+    const p=row.payload||{};
+    if(row.entityType==='product'&&p.id&&!products.has(String(p.id))){
+      products.set(String(p.id),{
+        id:p.id,name:p.name,barcode:p.barcode||null,category_id:p.categoryId||null,unit_id:p.unitId||null,
+        purchase_price:Number(p.purchasePrice||0),sale_price:Number(p.salePrice||0),
+        current_stock:Number(p.stock||0),minimum_stock:Number(p.minimumStock||0),active:p.active!==false,
+        local_pending:true,created_at:row.createdAt
+      });
+    }else if(row.entityType==='customer'){
+      const id=String(p.id||p.localId||`local-${row.id}`);
+      if(!customers.has(id))customers.set(id,{id,name:p.name||'زبون',phone:p.phone||null,address:p.address||null,note:p.note||null,active:true,local_pending:true,created_at:row.createdAt});
+    }else if(row.entityType==='sale'){
+      const id=`local-${row.id}`;
+      if(!sales.has(id)){
+        const items=(p.items||[]).map(item=>({
+          product_id:item.productId,productId:item.productId,quantity:Number(item.quantity||0),
+          price:Number(item.price||0),unit_price:Number(item.price||0),
+          line_total:Number(item.quantity||0)*Number(item.price||0),item_type:'product'
+        }));
+        const subtotal=items.reduce((sum,item)=>sum+item.line_total,0);
+        const discount=Math.max(0,Number(p.discount||0));
+        const total=Math.max(0,subtotal-discount);
+        sales.set(id,{id,invoice_number:'معلقة للمزامنة',customer_id:p.customerId||null,
+          customer_name:customers.get(String(p.customerId||''))?.name||'زبون',
+          created_at:row.createdAt,total,subtotal,discount,paid:Number(p.paid||0),
+          payment_method:p.paymentMethod||'cash',status:'pending_sync',items,local_pending:true});
+      }
+      for(const item of p.items||[]){
+        const id=String(item.productId||''),qty=Number(item.quantity||0);
+        if(id&&qty>0)sold.set(id,(sold.get(id)||0)+qty);
+      }
+    }else if(row.entityType==='expense'){
+      const id=String(p.expenseId||row.id);
+      if(!expenses.has(id))expenses.set(id,{id,amount:Number(p.amount||0),category:p.category||p.description||'مصاريف',note:p.note||p.description||null,created_at:p.createdAt||row.createdAt,local_pending:true});
+    }else if(row.entityType==='customer_payment'){
+      const id=String(p.paymentId||row.id);
+      if(!payments.has(id))payments.set(id,{id,customer_id:p.customerId,amount:Number(p.amount||0),note:p.note||null,created_at:row.createdAt,local_pending:true});
+      const debtor=merged.debtors.find(item=>String(item.id)===String(p.customerId));
+      if(debtor)debtor.balance=Math.max(0,Number(debtor.balance||0)-Number(p.amount||0));
+    }
+  }
+  merged.products=[...products.values()].map(product=>sold.has(String(product.id))
+    ?{...product,current_stock:Number(product.current_stock||0)-sold.get(String(product.id))}:product);
+  merged.customers=[...customers.values()];
+  merged.sales=[...sales.values()];
+  merged.expenses=[...expenses.values()];
+  merged.customerPayments=[...payments.values()];
+  return merged;
+}
+
 function token(){return localStorage.getItem(TOKEN_KEY)||''}
 
 async function moveQueueToHeld(row,reason,sourceStore='queue'){
@@ -295,19 +382,15 @@ async function bootstrap(force=false,silent=false){
       // Only notify for sales created after the previous successful sync.
       if(previousCursor) notifyNewDesktopSales(previousSales,data.sales||[]);
     }else{
-      for(const store of [...stores,'debtors','favorites']){
-        await clear(store);
-        for(const row of (data[store]||[])){
-          const id=store==='productBarcodes'?(row.id||`${row.product_id||row.productId}:${row.barcode}`):row.id;
-          if(id!=null)await put(store,{...row,id});
-        }
-      }
-      await clear('settings');
-      if(data.settings&&typeof data.settings==='object')await put('settings',{id:'settings',value:data.settings});
+      const mergedSnapshot=await overlayPendingQueueOnSnapshot(data);
+      for(const key of ['products','customers','sales','expenses','customerPayments','debtors'])data[key]=mergedSnapshot[key];
+      // A full snapshot and its cursor become visible in one IndexedDB commit.
+      await replaceBootstrapSnapshotAtomically(data,stores);
       // A full initial sync establishes the baseline; it must not notify old sales.
     }
     await loadLocal();
-    await put('meta',{id:'bootstrap',at:data.serverTime||new Date().toISOString()});
+    if(data.mode==='incremental' && !data.fullSyncRequired)
+      await put('meta',{id:'bootstrap',at:data.serverTime||new Date().toISOString()});
     if(!silent)setStatus('تم','ok',{action:true});
   }catch(e){loadCartLocal();renderCart();
     state.online=navigator.onLine;if(!silent)setStatus(navigator.onLine?e.message:'وضع عدم الاتصال — البيانات المحلية قيد الاستخدام.','warn');await loadLocal()}
