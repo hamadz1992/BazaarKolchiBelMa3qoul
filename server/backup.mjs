@@ -3,6 +3,7 @@ import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import pg from 'pg';
 import { query } from './db.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -151,6 +152,201 @@ export async function createBackup() {
   }
 }
 
+function quoteIdentifier(value) {
+  return '"' + String(value).replace(/"/g, '""') + '"';
+}
+
+function getPostgresAdminPasswordPath() {
+  const programData = process.env.ProgramData || (process.platform === 'win32' ? 'C:\\\\ProgramData' : '');
+  if (!programData) return '';
+  return path.join(programData, 'Bazaar', 'postgres-password.txt');
+}
+
+async function readPostgresAdminPassword() {
+  if (process.env.BAZAAR_PG_ADMIN_PASSWORD) return process.env.BAZAAR_PG_ADMIN_PASSWORD;
+  const file = getPostgresAdminPasswordPath();
+  if (!file) {
+    throw new Error('لا يتوفر مسار كلمة مرور PostgreSQL الإدارية. اختبار الاستعادة يحتاج حساباً بصلاحية إنشاء قواعد بيانات مؤقتة.');
+  }
+  try {
+    return (await fs.readFile(file, 'utf8')).trim();
+  } catch {
+    throw new Error('تعذر قراءة بيانات PostgreSQL الإدارية المحفوظة. لم يتم تعديل قاعدة البيانات الأصلية.');
+  }
+}
+
+async function inspectRestoredDatabase(client) {
+  const tablesResult = await client.query(`
+    SELECT n.nspname AS schema_name, c.relname AS table_name
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE c.relkind IN ('r', 'p')
+       AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+       AND n.nspname NOT LIKE 'pg_toast%'
+     ORDER BY n.nspname, c.relname
+  `);
+
+  if (!tablesResult.rows.length) {
+    throw new Error('الاستعادة انتهت دون إنشاء أي جدول مستخدم.');
+  }
+
+  let totalRows = 0n;
+  for (const table of tablesResult.rows) {
+    const qualified = `${quoteIdentifier(table.schema_name)}.${quoteIdentifier(table.table_name)}`;
+    const result = await client.query(`SELECT count(*)::text AS row_count FROM ${qualified}`);
+    totalRows += BigInt(result.rows[0]?.row_count || '0');
+  }
+
+  if (totalRows === 0n) {
+    throw new Error('الاستعادة أنشأت الجداول لكن لم تستعد أي سجلات.');
+  }
+
+  const constraints = await client.query(`
+    SELECT
+      count(*) FILTER (WHERE contype = 'f')::int AS foreign_keys,
+      count(*) FILTER (WHERE contype = 'p')::int AS primary_keys,
+      count(*) FILTER (WHERE contype = 'u')::int AS unique_constraints,
+      count(*) FILTER (WHERE contype = 'f' AND NOT convalidated)::int AS unvalidated_foreign_keys
+    FROM pg_constraint
+    WHERE connamespace NOT IN (
+      SELECT oid FROM pg_namespace
+       WHERE nspname IN ('pg_catalog', 'information_schema')
+          OR nspname LIKE 'pg_toast%'
+    )
+  `);
+
+  const indexes = await client.query(`
+    SELECT count(*)::int AS invalid_indexes
+      FROM pg_index i
+      JOIN pg_class t ON t.oid = i.indrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+     WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+       AND n.nspname NOT LIKE 'pg_toast%'
+       AND (NOT i.indisvalid OR NOT i.indisready)
+  `);
+
+  const schema = await client.query(`
+    SELECT count(*)::int AS columns
+      FROM information_schema.columns
+     WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+  `);
+
+  if (Number(indexes.rows[0]?.invalid_indexes || 0) > 0) {
+    throw new Error('تم العثور على فهارس غير صالحة بعد الاستعادة.');
+  }
+  if (Number(schema.rows[0]?.columns || 0) === 0) {
+    throw new Error('الاستعادة لا تحتوي على أعمدة جداول قابلة للفحص.');
+  }
+
+  return {
+    tableCount: tablesResult.rows.length,
+    rowCount: totalRows.toString(),
+    columnCount: Number(schema.rows[0].columns),
+    foreignKeyCount: Number(constraints.rows[0]?.foreign_keys || 0),
+    primaryKeyCount: Number(constraints.rows[0]?.primary_keys || 0),
+    uniqueConstraintCount: Number(constraints.rows[0]?.unique_constraints || 0),
+    unvalidatedForeignKeyCount: Number(constraints.rows[0]?.unvalidated_foreign_keys || 0),
+    invalidIndexCount: Number(indexes.rows[0]?.invalid_indexes || 0)
+  };
+}
+
+export async function verifyBackupRestore(filename) {
+  if (!safeFilename(filename)) {
+    throw Object.assign(new Error('اسم النسخة الاحتياطية غير صالح.'), { statusCode: 400 });
+  }
+
+  const directory = await ensureBackupDir();
+  const file = path.join(directory, filename);
+  try { await fs.access(file); } catch {
+    throw Object.assign(new Error('ملف النسخة الاحتياطية غير موجود.'), { statusCode: 404 });
+  }
+
+  const cfg = databaseConfig();
+  await validateBackupFile(file, cfg);
+
+  const adminPassword = await readPostgresAdminPassword();
+  const { Client } = pg;
+  const admin = new Client({
+    host: cfg.host,
+    port: cfg.port,
+    user: process.env.BAZAAR_PG_ADMIN_USER || 'postgres',
+    password: adminPassword,
+    database: 'postgres',
+    connectionTimeoutMillis: 10000
+  });
+
+  const testDatabase = `bazaar_restore_verify_${process.pid}_${Date.now()}`;
+  let databaseCreated = false;
+  let restoreClient = null;
+
+  try {
+    await admin.connect();
+    const privileges = await admin.query(
+      'SELECT rolsuper, rolcreatedb FROM pg_roles WHERE rolname = current_user'
+    );
+    const adminRole = privileges.rows[0];
+    if (!adminRole || (!adminRole.rolsuper && !adminRole.rolcreatedb)) {
+      throw new Error('حساب PostgreSQL المخصص لا يملك صلاحية إنشاء قاعدة اختبار. لم يتم المساس بقاعدة البيانات الأصلية.');
+    }
+
+    await admin.query(`CREATE DATABASE ${quoteIdentifier(testDatabase)} TEMPLATE template0`);
+    databaseCreated = true;
+
+    const binary = findBinary('pg_restore');
+    await runBinary(binary, [
+      '--exit-on-error',
+      '--single-transaction',
+      '--no-owner',
+      '--no-privileges',
+      '--host', cfg.host,
+      '--port', cfg.port,
+      '--username', process.env.BAZAAR_PG_ADMIN_USER || 'postgres',
+      '--dbname', testDatabase,
+      file
+    ], { PGPASSWORD: adminPassword });
+
+    restoreClient = new Client({
+      host: cfg.host,
+      port: cfg.port,
+      user: process.env.BAZAAR_PG_ADMIN_USER || 'postgres',
+      password: adminPassword,
+      database: testDatabase,
+      connectionTimeoutMillis: 10000
+    });
+    await restoreClient.connect();
+    const inspection = await inspectRestoredDatabase(restoreClient);
+
+    return {
+      ok: true,
+      name: filename,
+      testedAt: new Date().toISOString(),
+      tableCount: inspection.tableCount,
+      rowCount: inspection.rowCount,
+      columnCount: inspection.columnCount,
+      foreignKeyCount: inspection.foreignKeyCount,
+      primaryKeyCount: inspection.primaryKeyCount,
+      uniqueConstraintCount: inspection.uniqueConstraintCount,
+      unvalidatedForeignKeyCount: inspection.unvalidatedForeignKeyCount,
+      invalidIndexCount: inspection.invalidIndexCount
+    };
+  } finally {
+    if (restoreClient) {
+      await restoreClient.end().catch(() => {});
+      restoreClient = null;
+    }
+    if (databaseCreated) {
+      await admin.query(
+        'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1',
+        [testDatabase]
+      ).catch(() => {});
+      await admin.query(`DROP DATABASE IF EXISTS ${quoteIdentifier(testDatabase)}`).catch((error) => {
+        console.error('[backup-restore-test] temporary database cleanup failed:', error?.message || error);
+      });
+    }
+    await admin.end().catch(() => {});
+  }
+}
+
 export async function restoreBackup(filename) {
   if (!safeFilename(filename)) throw Object.assign(new Error('اسم النسخة الاحتياطية غير صالح.'), { statusCode: 400 });
   const directory = await ensureBackupDir();
@@ -197,7 +393,7 @@ export async function restoreBackup(filename) {
 
 
 const scheduleFileName = 'backup-schedule.json';
-const DEFAULT_SCHEDULE = { enabled: false, frequency: 'daily', times: ['02:00'], lastRuns: {} };
+const DEFAULT_SCHEDULE = { enabled: false, frequency: 'daily', times: ['02:00'], lastRuns: {}, lastRestoreTests: {} };
 let schedulerTimer = null;
 let backupInProgress = false;
 
@@ -214,7 +410,7 @@ export async function getBackupSchedule() {
   const file = await scheduleFilePath();
   try {
     const raw = JSON.parse(await fs.readFile(file, 'utf8'));
-    return { ...DEFAULT_SCHEDULE, ...raw, times: normalizeTimes(raw.times) };
+    return { ...DEFAULT_SCHEDULE, ...raw, times: normalizeTimes(raw.times), lastRestoreTests: raw.lastRestoreTests || {} };
   } catch {
     return { ...DEFAULT_SCHEDULE, times: [...DEFAULT_SCHEDULE.times], lastRuns: {} };
   }
@@ -226,10 +422,19 @@ export async function saveBackupSchedule(input = {}) {
     enabled: Boolean(input.enabled),
     frequency: ['daily', 'weekly', 'monthly'].includes(input.frequency) ? input.frequency : 'daily',
     times: normalizeTimes(input.times).length ? normalizeTimes(input.times) : ['02:00'],
-    lastRuns: current.lastRuns || {}
+    lastRuns: current.lastRuns || {},
+    lastRestoreTests: current.lastRestoreTests || {}
   };
   await fs.writeFile(await scheduleFilePath(), JSON.stringify(schedule, null, 2), 'utf8');
   return schedule;
+}
+
+function isoWeekKey(date) {
+  const value = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  value.setUTCDate(value.getUTCDate() + 4 - (value.getUTCDay() || 7));
+  const yearStart = new Date(Date.UTC(value.getUTCFullYear(), 0, 1));
+  const week = Math.ceil((((value - yearStart) / 86400000) + 1) / 7);
+  return `${value.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
 function scheduleKey(now, time) {
@@ -257,11 +462,40 @@ export function startBackupScheduler() {
       const key = scheduleKey(now, hhmm);
       if (schedule.lastRuns?.[key]) return;
       backupInProgress = true;
-      await createBackup();
+      const backup = await createBackup();
       const latest = await getBackupSchedule();
       latest.lastRuns = { ...(latest.lastRuns || {}), [key]: new Date().toISOString() };
       const keys = Object.keys(latest.lastRuns).sort().slice(-200);
       latest.lastRuns = Object.fromEntries(keys.map(k => [k, latest.lastRuns[k]]));
+
+      // Run a real restore test once per ISO week, using the new backup and
+      // an isolated temporary database. Backup scheduling remains successful
+      // even when the separate restore test cannot run.
+      const restoreWeek = isoWeekKey(now);
+      if (!latest.lastRestoreTests?.[restoreWeek]) {
+        try {
+          const verification = await verifyBackupRestore(backup.name);
+          latest.lastRestoreTests = {
+            ...(latest.lastRestoreTests || {}),
+            [restoreWeek]: verification
+          };
+          console.info('[backup-restore-test] weekly restore verification passed:', verification);
+        } catch (restoreError) {
+          latest.lastRestoreTests = {
+            ...(latest.lastRestoreTests || {}),
+            [restoreWeek]: {
+              ok: false,
+              name: backup.name,
+              testedAt: new Date().toISOString(),
+              error: String(restoreError?.message || restoreError).slice(0, 1000)
+            }
+          };
+          console.error('[backup-restore-test] weekly restore verification failed:', restoreError?.message || restoreError);
+        }
+        const testKeys = Object.keys(latest.lastRestoreTests).sort().slice(-52);
+        latest.lastRestoreTests = Object.fromEntries(testKeys.map(k => [k, latest.lastRestoreTests[k]]));
+      }
+
       await fs.writeFile(await scheduleFilePath(), JSON.stringify(latest, null, 2), 'utf8');
     } catch (error) {
       console.error('Automatic backup failed:', error?.message || error);
