@@ -288,7 +288,7 @@ async function readSnapshotData() {
       throw new Error('Cloud snapshot source data exceeds the 160 MB preflight safety limit; no upload was started.');
     }
     const products = await listProducts({ search: '', includeInactive: true }, client);
-    const productCount = Number((await run('SELECT count(*)::int AS total FROM products')).rows[0]?.total ?? -1);
+    const productCount = Number(independentCounts.products ?? -1);
     const customers = (await run('SELECT * FROM customers ORDER BY created_at,id')).rows;
     const salesRows = (await run(`SELECT s.*,COALESCE(c.name,'زبون') AS customer_name,COALESCE(c.is_default,true) AS customer_is_default
       FROM sales s LEFT JOIN customers c ON c.id=s.customer_id ORDER BY s.created_at,s.id`)).rows;
@@ -378,7 +378,7 @@ async function readSnapshotData() {
 
   // Send the independently queried counts, including nested child tables.
   const recordCounts = {
-    ...Object.fromEntries(Object.entries(independentCounts).map(([key, value]) => [key, Number(value)]))
+    ...Object.fromEntries(Object.entries(independentCounts).filter(([key]) => key !== 'estimatedBytes').map(([key, value]) => [key, Number(value)]))
   };
 
   return {
