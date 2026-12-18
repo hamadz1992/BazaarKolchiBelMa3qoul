@@ -179,14 +179,28 @@ function parseChecksumFile(contents, installerName) {
 
 async function verifyChecksum(target, release, installerAsset) {
   const checksumAsset = findChecksumAsset(release, installerAsset);
-  if (!checksumAsset?.browser_download_url || !String(checksumAsset.browser_download_url).startsWith('https://')) {
-    throw new Error('التحديث مرفوض: أصل SHA256 إلزامي وغير متوفر ضمن الإصدار.');
+  const actual = (await sha256(target)).toLowerCase();
+
+  // Older published releases may predate the standalone .sha256 asset.
+  // GitHub's release asset API provides a SHA-256 digest bound to this exact asset.
+  if (!checksumAsset) {
+    const digestMatch = String(installerAsset?.digest || '').match(/^sha256:([a-f0-9]{64})$/i);
+    if (!digestMatch) {
+      throw new Error('التحديث مرفوض: ملف SHA256 غير موجود ولا تتوفر بصمة SHA256 موثوقة للأصل في بيانات GitHub.');
+    }
+    if (digestMatch[1].toLowerCase() !== actual) {
+      throw new Error('فشل التحقق من بصمة GitHub SHA256؛ تم رفض ملف التثبيت.');
+    }
+    return actual;
+  }
+
+  if (!checksumAsset.browser_download_url || !String(checksumAsset.browser_download_url).startsWith('https://')) {
+    throw new Error('التحديث مرفوض: رابط ملف SHA256 غير صالح.');
   }
   const checkFile = `${target}.sha256`;
   try {
     await download(checksumAsset.browser_download_url, checkFile);
     const expected = parseChecksumFile(await fsp.readFile(checkFile, 'utf8'), installerAsset?.name || path.basename(target));
-    const actual = (await sha256(target)).toLowerCase();
     if (expected !== actual) throw new Error('فشل التحقق من SHA256؛ تم رفض ملف التثبيت.');
     return actual;
   } finally {
