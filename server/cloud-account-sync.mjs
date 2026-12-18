@@ -235,6 +235,58 @@ async function readSnapshotData() {
     // A pg Client can execute only one query at a time. Keep every read on this
     // transaction connection sequential while preserving the REPEATABLE READ snapshot.
     const serverTime = (await run('SELECT now() AS server_time')).rows[0]?.server_time || new Date().toISOString();
+    const independentCountResult = await run(`
+      SELECT
+        (SELECT count(*)::int FROM products) AS products,
+        (SELECT count(*)::int FROM customers) AS customers,
+        (SELECT count(*)::int FROM sales) AS sales,
+        (SELECT count(*)::int FROM sale_items) AS "saleItems",
+        (SELECT count(*)::int FROM payments) AS payments,
+        (SELECT count(*)::int FROM returns) AS returns,
+        (SELECT count(*)::int FROM return_items) AS "returnItems",
+        (SELECT count(*)::int FROM customer_payments) AS "customerPayments",
+        (SELECT count(*)::int FROM customer_payment_allocations) AS "customerPaymentAllocations",
+        (SELECT count(*)::int FROM stock_movements) AS "inventoryMovements",
+        (SELECT count(*)::int FROM expenses) AS expenses,
+        (SELECT count(*)::int FROM categories) AS categories,
+        (SELECT count(*)::int FROM units) AS units,
+        (SELECT count(*)::int FROM favorite_products) AS "favoriteProducts",
+        (SELECT count(*)::int FROM cash_sessions) AS "cashSessions",
+        (SELECT count(*)::int FROM cash_movements) AS "cashMovements",
+        (SELECT count(*)::int FROM suppliers) AS suppliers,
+        (SELECT count(*)::int FROM supplier_debts) AS "supplierDebts",
+        (SELECT count(*)::int FROM supplier_payments) AS "supplierPayments",
+        (SELECT count(*)::int FROM sale_revisions) AS "saleRevisions",
+        (SELECT count(*)::int FROM product_barcodes) AS "productBarcodes",
+        (
+          COALESCE((SELECT sum(pg_column_size(t)) FROM products t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM customers t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM sales t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM sale_items t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM payments t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM returns t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM return_items t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM customer_payments t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM customer_payment_allocations t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM stock_movements t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM expenses t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM categories t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM units t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM favorite_products t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM cash_sessions t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM cash_movements t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM suppliers t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM supplier_debts t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM supplier_payments t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM sale_revisions t),0) +
+          COALESCE((SELECT sum(pg_column_size(t)) FROM product_barcodes t),0)
+        )::bigint AS "estimatedBytes"
+    `);
+    const independentCounts = independentCountResult.rows[0] || {};
+    const estimatedBytes = Number(independentCounts.estimatedBytes ?? 0);
+    if (!Number.isSafeInteger(estimatedBytes) || estimatedBytes < 0 || estimatedBytes > 160 * 1024 * 1024) {
+      throw new Error('Cloud snapshot source data exceeds the 160 MB preflight safety limit; no upload was started.');
+    }
     const products = await listProducts({ search: '', includeInactive: true }, client);
     const productCount = Number((await run('SELECT count(*)::int AS total FROM products')).rows[0]?.total ?? -1);
     const customers = (await run('SELECT * FROM customers ORDER BY created_at,id')).rows;
@@ -273,31 +325,6 @@ async function readSnapshotData() {
   // Read independent source-table counts in the same REPEATABLE READ transaction.
   // These counts must not be derived from the arrays being uploaded: otherwise a
   // partial SELECT can make its own truncated payload appear complete.
-  const independentCountResult = await run(`
-    SELECT
-      (SELECT count(*)::int FROM products) AS products,
-      (SELECT count(*)::int FROM customers) AS customers,
-      (SELECT count(*)::int FROM sales) AS sales,
-      (SELECT count(*)::int FROM sale_items) AS "saleItems",
-      (SELECT count(*)::int FROM payments) AS payments,
-      (SELECT count(*)::int FROM returns) AS returns,
-      (SELECT count(*)::int FROM return_items) AS "returnItems",
-      (SELECT count(*)::int FROM customer_payments) AS "customerPayments",
-      (SELECT count(*)::int FROM customer_payment_allocations) AS "customerPaymentAllocations",
-      (SELECT count(*)::int FROM stock_movements) AS "inventoryMovements",
-      (SELECT count(*)::int FROM expenses) AS expenses,
-      (SELECT count(*)::int FROM categories) AS categories,
-      (SELECT count(*)::int FROM units) AS units,
-      (SELECT count(*)::int FROM favorite_products) AS "favoriteProducts",
-      (SELECT count(*)::int FROM cash_sessions) AS "cashSessions",
-      (SELECT count(*)::int FROM cash_movements) AS "cashMovements",
-      (SELECT count(*)::int FROM suppliers) AS suppliers,
-      (SELECT count(*)::int FROM supplier_debts) AS "supplierDebts",
-      (SELECT count(*)::int FROM supplier_payments) AS "supplierPayments",
-      (SELECT count(*)::int FROM sale_revisions) AS "saleRevisions",
-      (SELECT count(*)::int FROM product_barcodes) AS "productBarcodes"
-  `);
-  const independentCounts = independentCountResult.rows[0] || {};
   const actualCounts = {
     products: products.length,
     customers: customers.length,
