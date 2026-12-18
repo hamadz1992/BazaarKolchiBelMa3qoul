@@ -119,7 +119,7 @@ test('concurrent identical sync operations apply the sale exactly once', async (
 test('relay product and customer update operations persist changes exactly once', async () => {
   const product = (await query(`
     INSERT INTO products(name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
-    VALUES($1,$2,10,100,3,0,true) RETURNING id`, [`${tag}-relay-product`, `${tag}-relay-barcode`])).rows[0];
+    VALUES($1,$2,10,100,9,0,true) RETURNING id`, [`${tag}-relay-product`, `${tag}-relay-barcode`])).rows[0];
   relayProductId = product.id;
 
   const customer = (await query(`
@@ -156,7 +156,8 @@ test('relay product and customer update operations persist changes exactly once'
   assert.equal(savedProduct.barcode, productPayload.barcode);
   assert.equal(Number(savedProduct.purchase_price), 12);
   assert.equal(Number(savedProduct.sale_price), 125);
-  assert.equal(Number(savedProduct.current_stock), 3);
+  // A stale phone snapshot must never overwrite the current Windows stock.
+  assert.equal(Number(savedProduct.current_stock), 9);
   assert.equal(Number(savedProduct.minimum_stock), 1);
 
   const customerOperationId = `${tag}-CUSTOMER-UPDATE`;
@@ -226,7 +227,8 @@ test('relay product create reconciles an existing stable product ID instead of f
   assert.equal(saved.barcode, payload.barcode);
   assert.equal(Number(saved.purchase_price), 15);
   assert.equal(Number(saved.sale_price), 75);
-  assert.equal(Number(saved.current_stock), 4);
+  // An existing Windows product keeps its stock even if the phone create replay is stale.
+  assert.equal(Number(saved.current_stock), 1);
   assert.equal(Number(saved.minimum_stock), 1);
 });
 
@@ -388,45 +390,35 @@ test('full incremental sync returns a newly applied sale and remains idempotent 
   await query(`DELETE FROM products WHERE id=$1`, [localProductId]);
 });
 
-test('phone sale beyond recorded stock is accepted once with a shortage adjustment', async () => {
+test('phone sale cannot exceed the Windows stock, including duplicate product lines', async () => {
   const id = (await query(`
     INSERT INTO products(name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
     VALUES($1,$2,10,50,1,0,true) RETURNING id`, [`${tag}-short-product`, `${tag}-short-barcode`])).rows[0].id;
+  const operationId = `${tag}-SHORTAGE-SALE`;
   const request = {
     deviceId: tag,
-    operationId: `${tag}-SHORTAGE-SALE`,
+    operationId,
     entityType: 'sale',
-    // Two lines for the same product: the shortage is on their total.
     payload: {
+      // Each line is individually below stock, but their combined quantity is not.
       items: [
-        { productId: id, quantity: 2, price: 50, itemType: 'product' },
+        { productId: id, quantity: 1, price: 50, itemType: 'product' },
         { productId: id, quantity: 1, price: 50, itemType: 'product' },
       ],
-      paid: 150, discount: 0, paymentMethod: 'cash',
+      paid: 100, discount: 0, paymentMethod: 'cash',
     },
     userId: null,
   };
-  let soldId;
-  try {
-    const first = await applySyncOperation(request);
-    soldId = first.data.entityId;
-    assert.equal(first.data.applied, true);
-    assert.equal((await applySyncOperation(request)).data.duplicate, true);
 
+  try {
+    await assert.rejects(applySyncOperation(request), /المخزون غير كافٍ/);
     const stock = Number((await query('SELECT current_stock FROM products WHERE id=$1', [id])).rows[0].current_stock);
-    assert.equal(stock, 0);
-    const added = (await query(`SELECT quantity,note FROM stock_movements WHERE product_id=$1 AND type='ADJUSTMENT_IN'`, [id])).rows;
-    assert.equal(added.length, 1);
-    assert.equal(Number(added[0].quantity), 2);
-    assert.match(added[0].note, /^تسوية عجز/);
+    assert.equal(stock, 1);
+    const sales = Number((await query('SELECT COUNT(*) n FROM sales s JOIN sale_items si ON si.sale_id=s.id WHERE si.product_id=$1', [id])).rows[0].n);
+    assert.equal(sales, 0);
+    const movements = Number((await query(`SELECT COUNT(*) n FROM stock_movements WHERE product_id=$1 AND type='ADJUSTMENT_IN'`, [id])).rows[0].n);
+    assert.equal(movements, 0);
   } finally {
-    if (soldId) {
-      await query(`DELETE FROM audit_logs WHERE entity_type='sale' AND entity_id=$1`, [soldId]);
-      await query('DELETE FROM payments WHERE sale_id=$1', [soldId]);
-      await query('DELETE FROM sale_items WHERE sale_id=$1', [soldId]);
-      await query('DELETE FROM sale_revisions WHERE sale_id=$1', [soldId]);
-      await query('DELETE FROM sales WHERE id=$1', [soldId]);
-    }
     await query('DELETE FROM stock_movements WHERE product_id=$1', [id]);
     await query('DELETE FROM products WHERE id=$1', [id]);
   }
