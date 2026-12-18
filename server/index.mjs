@@ -77,7 +77,7 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   const permissions=await getUserPermissions(u.id);
   const can=code=>permissions.has(code);
   if(since){
-    const changes=await getMobileChanges({since,can});
+    const changes=await getMobileChanges({since,can,userId:u.id});
     return sendJson(res,200,{ok:true,data:{
       ...changes,storeIdentity,user:u,permissions:[...permissions]
     }});
