@@ -486,7 +486,7 @@ async function getQueueSyncSnapshot(){
 async function syncQueue(silent=false){
   if(syncQueueInFlight)return syncQueueInFlight;
   syncQueueInFlight=(async()=>{
-  const summary={succeeded:0,failed:0,attempted:0,remaining:0,needsAttention:0};
+  const summary={succeeded:0,failed:0,attempted:0,remaining:0,needsAttention:0,refreshed:false};
   const queueReport=async(blocked=false)=>{
     const snapshot=await getQueueSyncSnapshot();
     Object.assign(summary,snapshot);
@@ -558,6 +558,7 @@ async function syncQueue(silent=false){
         // as failed. Other queue items must never be blocked by this failure.
         if(row.entityType==='customer_payment' && navigator.onLine){
           await bootstrap(false,true);
+          summary.refreshed=true;
           result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload,accountId:row.accountId,installationId:row.installationId,storeId:row.storeId})});
         }else{
           throw e;
@@ -581,7 +582,7 @@ async function syncQueue(silent=false){
       continue;
     }
   }
-  if(summary.succeeded) await bootstrap(false,silent);
+  if(summary.succeeded){await bootstrap(false,silent);summary.refreshed=true;}
   renderQueue();
   return queueReport(false);
   })();
@@ -592,7 +593,7 @@ async function syncNow(){
   setStatus('جارٍ مزامنة العمليات…','info');
   try{
     const report=await syncQueue(true);
-    if(navigator.onLine)await bootstrap(false,true);
+    if(navigator.onLine&&!report.refreshed)await bootstrap(false,true);
     renderAll();
     if(report.blocked){
       setStatus('توقفت المزامنة: تعذر التحقق من هوية الحساب والمتجر.','warn',{autoHide:false});
@@ -1302,8 +1303,8 @@ async function initMobile(){
       setInterval(async()=>{
         if(!document.hidden && navigator.onLine && token()){
           try{
-            await syncQueue(true);
-            await bootstrap(false,true);
+            const report=await syncQueue(true);
+            if(!report.refreshed)await bootstrap(false,true);
             // Never rebuild the whole UI while the payment dialog is being edited.
             // Rebuilding it every 5 seconds was resetting the customer selector.
             if($('paymentModal')?.hidden!==false) renderAll();
@@ -1314,8 +1315,8 @@ async function initMobile(){
       document.addEventListener('visibilitychange',async()=>{
         if(!document.hidden && navigator.onLine && token()){
           try{
-            await syncQueue(true);
-            await bootstrap(false,true);
+            const report=await syncQueue(true);
+            if(!report.refreshed)await bootstrap(false,true);
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
           }catch{}
@@ -1324,8 +1325,8 @@ async function initMobile(){
       window.addEventListener('focus',async()=>{
         if(navigator.onLine && token()){
           try{
-            await syncQueue(true);
-            await bootstrap(false,true);
+            const report=await syncQueue(true);
+            if(!report.refreshed)await bootstrap(false,true);
             if($('paymentModal')?.hidden!==false) renderAll();
             else populateSelectors();
           }catch{}
