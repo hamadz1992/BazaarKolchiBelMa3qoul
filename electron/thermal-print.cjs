@@ -174,25 +174,13 @@ async function renderHtmlToEscPos(html, options = {}) {
     if (Math.abs(actualScrollY - y) > 1) {
       throw new Error(`طھط¹ط°ط± ط§ظ„ظˆطµظˆظ„ ط¥ظ„ظ‰ ط§ظ„ط¬ط²ط، ${index + 1} ظ…ظ† ط§ظ„ظپط§طھظˆط±ط© (ط§ظ„ظ…ظˆط¶ط¹ ${actualScrollY} ط¨ط¯ظ„ط§ظ‹ ظ…ظ† ${y}).`);
     }
-await win.webContents.executeJavaScript(`
-  console.log(
-    "CURRENCY TEST:",
-    document.querySelector(".money-pair")?.innerText,
-    document.querySelector(".money-pair")?.outerHTML
-  );
-`);
+
     const image = await win.webContents.capturePage({
       x: 0,
       y: 0,
       width: PAGE_WIDTH_CSS,
       height: h
     });
-    const debugImagePath = path.join(
-  os.tmpdir(),
-  `bazaar-currency-capture-${index + 1}.png`
-);
-
-fs.writeFileSync(debugImagePath, image.toPNG());
     const capturedSize = image.getSize();
     if (capturedSize.width !== PAGE_WIDTH_CSS || capturedSize.height !== h) {
       throw new Error(`ط§ظ„طھظ‚ط· ظ…ط­ط±ظƒ ط§ظ„ط·ط¨ط§ط¹ط© ط¬ط²ط،ط§ظ‹ ظ†ط§ظ‚طµط§ظ‹ ظ…ظ† ط§ظ„ظپط§طھظˆط±ط©: ${capturedSize.width}أ—${capturedSize.height} ط¨ط¯ظ„ط§ظ‹ ظ…ظ† ${PAGE_WIDTH_CSS}أ—${h}.`);
