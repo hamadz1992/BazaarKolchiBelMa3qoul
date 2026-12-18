@@ -23,7 +23,7 @@ test('full bootstrap overlays pending creates and sales before replacing cached 
 test('full bootstrap stores and cursor are committed in one IndexedDB transaction', () => {
   const helper = mobile.slice(mobile.indexOf('async function replaceBootstrapSnapshotAtomically'), mobile.indexOf('async function overlayPendingQueueOnSnapshot'));
   assert.match(helper, /db\.transaction\(transactionStores,'readwrite'\)/);
-  assert.match(helper, /target\.clear\(\)/);
+  assert.match(helper, /store\.clear\(\)/);
   assert.match(helper, /meta\.put\(\{id:'bootstrap',at:data\.serverTime/);
   assert.match(mobile, /await replaceBootstrapSnapshotAtomically\(data,stores\)/);
 });
