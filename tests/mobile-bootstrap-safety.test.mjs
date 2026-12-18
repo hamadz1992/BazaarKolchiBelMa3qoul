@@ -8,6 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
 const mobileSync = fs.readFileSync(path.join(root, 'server', 'mobile-sync.mjs'), 'utf8');
+const syncDocs = fs.readFileSync(path.join(root, 'docs', 'CROSS_DEVICE_SYNC.md'), 'utf8');
 
 test('full bootstrap overlays pending creates and sales before replacing cached rows', () => {
   assert.match(mobile, /async function overlayPendingQueueOnSnapshot\(data\)/);
@@ -32,6 +33,12 @@ test('local mobile bootstrap calls the incremental change reader for since curso
   assert.match(index, /const changes=await getMobileChanges\(\{since,can,userId:u\.id\}\)/);
   assert.match(mobileSync, /const fullSyncRequired=truncated\|\|ledgerChange/);
   assert.doesNotMatch(index, /if\(since\)return sendJson\(res,200,\{ok:true,data:\{mode:'incremental',fullSyncRequired:true/);
+});
+
+test('storage documentation distinguishes native Android encryption from browser PWA storage', () => {
+  assert.match(syncDocs, /Browser\/PWA/);
+  assert.match(syncDocs, /لا تستخدم Android Keystore/);
+  assert.match(syncDocs, /OfflineDataCipher/);
 });
 
 test('bootstrap does not replay operations already committed by the server', () => {
