@@ -260,22 +260,24 @@ if (!singleInstanceLock) {
   });
 }
 
-// تسجيل تشغيل Bazaar عند تسجيل الدخول للمستخدم الحالي (Startup Apps في Windows).
-function registerWindowsStartup() {
+// Windows startup is opt-in. Set BAZAAR_AUTO_START=1 in the packaged
+// user's %APPDATA%\\Bazaar\\.env to enable it; otherwise remove legacy
+// auto-start entries so upgrades do not preserve the old implicit behavior.
+function configureWindowsStartup() {
   if (!app.isPackaged || process.platform !== 'win32') return;
   const { execFile } = require('child_process');
   const registryKey = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
-  const executablePath = app.getPath('exe');
+  const enabled = String(process.env.BAZAAR_AUTO_START || '').trim() === '1';
+  const args = enabled
+    ? ['add', registryKey, '/v', 'Bazaar', '/t', 'REG_SZ', '/d', app.getPath('exe'), '/f']
+    : ['delete', registryKey, '/v', 'Bazaar', '/f'];
 
-  execFile('reg.exe', [
-    'add', registryKey,
-    '/v', 'Bazaar',
-    '/t', 'REG_SZ',
-    '/d', executablePath,
-    '/f'
-  ], { windowsHide: true }, (error, stdout, stderr) => {
-    if (error) console.warn('[desktop] Could not register Windows startup:', (stderr || error.message).trim());
-    else console.log('[desktop] Windows startup registered: Bazaar');
+  execFile('reg.exe', args, { windowsHide: true }, (error, stdout, stderr) => {
+    if (error && !( !enabled && /unable to find|cannot find/i.test(String(stderr || error.message)))) {
+      console.warn('[desktop] Could not configure Windows startup:', (stderr || error.message).trim());
+    } else {
+      console.log(enabled ? '[desktop] Windows startup enabled by user setting.' : '[desktop] Windows startup disabled.');
+    }
   });
 }
 
@@ -1106,8 +1108,8 @@ app.on('web-contents-created', (_event, contents) => {
 
 app.whenReady().then(async () => {
   authToken = loadEncryptedAuthToken();
-  registerWindowsStartup();
   ensureProductionEnv();
+  configureWindowsStartup();
   installProductionCSP();
   createWindow();
   void flushDesktopErrorQueue();
