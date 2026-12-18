@@ -389,7 +389,8 @@ discoverySocket.on('message',(msg,rinfo)=>{
   discoverySocket.send(body,0,body.length,rinfo.port,rinfo.address);
 });
 discoverySocket.on('error',err=>console.error(`[api] LAN discovery error: ${err.message}`));
-discoverySocket.bind(discoveryPort,'0.0.0.0',()=>console.log(`[api] Bazaar LAN discovery listening on UDP ${discoveryPort}`));
+const discoveryHost = isLoopbackHost(host) ? '127.0.0.1' : '0.0.0.0';
+discoverySocket.bind(discoveryPort,discoveryHost,()=>console.log(`[api] Bazaar discovery listening on UDP ${discoveryHost}:${discoveryPort}`));
 // One loop keeps both directions current; only changes are uploaded.
 const syncMonitorDirectory=path.join(process.env.LOCALAPPDATA||process.env.APPDATA||process.cwd(),'Bazaar','logs');
 const syncMonitorFile=path.join(syncMonitorDirectory,'sync-monitor.jsonl');
