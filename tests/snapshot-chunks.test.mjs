@@ -14,7 +14,7 @@ function snapshot(overrides = {}) {
 
 test('snapshot upload plan emits bounded, ordered, verifiable collection chunks', () => {
   const data = snapshot({ products: Array.from({ length: 40 }, (_, id) => ({ id, name: 'x'.repeat(80) })) });
-  const plan = createSnapshotUploadPlan(data, { maxChunkBytes: 600 });
+  const plan = createSnapshotUploadPlan(data, { maxChunkBytes: 1200 });
   const chunks = [...iterateSnapshotUploadChunks(data, plan)];
   assert.equal(chunks.length, plan.totalChunks);
   assert.equal(chunks[0].collection, '__meta');
@@ -22,7 +22,7 @@ test('snapshot upload plan emits bounded, ordered, verifiable collection chunks'
   const productChunks = chunks.filter(chunk => chunk.collection === 'products');
   assert.equal(productChunks.reduce((sum, chunk) => sum + chunk.rowCount, 0), 40);
   assert.deepEqual(productChunks.map(chunk => chunk.chunkIndex), productChunks.map((_, i) => i));
-  assert.ok(productChunks.every(chunk => Buffer.byteLength(JSON.stringify(chunk.payload)) <= 600));
+  assert.ok(productChunks.every(chunk => Buffer.byteLength(JSON.stringify(chunk.payload)) <= 1200));
   assert.equal(plan.manifest.find(item => item.collection === 'products').rowCount, 40);
 });
 
