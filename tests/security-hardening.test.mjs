@@ -329,3 +329,17 @@ test('Windows HMAC requests bind a one-time nonce and reject replay at both Edge
   assert.match(migration, /grant execute on function public\.consume_cloud_request_nonce\(text, timestamptz\) to service_role/);
 });
 
+
+
+test('mobile queued operations are bound to the authenticated account and stable store installation', () => {
+  const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
+  const server = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
+  assert.match(mobile, /accountId:String\(scope\.accountId\),installationId:String\(scope\.installationId\),storeId:String\(scope\.storeId\)/);
+  assert.match(mobile, /await reconcileQueueScope\(scope\)/);
+  assert.match(mobile, /legacy_unscoped_operation/);
+  assert.match(mobile, /account_or_store_scope_mismatch/);
+  assert.match(mobile, /exportHeldQueue/);
+  assert.match(mobile, /heldQueue/);
+  assert.match(server, /SELECT installation_id,store_id FROM cloud_store_identity WHERE singleton=true/);
+  assert.match(server, /storeIdentity/);
+});
