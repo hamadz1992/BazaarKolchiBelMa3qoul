@@ -13,6 +13,8 @@ on:
       - 'scripts/run-sync-tests.mjs'
       - 'tests/security-hardening.test.mjs'
       - 'tests/snapshot-completeness.test.mjs'
+      - 'tests/mobile-bootstrap-safety.test.mjs'
+      - 'tests/cloud-copy-cache.test.mjs'
       - 'tests/sync.integration.test.mjs'
       - 'package.json'
       - 'package-lock.json'
