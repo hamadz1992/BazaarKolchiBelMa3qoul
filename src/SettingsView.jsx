@@ -226,7 +226,7 @@ export default function SettingsView(){
         </section>
     </div>
 
-    <div className="settingsActions"><button type="button" onClick={save} disabled={saving}><Save size={18}/>{saving?'جاري الحفظ...':'حفظ إعدادات المحل والفواتير'}</button>{msg&&<span>{msg}</span>}</div>
+    <div className={"settingsActions " + (activeSection==="shop" ? "isActive" : "")}><button type="button" onClick={save} disabled={saving}><Save size={18}/>{saving?'جاري الحفظ...':'حفظ إعدادات المحل والفواتير'}</button>{msg&&<span>{msg}</span>}</div>
     <div className={"settingsBackupSection " + (activeSection==="backup" ? "isActive" : "")}><BackupView/></div>
   </div>;
 }
