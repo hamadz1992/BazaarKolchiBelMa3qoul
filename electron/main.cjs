@@ -425,6 +425,7 @@ async function startApiServer() {
     const apiRoot = path.dirname(path.dirname(script));
    const env = {
   ...process.env,
+  HOST: '127.0.0.1',
   PORT: String(process.env.PORT || 8787),
   ELECTRON_RUN_AS_NODE: '1',
   DOTENV_CONFIG_PATH: app.isPackaged ? path.join(app.getPath('userData'), '.env') : path.join(apiRoot, '.env'),
