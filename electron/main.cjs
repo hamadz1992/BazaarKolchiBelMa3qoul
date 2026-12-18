@@ -840,7 +840,7 @@ ipcMain.handle('desktop:get-auth-token', (event) => {
 });
 ipcMain.handle('desktop:get-info', (event) => {
   if (!isTrustedRendererIpc(event)) return null;
-  return { platform: process.platform, arch: process.arch, version: app.getVersion(), isPackaged: app.isPackaged };
+  return { platform: process.platform, arch: process.arch, version: app.getVersion(), isPackaged: app.isPackaged, deviceName: os.hostname(), osVersion: os.release() };
 });
 ipcMain.on('desktop:network-online', (event) => {
   if (!isTrustedRendererIpc(event)) return;

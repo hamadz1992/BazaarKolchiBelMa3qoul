@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {Settings,Store,ReceiptText,Save,RefreshCw,History,RotateCcw,Warehouse} from 'lucide-react';
+import {Settings,Store,ReceiptText,Save,RefreshCw,History,RotateCcw,Warehouse,Monitor,MapPin} from 'lucide-react';
 import './settings.css';
 import BackupView from './BackupView.jsx';
 import {api,apiEnabled} from './api-client.js';
@@ -40,6 +40,7 @@ export default function SettingsView(){
   const[savingStagnant,setSavingStagnant]=useState(false);
   const[stagnantMsg,setStagnantMsg]=useState('');
   const[updateInfo,setUpdateInfo]=useState({version:'',checking:false,message:'',versions:[]});
+  const[deviceInfo,setDeviceInfo]=useState({});
   const[activeSection,setActiveSection]=useState('shop');
 
   const load=async()=>{
@@ -52,7 +53,7 @@ export default function SettingsView(){
 
   useEffect(()=>{
     load();
-    try{window.desktopAPI?.getInfo?.().then(x=>setUpdateInfo(v=>({...v,version:x?.version||''}))).catch(()=>{});}catch{}
+    try{window.desktopAPI?.getInfo?.().then(x=>{setUpdateInfo(v=>({...v,version:x?.version||''}));setDeviceInfo(x||{});}).catch(()=>{});}catch{}
     try{window.desktopAPI?.listPreviousVersions?.().then(x=>setUpdateInfo(v=>({...v,versions:Array.isArray(x)?x:[]}))).catch(()=>{});}catch{}
   },[remote]);
 
@@ -178,7 +179,21 @@ export default function SettingsView(){
         <div className="settingsForm">
           <label>اسم المحل<input value={form.shopName||''} onChange={e=>setForm(v=>({...v,shopName:e.target.value}))}/></label>
           <small className="cloudStoreIdentityHint">يُستخدم هذا الاسم عند أول تسجيل سحابي لتعريف المحل، لذلك يجب أن يكون فريداً. بعد التسجيل يبقى معرّف المتجر ثابتاً حتى لو تغيّر الاسم الظاهر على الفواتير.</small>
-          <label>رقم الهاتف<input value={form.phone||''} onChange={e=>setForm(v=>({...v,phone:e.target.value}))}/></label>
+          <label>رقم الهاتف<input type="tel" value={form.phone||''} onChange={e=>setForm(v=>({...v,phone:e.target.value}))}/></label>
+          <label className="shopAddressField">العنوان الكامل للمحل
+            <textarea rows="3" value={form.address||''} onChange={e=>setForm(v=>({...v,address:e.target.value}))} placeholder="الولاية، البلدية، الحي، الشارع..." />
+          </label>
+        </div>
+        <div className="shopDeviceInfo">
+          <div className="shopInfoSubhead"><Monitor size={17}/><strong>معلومات الجهاز والبرنامج</strong></div>
+          <div className="shopDeviceInfoGrid">
+            <div><span>اسم الجهاز</span><strong>{deviceInfo.deviceName||'غير متاح'}</strong></div>
+            <div><span>نظام التشغيل</span><strong>{deviceInfo.platform==='win32'?'Windows':deviceInfo.platform==='darwin'?'macOS':deviceInfo.platform==='linux'?'Linux':deviceInfo.platform||'نسخة المتصفح'}</strong></div>
+            <div><span>إصدار النظام</span><strong>{deviceInfo.osVersion||'—'}</strong></div>
+            <div><span>معمارية الجهاز</span><strong>{deviceInfo.arch||'—'}</strong></div>
+            <div><span>إصدار البرنامج</span><strong>{deviceInfo.version||'—'}</strong></div>
+          </div>
+          <small>معلومات الجهاز تُقرأ تلقائيًا ولا يمكن تعديلها من هذه الصفحة.</small>
         </div>
       </section>
 
