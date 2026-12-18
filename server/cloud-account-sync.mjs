@@ -37,8 +37,11 @@ async function persistCloudCopy(copy) {
 }
 function cloudConfig() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const secret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
-  return baseUrl && secret ? { baseUrl, secret } : null;
+  const legacySecret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
+  const installationSecret = String(process.env.BAZAAR_CLOUD_INSTALLATION_SECRET || '');
+  return baseUrl && (legacySecret || installationSecret)
+    ? { baseUrl, legacySecret, installationSecret }
+    : null;
 }
 async function readLocalStoreIdentity() {
   const result = await query(`
@@ -62,10 +65,17 @@ async function readLocalStoreIdentity() {
 }
 async function ensureCloudStoreRegistered() {
   const identity = await readLocalStoreIdentity();
-  const registered = await signedCloudRequest('register_store', {
+  const config = cloudConfig();
+  const registrationPayload = {
     storeName:identity.storeName, installationId:identity.installationId,
     ownerSourceUserId:identity.ownerSourceUserId
-  });
+  };
+  // First-time installations enroll with their own random key. Existing
+  // legacy installations continue using the already configured project secret.
+  if (config?.installationSecret && !config.legacySecret && !identity.storeId) {
+    registrationPayload.installationSecret = config.installationSecret;
+  }
+  const registered = await signedCloudRequest('register_store', registrationPayload);
   if (registered.skipped) return registered;
   const storeId = String(registered.storeId || '');
   if (!storeId) throw new Error('خدمة السحابة لم تُرجع معرّف المتجر.');
@@ -83,7 +93,10 @@ async function signedCloudRequest(action, extra = {}) {
   }), ...extra });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const nonce = crypto.randomBytes(24).toString('base64url');
-  const signature = crypto.createHmac('sha256', config.secret).update(timestamp + '.' + nonce + '.' + body, 'utf8').digest('hex');
+  // Legacy installations retain the old shared HMAC until migrated. New
+  // installations sign with SHA-256(secret), whose hash is stored server-side.
+  const signingKey = config.legacySecret || crypto.createHash('sha256').update(config.installationSecret, 'utf8').digest('hex');
+  const signature = crypto.createHmac('sha256', signingKey).update(timestamp + '.' + nonce + '.' + body, 'utf8').digest('hex');
   const response = await fetch(config.baseUrl + CLOUD_FUNCTION, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Bazaar-Timestamp': timestamp, 'X-Bazaar-Nonce': nonce, 'X-Bazaar-Signature': signature },
