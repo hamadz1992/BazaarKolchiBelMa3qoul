@@ -1100,7 +1100,11 @@ ipcMain.handle('desktop:open-path', async (_event, target) => {
   } catch { return false; }
 });
 
-app.on('web-contents-created', (_event, contents) => {\n  installWindowSecurityPolicy(contents);\n});\n\napp.whenReady().then(async () => {
+app.on('web-contents-created', (_event, contents) => {
+  installWindowSecurityPolicy(contents);
+});
+
+app.whenReady().then(async () => {
   authToken = loadEncryptedAuthToken();
   registerWindowsStartup();
   ensureProductionEnv();
