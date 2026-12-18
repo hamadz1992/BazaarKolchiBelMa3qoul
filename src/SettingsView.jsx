@@ -5,7 +5,7 @@ import BackupView from './BackupView.jsx';
 import {api,apiEnabled} from './api-client.js';
 
 const defaults={
-  shopName:'كل شيء بالمعقول',phone:'',address:'',currency:'دج',invoiceFooter:'شكراً لتعاملكم معنا',
+  shopName:'كل شيء بالمعقول',phone:'',address:'',currency:'دج',
   stagnant:{days:30,minProfitPercent:5,discountFirst:10,discountSecond:15,discountThird:20},
   zakat:{nisab:1800000,rate:2.5,hawlDays:354,startDate:''}
 };
@@ -26,7 +26,6 @@ function normalizeSettings(x,current=defaults){
     phone:store.phone??'',
     address:store.address??'',
     currency:store.currency==='DZD'?'دج':(store.currency??current.currency),
-    invoiceFooter:store.invoice_footer??current.invoiceFooter,
     stagnant:copyStagnant(x?.stagnant??current.stagnant),
     zakat:{nisab:Number(x?.zakat?.nisab??current.zakat?.nisab??1800000),rate:Number(x?.zakat?.rate??current.zakat?.rate??2.5),hawlDays:Number(x?.zakat?.hawlDays??current.zakat?.hawlDays??354),startDate:x?.zakat?.startDate??current.zakat?.startDate??''}
   };
@@ -60,15 +59,15 @@ export default function SettingsView(){
   const save=async()=>{
     if(saving)return;
     try{
-      setSaving(true);setMsg('جاري حفظ إعدادات المحل والفواتير...');
+      setSaving(true);setMsg('جاري حفظ الإعدادات...');
       if(!remote){setMsg('تم حفظ الإعدادات محليًا');return;}
       await api('/settings',{method:'PUT',body:JSON.stringify({
         shopName:form.shopName??'',phone:form.phone??'',address:form.address??'',
-        currency:form.currency??'دج',invoiceFooter:form.invoiceFooter??''
+        currency:form.currency??'دج'
       })});
       const saved=await api('/settings');
       setForm(prev=>normalizeSettings(saved,prev));
-      setMsg('تم حفظ إعدادات المحل والفواتير بنجاح');
+      setMsg('تم حفظ الإعدادات بنجاح');
     }catch(err){setMsg(err?.message||'تعذر حفظ الإعدادات');}
     finally{setSaving(false);}
   };
@@ -243,7 +242,7 @@ export default function SettingsView(){
         </section>
     </div>
 
-    <div className={"settingsActions " + (activeSection==="shop" ? "isActive" : "")}><button type="button" onClick={save} disabled={saving}><Save size={18}/>{saving?'جاري الحفظ...':'حفظ إعدادات المحل والفواتير'}</button>{msg&&<span>{msg}</span>}</div>
+    <div className={"settingsActions " + (activeSection==="shop" ? "isActive" : "")}><button type="button" onClick={save} disabled={saving}><Save size={18}/>{saving?'جاري الحفظ...':'حفظ الإعدادات'}</button>{msg&&<span>{msg}</span>}</div>
     <div className={"settingsBackupSection " + (activeSection==="backup" ? "isActive" : "")}><BackupView/></div>
   </div>;
 }
