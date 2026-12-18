@@ -23,6 +23,7 @@ test('snapshot upload plan emits bounded, ordered, verifiable collection chunks'
   assert.equal(productChunks.reduce((sum, chunk) => sum + chunk.rowCount, 0), 40);
   assert.deepEqual(productChunks.map(chunk => chunk.chunkIndex), productChunks.map((_, i) => i));
   assert.ok(productChunks.every(chunk => Buffer.byteLength(JSON.stringify(chunk.payload)) <= 1200));
+  assert.ok(chunks.every(chunk => /^[0-9a-f]{64}$/.test(chunk.payloadSha256)));
   assert.equal(plan.manifest.find(item => item.collection === 'products').rowCount, 40);
 });
 
