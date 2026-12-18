@@ -82,7 +82,7 @@ const money=v=>{const n=Number(v||0);if(!Number.isFinite(n))return '0.00';return
 const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const deviceId=()=>{let v=localStorage.getItem(DEVICE_KEY);if(!v){v=uid();localStorage.setItem(DEVICE_KEY,v)}return v};
 
-let state={products:[],customers:[],sales:[],debtors:[],expenses:[],favorites:[],user:null,online:navigator.onLine,connection:navigator.onLine?'unknown':'offline'};
+let state={products:[],customers:[],sales:[],debtors:[],expenses:[],favorites:[],user:null,queueScope:null,online:navigator.onLine,connection:navigator.onLine?'unknown':'offline'};
 
 // Hardware barcode scanners act as keyboards: on a non-QWERTY layout (AZERTY, Arabic digits, etc.)
 // the digit keys they send can arrive as symbols instead of numbers. Normalize scanner input
@@ -144,10 +144,10 @@ function fixScannerInput(id){
 
 function openDB(){
   return new Promise((resolve,reject)=>{
-    const r=indexedDB.open(DB_NAME,2);
+    const r=indexedDB.open(DB_NAME,3);
     r.onupgradeneeded=()=>{
       const db=r.result;
-      for(const name of ['queue','products','customers','sales','debtors','expenses','favorites','meta','returns','customerPayments','inventoryMovements','categories','units','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes','settings']) if(!db.objectStoreNames.contains(name)) db.createObjectStore(name,{keyPath:'id'});
+      for(const name of ['queue','heldQueue','products','customers','sales','debtors','expenses','favorites','meta','returns','customerPayments','inventoryMovements','categories','units','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes','settings']) if(!db.objectStoreNames.contains(name)) db.createObjectStore(name,{keyPath:'id'});
     };
     r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error);
   });
@@ -158,6 +158,50 @@ async function all(store){const db=await openDB();return new Promise((resolve,re
 async function del(store,id){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
 
 function token(){return localStorage.getItem(TOKEN_KEY)||''}
+
+async function moveQueueToHeld(row,reason){
+  const db=await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(['queue','heldQueue'],'readwrite');
+    tx.objectStore('heldQueue').put({...row,heldAt:new Date().toISOString(),holdReason:reason});
+    tx.objectStore('queue').delete(row.id);
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });
+}
+function sameQueueScope(a,b){
+  return !!a&&!!b&&String(a.accountId||'')===String(b.accountId||'')&&
+    String(a.installationId||'')===String(b.installationId||'')&&String(a.storeId||'')===String(b.storeId||'');
+}
+async function reconcileQueueScope(scope){
+  if(!scope?.accountId||!scope?.installationId||!scope?.storeId)throw new Error('تعذر التحقق من هوية الحساب والمتجر؛ أوقفنا إرسال العمليات المعلقة.');
+  for(const row of await all('queue')){
+    const rowScope={accountId:row.accountId,installationId:row.installationId,storeId:row.storeId};
+    if(!sameQueueScope(rowScope,scope)){
+      const reason=!row.accountId||!row.installationId||!row.storeId?'legacy_unscoped_operation':'account_or_store_scope_mismatch';
+      await moveQueueToHeld(row,reason);
+    }
+  }
+  state.queueScope=scope;
+  await put('meta',{id:'queueScope',...scope});
+  await put('meta',{id:'queueUser',value:state.user});
+}
+async function loadCachedQueueIdentity(){
+  const rows=await all('meta'),scope=rows.find(x=>x.id==='queueScope'),user=rows.find(x=>x.id==='queueUser');
+  if(scope&&user?.value){
+    state.queueScope={accountId:String(scope.accountId||''),installationId:String(scope.installationId||''),storeId:String(scope.storeId||'')};
+    state.user=user.value;
+  }
+}
+async function exportHeldQueue(){
+  const rows=await all('heldQueue');
+  if(!rows.length)return setStatus('لا توجد عمليات معزولة للتصدير.','info');
+  const payload={format:'bazaar-mobile-held-queue-v1',exportedAt:new Date().toISOString(),operations:rows};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);
+  const link=document.createElement('a');link.href=url;link.download=`bazaar-held-operations-${new Date().toISOString().slice(0,10)}.json`;
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  setStatus(`تم تصدير ${rows.length} عملية معزولة. بقيت محفوظة داخل التطبيق.`,'ok',{autoHide:false});
+}
+
 let statusTimer=null;
 function setStatus(msg,kind='info',options={}){const el=$('status');if(!el)return;clearTimeout(statusTimer);el.textContent=msg;el.dataset.kind=kind;el.classList.toggle('actionStatus',!!options.action || kind==='ok');if(options.autoHide!==false && (options.action || kind==='ok')) statusTimer=setTimeout(()=>{el.textContent='';el.dataset.kind='';el.classList.remove('actionStatus')},1800)}
 async function api(path,options={}){
@@ -204,7 +248,7 @@ async function login(){
   if(!username||!password)return setStatus('أدخل اسم المستخدم وكلمة المرور.','error');
   try{
     const data=await api('/auth/login',{method:'POST',body:JSON.stringify({username,password})});
-    localStorage.setItem(TOKEN_KEY,data.token); state.user=data.user; if($('userLabel'))$('userLabel').textContent=data.user?.name||data.user?.username||'حساب المستخدم';
+    localStorage.setItem(TOKEN_KEY,data.token); state.user=data.user; state.queueScope=null; if($('userLabel'))$('userLabel').textContent=data.user?.name||data.user?.username||'حساب المستخدم';
     $('loginView').hidden=true; $('appView').hidden=false;
     setStatus('تم تسجيل الدخول. جارٍ تحميل البيانات…','ok');
     await bootstrap(true); renderAll();
@@ -227,6 +271,9 @@ async function bootstrap(force=false,silent=false){
     }
     const previousSales=await all('sales');
     state={...state,...data,online:true};
+    const installationId=String(data.storeIdentity?.installationId||'');
+    if(!state.user?.id||!installationId)throw new Error('هوية المتجر غير متاحة من الخادم؛ لم نسمح بمزامنة الطابور.');
+    await reconcileQueueScope({accountId:String(state.user.id),installationId,storeId:installationId});
     const stores=['products','customers','sales','expenses','returns','customerPayments','inventoryMovements','categories','units','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes'];
     if(data.mode==='incremental' && !data.fullSyncRequired){
       for(const store of stores){
@@ -284,12 +331,17 @@ async function loadLocal(){
   if(settings)state.settings=settings.value;
 }
 async function enqueue(entityType,payload){
-  const row={id:uid(),entityType,payload,createdAt:new Date().toISOString(),deviceId:deviceId()};
+  const scope=state.queueScope;
+  if(!token()||!state.user?.id||!scope||String(state.user.id)!==String(scope.accountId))throw new Error('لا يمكن إنشاء عملية معلقة قبل التحقق من الحساب والمتجر الحاليين.');
+  const row={id:uid(),entityType,payload,createdAt:new Date().toISOString(),deviceId:deviceId(),accountId:String(scope.accountId),installationId:String(scope.installationId),storeId:String(scope.storeId)};
   await put('queue',row); return row;
 }
 async function syncQueue(silent=false){
   if(syncQueueInFlight)return syncQueueInFlight;
   syncQueueInFlight=(async()=>{
+  const scope=state.queueScope;
+  if(!token()||!state.user?.id||!scope||String(state.user.id)!==String(scope.accountId)){if(!silent)setStatus('هوية الحساب غير مطابقة للطابور؛ لم تُرسل أي عملية.','warn',{autoHide:false});return 0;}
+  await reconcileQueueScope(scope);
   const rows=(await all('queue')).sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
   let ok=0;
   for(const row of rows){
@@ -372,7 +424,11 @@ function renderOnline(){
   $('online').className=state.online?'pill ok':'pill warn';
   if($('connectionModeLabel')) $('connectionModeLabel').textContent=`الوضع: ${connectionMode()==='auto'?'تلقائي':connectionMode()==='local'?'محلي':connectionMode()==='wifi'?'Wi-Fi':'سحابي'}`;
 }
-async function renderQueue(){$('queueCount').textContent=String((await all('queue')).length)}
+async function renderQueue(){
+  const active=await all('queue'),held=await all('heldQueue'),count=$('queueCount');
+  if(count)count.textContent=String(active.length);
+  if(count?.parentElement){let button=$('exportHeldQueueBtn');if(!button){button=document.createElement('button');button.id='exportHeldQueueBtn';button.type='button';button.className='secondary';button.style.marginInlineStart='8px';button.onclick=()=>void exportHeldQueue();count.parentElement.appendChild(button);}button.hidden=!held.length;button.textContent=`تصدير العمليات المعزولة (${held.length})`;}
+}
 function renderProducts(){
   const q=($('productSearch')?.value||'').trim().toLowerCase();
   const rows=q?state.products.filter(p=>`${p.name} ${p.barcode||''}`.toLowerCase().includes(q)):[];
@@ -886,6 +942,7 @@ function initConnectionModes(){
 async function initMobile(){
   try{
     initConnectionModes();
+    await loadCachedQueueIdentity();
      if(connectionMode()==='auto'&&!configuredLocalApi()&&!configuredWifiApi()) void discoverComputer();
      fixScannerInput('productSearch');
      installScannerKeyNormalization();
