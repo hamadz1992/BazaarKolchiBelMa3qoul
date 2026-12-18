@@ -1,6 +1,7 @@
 import { query } from './db.mjs';
 import { listSales } from './sales.mjs';
 import { listDebtors } from './customers.mjs';
+import { getSettings } from './settings.mjs';
 
 function validSince(value){
   if(!value) return null;
@@ -16,7 +17,7 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
   const to=serverTime;
   const max=Math.min(Math.max(Number(limit)||1000,50),2000);
 
-  const [products,customers,expenses,sales,categories,units,favorites,productBarcodes,ledgerChange]=await Promise.all([
+  const [products,customers,expenses,sales,categories,units,favorites,productBarcodes,settings,ledgerChange]=await Promise.all([
     can('products.view') ? query(`
       SELECT p.id,p.barcode,p.name,p.category_id,c.name category,p.unit_id,u.name unit,
              p.purchase_price,p.sale_price,p.current_stock,p.minimum_stock,p.active,p.created_at,p.updated_at
@@ -48,6 +49,7 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
     can('products.view') ? query(`
       SELECT id,product_id,barcode FROM product_barcodes ORDER BY product_id,barcode LIMIT $1
     `,[max]).then(r=>r.rows) : [],
+    (can('settings.view')||can('settings.manage')) ? getSettings() : null,
     query(`
       SELECT EXISTS(
         SELECT 1 FROM audit_logs
@@ -91,5 +93,5 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
   // tombstones in this timestamp protocol. Fall back only when one of them
   // actually changed; unchanged polling requests remain incremental.
   const fullSyncRequired=truncated||ledgerChange;
-  return {mode:'incremental',fullSyncRequired,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,categories,units,favorites,productBarcodes,debtors,debtorsChanged};
+  return {mode:'incremental',fullSyncRequired,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,categories,units,favorites,productBarcodes,settings,debtors,debtorsChanged};
 }
