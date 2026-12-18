@@ -23,21 +23,41 @@ function New-RandomSecret([int]$Length = 48) {
     }
 }
 
-function Set-PrivateAcl([string]$Path, [bool]$AllowUsersRead = $false) {
-    $acl = Get-Acl $Path
+function Set-PrivateAcl([string]$Path, [switch]$Directory) {
+    # The installer is per-machine, but the desktop app runs as the
+    # interactive installing user. Grant that exact SID access instead of
+    # exposing database credentials to every member of BUILTIN\Users.
+    $currentUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    if (-not $currentUserSid) {
+        throw 'Could not resolve the current Windows account SID for database ACL setup.'
+    }
+
+    $acl = Get-Acl -LiteralPath $Path
     $acl.SetAccessRuleProtection($true, $false)
     foreach ($rule in @($acl.Access)) {
-        [void]$acl.RemoveAccessRule($rule)
+        $acl.RemoveAccessRuleAll($rule)
     }
+
     $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
         'SYSTEM','FullControl','Allow'))
     $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
         'BUILTIN\Administrators','FullControl','Allow'))
-    if ($AllowUsersRead) {
+
+    if ($Directory) {
+        $inheritance = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
         $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-            'BUILTIN\Users','Read','Allow'))
+            $currentUserSid,'FullControl',$inheritance,
+            [Security.AccessControl.PropagationFlags]::None,
+            [Security.AccessControl.AccessControlType]::Allow))
     }
-    Set-Acl -Path $Path -AclObject $acl
+    else {
+        # Electron must update database.json when it removes the one-time
+        # bootstrap password after the API becomes healthy.
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+            $currentUserSid,'Modify','Allow'))
+    }
+
+    Set-Acl -LiteralPath $Path -AclObject $acl
 }
 
 function Invoke-Psql {
@@ -74,6 +94,8 @@ function Invoke-Psql {
 
 try {
     New-Item -ItemType Directory -Force -Path $base | Out-Null
+    # Lock down the containing directory before reading or writing any secrets.
+    Set-PrivateAcl -Path $base -Directory
 
     Write-Step 'Searching for PostgreSQL service...'
 
@@ -317,7 +339,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO bazaar_app;
         (New-Object System.Text.UTF8Encoding($false))
     )
 
-    Set-PrivateAcl $configFile $true
+    Set-PrivateAcl $configFile
 
     Write-Step 'Local database configuration saved.'
     Write-Step 'Bazaar database preparation completed successfully.'
