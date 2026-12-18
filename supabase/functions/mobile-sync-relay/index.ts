@@ -23,7 +23,7 @@ function encryptInstallationSecret(secret: string) {
 }
 function decryptInstallationSecret(encoded: string) {
   try {
-    if (!/^[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{58}$/.test(encoded)) return null;
+    if (!/^[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{58}$/.test(encoded)) return null;
     const [ivText, tagText, ciphertextText] = encoded.split(".");
     const decipher = createDecipheriv("aes-256-gcm", credentialEncryptionKey(), Buffer.from(ivText, "base64url"));
     decipher.setAuthTag(Buffer.from(tagText, "base64url"));
