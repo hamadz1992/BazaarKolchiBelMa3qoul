@@ -328,6 +328,8 @@ function ensureProductionEnv() {
         'SESSION_DAYS=30',
         'ADMIN_PASSWORD=',
         'VITE_API_URL=http://127.0.0.1:8787/api',
+        'SUPABASE_URL=https://sfkexloenuyjkofkrktl.supabase.co',
+        'BAZAAR_CLOUD_SYNC_SECRET=',
         'PUBLIC_BASE_URL=',
         ''
       ].join('\n');
@@ -338,6 +340,14 @@ function ensureProductionEnv() {
       let current = fs.readFileSync(envPath, 'utf8');
       if (!/^\s*HOST\s*=/mi.test(current)) {
         current += (current.endsWith('\n') || !current ? '' : '\n') + 'HOST=127.0.0.1\n';
+      }
+      for (const [key, value] of Object.entries({
+        SUPABASE_URL: 'https://sfkexloenuyjkofkrktl.supabase.co',
+        BAZAAR_CLOUD_SYNC_SECRET: ''
+      })) {
+        if (!new RegExp('^\\s*' + key + '\\s*=', 'mi').test(current)) {
+          current += (current.endsWith('\n') || !current ? '' : '\n') + key + '=' + value + '\n';
+        }
       }
       fs.writeFileSync(envPath, current, 'utf8');
     }
@@ -372,6 +382,15 @@ function ensureProductionEnv() {
     const line = new RegExp('^' + key + '=.*$', 'm');
     if (line.test(existing)) existing = existing.replace(line, key + '=' + value);
     else existing += (existing.endsWith('\n') || !existing ? '' : '\n') + key + '=' + value + '\n';
+  }
+
+  for (const [key, value] of Object.entries({
+    SUPABASE_URL: 'https://sfkexloenuyjkofkrktl.supabase.co',
+    BAZAAR_CLOUD_SYNC_SECRET: ''
+  })) {
+    if (!new RegExp('^\\s*' + key + '\\s*=', 'mi').test(existing)) {
+      existing += (existing.endsWith('\n') || !existing ? '' : '\n') + key + '=' + value + '\n';
+    }
   }
 
   fs.writeFileSync(envPath, existing, 'utf8');
