@@ -61,7 +61,7 @@ test('return rejects an empty item list without creating a zero-value return', a
   )).rows[0].current_stock);
 
   await assert.rejects(
-    createReturn(saleId, [], 'empty return', null),
+    createReturn(saleId, [], 'empty return', null, null, null, 'cash'),
     error => error?.statusCode === 400
   );
 
@@ -91,14 +91,14 @@ test('return rejects non-finite and duplicate item quantities before changing st
   )).rows[0].current_stock);
 
   await assert.rejects(
-    createReturn(saleId, [{ saleItemId: itemId, quantity: Number.NaN }], 'invalid quantity', null),
+    createReturn(saleId, [{ saleItemId: itemId, quantity: Number.NaN }], 'invalid quantity', null, null, null, 'cash'),
     error => error?.statusCode === 400
   );
   await assert.rejects(
     createReturn(saleId, [
       { saleItemId: itemId, quantity: 0.6 },
       { saleItemId: itemId, quantity: 0.6 },
-    ], 'duplicate item rows', null),
+    ], 'duplicate item rows', null, null, null, 'cash'),
     error => error?.statusCode === 409
   );
 
@@ -119,7 +119,7 @@ test('return accepts the remaining quantity once and rejects a second over-retur
   )).rows[0].current_stock);
 
   const created = await createReturn(
-    saleId, [{ saleItemId: itemId, quantity: 1 }], 'valid return', null
+    saleId, [{ saleItemId: itemId, quantity: 1 }], 'valid return', null, null, null, 'cash'
   );
   assert.equal(Number(created.total), 100);
   assert.equal(Number((await query(
@@ -127,7 +127,7 @@ test('return accepts the remaining quantity once and rejects a second over-retur
   )).rows[0].current_stock), beforeStock + 1);
 
   await assert.rejects(
-    createReturn(saleId, [{ saleItemId: itemId, quantity: 1 }], 'over return', null),
+    createReturn(saleId, [{ saleItemId: itemId, quantity: 1 }], 'over return', null, null, null, 'cash'),
     error => error?.statusCode === 409
   );
   assert.equal(Number((await query(
