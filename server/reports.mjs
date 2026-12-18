@@ -145,7 +145,7 @@ export async function dailySales(from, to) {
       COUNT(*)::int AS count,
       COALESCE(SUM(s.total-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0)),0) AS total,
       COALESCE(SUM(s.paid),0) AS paid,
-      COALESCE(SUM(GREATEST(s.total-s.paid-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0),0)),0) AS debt,
+      COALESCE(SUM(GREATEST(s.total-s.paid-COALESCE((SELECT SUM(r.debt_reduction) FROM returns r WHERE r.sale_id=s.id),0),0)),0) AS debt,
       COALESCE(SUM((SELECT COALESCE(SUM(si.purchase_price*(si.quantity-COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0))),0) FROM sale_items si WHERE si.sale_id=s.id AND si.item_type='product')),0) AS cost
     FROM sales s
     ${where}
