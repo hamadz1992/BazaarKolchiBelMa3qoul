@@ -554,6 +554,7 @@ test('full incremental sync returns a newly applied sale and remains idempotent 
   await query(`DELETE FROM sales WHERE id=$1`, [localSaleId]);
   await query(`DELETE FROM stock_movements WHERE product_id=$1`, [localProductId]);
   await query(`DELETE FROM products WHERE id=$1`, [localProductId]);
+  await query('DELETE FROM sync_events WHERE device_id=$1 AND operation_id=$2',[tag,localOperationId]);
 });
 
 test('phone sale beyond recorded stock is accepted once with a shortage adjustment', async () => {
