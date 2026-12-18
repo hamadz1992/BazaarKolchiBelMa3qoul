@@ -153,7 +153,7 @@ function openDB(){
     r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error);
   });
 }
-async function put(store, value){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
+async function put(store, value){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('تعذر حفظ البيانات محليًا.'));tx.onabort=()=>reject(tx.error||new Error('أُلغيت معاملة الحفظ المحلي.'))})}
 async function clear(store){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
 async function all(store){const db=await openDB();return new Promise((resolve,reject)=>{const r=db.transaction(store).objectStore(store).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 async function del(store,id){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
@@ -816,16 +816,50 @@ async function createSale(){
   if(saleSubmitting)return;
   if(!cart.length)return setStatus('أضف منتجًا إلى السلة.','error');
   saleSubmitting=true;
-  const confirmBtn=$('confirmSaleBtn'); if(confirmBtn) confirmBtn.disabled=true;
-  const customerId=$('saleCustomer').value||null, paid=Number($('salePaid').value||0);
-  const payload={customerId,invoiceType:customerId?'customer':'guest',items:cart.map(x=>({productId:x.productId,quantity:x.quantity,price:x.price})),discount:Number($('saleDiscount').value||0),paid,paymentMethod:$('saleMethod').value||'cash'};
-  const op=await enqueue('sale',payload);
-  // Optimistic local stock update.
-  for(const item of payload.items){const p=state.products.find(x=>String(x.id)===String(item.productId));if(p)p.current_stock=Number(p.current_stock)-Number(item.quantity)}
-  cart=[];localStorage.removeItem(CART_KEY);renderCart();setStatus('تم البيع','ok',{action:true});renderProducts();
-  if(navigator.onLine)await syncQueue(true);
-  saleSubmitting=false;
-  if(confirmBtn) confirmBtn.disabled=false;
+  const confirmBtn=$('confirmSaleBtn');
+  if(confirmBtn)confirmBtn.disabled=true;
+  let savedLocally=false;
+  try{
+    const customerId=$('saleCustomer').value||null, paid=Number($('salePaid').value||0);
+    const payload={customerId,invoiceType:customerId?'customer':'guest',items:cart.map(x=>({productId:x.productId,quantity:x.quantity,price:x.price})),discount:Number($('saleDiscount').value||0),paid,paymentMethod:$('saleMethod').value||'cash'};
+    try{
+      // enqueue() resolves only after the IndexedDB readwrite transaction completes.
+      await enqueue('sale',payload);
+      savedLocally=true;
+    }catch(e){
+      setStatus(`تعذر حفظ البيع محليًا؛ لم تُفرغ السلة. ${e.message}`,'error',{autoHide:false});
+      return;
+    }
+    // Do not change the cart or optimistic stock until the queue write is committed.
+    for(const item of payload.items){
+      const p=state.products.find(x=>String(x.id)===String(item.productId));
+      if(p)p.current_stock=Number(p.current_stock)-Number(item.quantity);
+    }
+    cart=[];
+    try{localStorage.removeItem(CART_KEY)}catch{
+      try{localStorage.setItem(CART_KEY,'[]')}catch{}
+    }
+    renderCart();
+    renderProducts();
+    setStatus('تم حفظ عملية البيع محليًا؛ ستتم مزامنتها عند توفر الاتصال.','ok',{action:true});
+    if(navigator.onLine){
+      try{
+        const report=await syncQueue(true);
+        if(report.remaining===0&&report.needsAttention===0&&report.failed===0){
+          setStatus('تم حفظ البيع ومزامنته بنجاح.','ok',{action:true});
+        }else{
+          setStatus(`حُفظ البيع محليًا، لكن المزامنة غير مكتملة. متبقية: ${report.remaining} · تحتاج تدخلاً: ${report.needsAttention}.`,'warn',{autoHide:false});
+        }
+      }catch(e){
+        setStatus(`حُفظ البيع محليًا، لكن تعذرت المزامنة: ${e.message}`,'warn',{autoHide:false});
+      }
+    }
+  }catch(e){
+    setStatus(savedLocally?`تم حفظ البيع محليًا، لكن تعذر تحديث الواجهة بالكامل: ${e.message}`:`تعذر حفظ البيع محليًا؛ لم نؤكد إتمام العملية. ${e.message}`,'error',{autoHide:false});
+  }finally{
+    saleSubmitting=false;
+    if(confirmBtn)confirmBtn.disabled=false;
+  }
 }
 async function addCustomer(){
   const name=$('newCustomerName').value.trim();if(!name)return;
