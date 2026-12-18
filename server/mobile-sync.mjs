@@ -8,7 +8,7 @@ function validSince(value){
   return Number.isFinite(d.getTime()) ? d.toISOString() : null;
 }
 
-export async function getMobileChanges({ since, limit = 1000, can }) {
+export async function getMobileChanges({ since, limit = 1000, can, userId }) {
   const cursor=validSince(since);
   if(!cursor) return { fullSyncRequired:true, serverTime:new Date().toISOString() };
 
@@ -48,7 +48,7 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
     can('products.view') ? query(`
       SELECT id,product_id,barcode FROM product_barcodes ORDER BY product_id,barcode LIMIT $1
     `,[max]).then(r=>r.rows) : [],
-    can('customers.view') ? query(`
+    query(`
       SELECT EXISTS(
         SELECT 1 FROM audit_logs
         WHERE entity_type IN (
@@ -80,7 +80,7 @@ export async function getMobileChanges({ since, limit = 1000, can }) {
         UNION ALL
         SELECT 1 FROM sale_revisions WHERE changed_at>$1 AND changed_at<=$2
       ) AS changed
-    `,[cursor,to]).then(r=>Boolean(r.rows[0]?.changed)) : false,
+    `,[cursor,to]).then(r=>Boolean(r.rows[0]?.changed)),
   ]);
 
   const truncated = [products,customers,expenses,sales,categories,units,favorites,productBarcodes].some(rows => Array.isArray(rows) && rows.length >= max);
