@@ -12,6 +12,7 @@ import { getUserPermissions } from './auth.mjs';
 import { createUploadTracker, snapshotFingerprint } from './snapshot-change.mjs';
 import { canonical, diffSnapshot } from './snapshot-delta.mjs';
 import { createSnapshotUploadPlan, iterateSnapshotUploadChunks } from './snapshot-chunks.mjs';
+import { createCloudCopyCache } from './cloud-copy-cache.mjs';
 
 function isUuidV4(value) {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -20,6 +21,25 @@ const CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
 const uploads = createUploadTracker();
 // What the cloud holds, as far as this process knows: the base for sending changes only.
 let cloudCopy = null;
+const cloudCopyCache = createCloudCopyCache();
+let cloudCopyLoaded = false;
+async function restoreCloudCopy(storeId) {
+  if (cloudCopyLoaded && cloudCopy?.storeId === String(storeId)) return cloudCopy;
+  cloudCopyLoaded = true;
+  const restored = await cloudCopyCache.load(storeId);
+  cloudCopy = restored || null;
+  return cloudCopy;
+}
+async function persistCloudCopy(copy) {
+  try {
+    await cloudCopyCache.save(copy);
+  } catch (error) {
+    console.warn('[BAZAAR-SYNC-MONITOR]', JSON.stringify({
+      device: 'computer', stage: 'cloud_copy_persist_failed',
+      reason: String(error?.message || error).slice(0, 180), at: new Date().toISOString()
+    }));
+  }
+}
 function cloudConfig() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const secret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
@@ -408,6 +428,7 @@ async function uploadChanges(storeId) {
     throw new Error('Cloud patch response is missing a valid snapshotVersion.');
   }
   cloudCopy = { storeId, version: snapshotVersion, snapshot };
+  await persistCloudCopy(cloudCopy);
   uploads.remember(snapshotFingerprint(storeId, snapshot));
   return { synced: true, partial: true, storeId, snapshotVersion, hasCloudCopy: true,
     counts: Object.fromEntries(Object.entries(changes).map(([name, change]) => [name, change.upsert.length + change.remove.length])) };
@@ -433,9 +454,10 @@ async function uploadSnapshotInChunks(snapshot, { bootstrapToken, storeId, expec
 
 async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
   let fullReason = 'periodic_or_forced_full';
+  const identity = await readLocalStoreIdentity();
+  await restoreCloudCopy(identity.storeId);
   // Checked before the cloud barrier: an unchanged store sends nothing at all.
   if (skipUnchanged && cloudConfig()) {
-    const identity = await readLocalStoreIdentity();
     if (!identity.storeId) {
       fullReason = 'missing_store_id';
     } else {
@@ -482,6 +504,7 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
     }
     uploads.remember(snapshotFingerprint(storeId, snapshot));
     cloudCopy = { storeId, version: snapshotVersion, snapshot: asSent(snapshot) };
+    await persistCloudCopy(cloudCopy);
     return { synced: true, kind: 'full', reason: fullReason, snapshotVersion,
       hasCloudCopy: true, storeId, relaySequence: Number(completed.relaySequence || 0),
       counts: { products: snapshot.products.length, customers: snapshot.customers.length, sales: snapshot.sales.length, expenses: snapshot.expenses.length } };
