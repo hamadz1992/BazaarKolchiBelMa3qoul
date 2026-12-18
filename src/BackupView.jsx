@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {Download,Upload,Database,Clock,ShieldCheck,RefreshCw,Save,Plus,Trash2,FolderOpen,RotateCcw} from 'lucide-react';
+import {Download,Upload,Database,Clock,RefreshCw,Save,Plus,Trash2,FolderOpen,RotateCcw} from 'lucide-react';
 import {api} from './api-client.js';
 import './backup.css';
 
