@@ -771,10 +771,15 @@ ipcMain.on('desktop:data-changed', (_event, payload = {}) => {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
   const allowedDomains = new Set(['sales', 'products', 'customers', 'expenses', 'suppliers', 'cash', 'settings', 'returns', 'inventory']);
   const domains = Array.isArray(payload.domains)
-    ? [...new Set(payload.domains.filter(value => typeof value === 'string' && allowedDomains.has(value)))]
+    ? [...new Set(payload.domains.slice(0, 20).filter(value => typeof value === 'string' && allowedDomains.has(value)))]
     : [];
   if (!domains.length) return;
-  const message = { domains, at: Number(payload.meta?.at || Date.now()), source: payload.meta?.source || 'ui' };
+  const requestedAt = Number(payload.meta?.at);
+  const message = {
+    domains,
+    at: Number.isFinite(requestedAt) && requestedAt > 0 ? requestedAt : Date.now(),
+    source: typeof payload.meta?.source === 'string' ? payload.meta.source.slice(0, 40) : 'ui'
+  };
   // The originating renderer already received the local CustomEvent; echoing
   // IPC back to it causes a duplicate refresh. Notify only other windows.
   for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed() && win.webContents !== _event.sender) win.webContents.send('desktop:data-changed', message);
@@ -1040,13 +1045,20 @@ ipcMain.handle('desktop:open-path', async (_event, target) => {
   if (!isTrustedMainIpc(_event)) return false;
   if (typeof target !== 'string' || !target.trim() || target.length > 2048 || /^(?:\\\\|\/\/)/.test(target)) return false;
   try {
-    const resolved = path.resolve(target);
+    const resolved = await fs.promises.realpath(target);
     const roots = [app.getPath('userData'), app.getPath('documents'), app.getPath('downloads')];
-    const allowed = roots.some(root => {
-      const relative = path.relative(path.resolve(root), resolved);
-      return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
-    });
-    if (!allowed || !fs.existsSync(resolved)) return false;
+    let allowed = false;
+    for (const root of roots) {
+      try {
+        const realRoot = await fs.promises.realpath(root);
+        const relative = path.relative(realRoot, resolved);
+        if (relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative))) {
+          allowed = true;
+          break;
+        }
+      } catch {}
+    }
+    if (!allowed) return false;
     const stat = await fs.promises.stat(resolved);
     if (!stat.isFile() && !stat.isDirectory()) return false;
     const error = await shell.openPath(resolved);
