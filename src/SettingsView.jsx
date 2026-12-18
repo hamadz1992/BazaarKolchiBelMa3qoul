@@ -176,15 +176,16 @@ export default function SettingsView(){
     <div className="settingsGrid">
       <section className={"settingsCard settingsSectionCard " + (activeSection==="shop" ? "isActive" : "")}>
         <div className="settingsCardHead"><Store/><div><h2>معلومات المحل</h2><p>تُحفظ في PostgreSQL.</p></div></div>
-        <div className="settingsForm">
-          <label>اسم المحل<input value={form.shopName||''} onChange={e=>setForm(v=>({...v,shopName:e.target.value}))}/></label>
-          <small className="cloudStoreIdentityHint">يُستخدم هذا الاسم عند أول تسجيل سحابي لتعريف المحل، لذلك يجب أن يكون فريداً. بعد التسجيل يبقى معرّف المتجر ثابتاً حتى لو تغيّر الاسم الظاهر على الفواتير.</small>
-          <label>رقم الهاتف<input type="tel" value={form.phone||''} onChange={e=>setForm(v=>({...v,phone:e.target.value}))}/></label>
-          <label className="shopAddressField">العنوان الكامل للمحل
-            <textarea rows="3" value={form.address||''} onChange={e=>setForm(v=>({...v,address:e.target.value}))} placeholder="الولاية، البلدية، الحي، الشارع..." />
-          </label>
-        </div>
-        <div className="shopDeviceInfo">
+        <div className="shopDetailsLayout">
+          <div className="settingsForm shopDetailsForm">
+            <label>اسم المحل<input value={form.shopName||''} onChange={e=>setForm(v=>({...v,shopName:e.target.value}))}/></label>
+            <small className="cloudStoreIdentityHint">يُستخدم هذا الاسم عند أول تسجيل سحابي لتعريف المحل، لذلك يجب أن يكون فريداً. بعد التسجيل يبقى معرّف المتجر ثابتاً حتى لو تغيّر الاسم الظاهر على الفواتير.</small>
+            <label>رقم الهاتف<input type="tel" value={form.phone||''} onChange={e=>setForm(v=>({...v,phone:e.target.value}))}/></label>
+            <label className="shopAddressField">العنوان الكامل للمحل
+              <textarea rows="3" value={form.address||''} onChange={e=>setForm(v=>({...v,address:e.target.value}))} placeholder="الولاية، البلدية، الحي، الشارع..." />
+            </label>
+          </div>
+          <div className="shopDeviceInfo">
           <div className="shopInfoSubhead"><Monitor size={17}/><strong>معلومات الجهاز والبرنامج</strong></div>
           <div className="shopDeviceInfoGrid">
             <div><span>اسم الجهاز</span><strong>{deviceInfo.deviceName||'غير متاح'}</strong></div>
@@ -194,6 +195,7 @@ export default function SettingsView(){
             <div><span>إصدار البرنامج</span><strong>{deviceInfo.version||'—'}</strong></div>
           </div>
           <small>معلومات الجهاز تُقرأ تلقائيًا ولا يمكن تعديلها من هذه الصفحة.</small>
+          </div>
         </div>
       </section>
 
