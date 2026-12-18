@@ -522,7 +522,7 @@ test('full incremental sync returns a newly applied sale and remains idempotent 
     limit: 100,
     can: () => true,
   });
-  assert.equal(changes.fullSyncRequired, false);
+  assert.equal(changes.fullSyncRequired, false, `unexpected full sync: ${changes.fullSyncReason}`);
   assert(changes.sales.some(s => String(s.id) === String(localSaleId)));
 
   const retry = await applySyncOperation({
