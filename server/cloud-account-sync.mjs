@@ -503,10 +503,10 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
       bootstrapToken: token, storeId, expectedSnapshotVersion
     });
     const snapshotVersion = Number(completed.snapshotVersion);
-    snapshotCompleted = true;
     if (!Number.isSafeInteger(snapshotVersion) || snapshotVersion <= 0) {
       throw new Error('Cloud complete_snapshot response is missing a valid snapshotVersion.');
     }
+    snapshotCompleted = true;
     uploads.remember(snapshotFingerprint(storeId, snapshot));
     cloudCopy = { storeId, version: snapshotVersion, snapshot: asSent(snapshot) };
     await persistCloudCopy(cloudCopy);
