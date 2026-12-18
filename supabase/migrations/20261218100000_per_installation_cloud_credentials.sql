@@ -60,19 +60,19 @@ BEGIN
     RAISE EXCEPTION 'INVALID_ENROLLMENT_INPUT';
   END IF;
 
-  INSERT INTO public.cloud_install_enrollment_attempts
+  INSERT INTO public.cloud_install_enrollment_attempts AS attempts
     (ip_hash, window_started_at, attempt_count, updated_at)
   VALUES (p_ip_hash, now(), 1, now())
   ON CONFLICT (ip_hash) DO UPDATE
   SET attempt_count = CASE
-        WHEN public.cloud_install_enrollment_attempts.window_started_at <= now() - interval '1 hour'
+        WHEN attempts.window_started_at <= now() - interval '1 hour'
           THEN 1
-        ELSE public.cloud_install_enrollment_attempts.attempt_count + 1
+        ELSE attempts.attempt_count + 1
       END,
       window_started_at = CASE
-        WHEN public.cloud_install_enrollment_attempts.window_started_at <= now() - interval '1 hour'
+        WHEN attempts.window_started_at <= now() - interval '1 hour'
           THEN now()
-        ELSE public.cloud_install_enrollment_attempts.window_started_at
+        ELSE attempts.window_started_at
       END,
       updated_at = now()
   RETURNING attempt_count INTO v_attempt_count;
