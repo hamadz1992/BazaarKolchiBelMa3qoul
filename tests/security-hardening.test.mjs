@@ -407,7 +407,7 @@ test('mobile sync reports actual queue outcomes and never shows success with rem
   assert.ok(syncStart >= 0 && syncEnd > syncStart && syncNowEnd > syncNowStart);
   const sync = mobile.slice(syncStart, syncEnd);
   const syncNow = mobile.slice(syncNowStart, syncNowEnd);
-  assert.ok(sync.includes('const summary={succeeded:0,failed:0,attempted:0,remaining:0,needsAttention:0}'));
+  assert.ok(sync.includes('const summary={succeeded:0,failed:0,attempted:0,remaining:0,needsAttention:0,refreshed:false}'));
   assert.ok(sync.includes('const queueReport=async(blocked=false)=>'));
   assert.ok(sync.includes('Object.assign(summary,snapshot)'));
   assert.ok(sync.includes('return {...summary,pending:summary.remaining,blocked}'));
