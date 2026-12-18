@@ -349,7 +349,7 @@ test('mobile sync queue persists exponential-backoff retry metadata and retries 
   assert.match(mobile, /setInterval\(async\(\)=>\{[\s\S]*?await syncQueue\(true\)/);
   assert.match(mobile, /addEventListener\('visibilitychange',[\s\S]*?await syncQueue\(true\)/);
   assert.match(mobile, /addEventListener\('focus',[\s\S]*?await syncQueue\(true\)/);
-  assert.match(mobile, /if\(result\?\.applied\|\|result\?\.duplicate\)\{await del\('queue',row\.id\)/);
+  assert.match(mobile, /if\(result\?\.applied\|\|result\?\.duplicate\)\{\s*await completeQueueOperation\(sending\)/);
   assert.match(mobile, /else throw new Error\(result\?\.message\|\|result\?\.error/);
 });
 
