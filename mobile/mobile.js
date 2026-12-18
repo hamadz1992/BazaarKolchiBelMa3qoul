@@ -361,12 +361,11 @@ async function syncQueue(silent=false){
   const scope=state.queueScope;
   if(!token()||!state.user?.id||!scope||String(state.user.id)!==String(scope.accountId)){if(!silent)setStatus('هوية الحساب غير مطابقة للطابور؛ لم تُرسل أي عملية.','warn',{autoHide:false});return 0;}
   await reconcileQueueScope(scope);
-  const rows=(await all('queue')).filter(row=>queueRetryDue(row));
-  if(!rows.length){renderQueue();return 0;}
+  const allRows=await all('queue');
   // Upgrade product operations created by older app versions before any sale
   // can reference their former local-{operationId{'}'} IDs.
   const legacyProductIds=new Map();
-  for(const row of rows){
+  for(const row of allRows){
     if(row.entityType!=='product')continue;
     const localId=`local-${row.id}`;
     if(!row.payload?.id){
@@ -379,7 +378,7 @@ async function syncQueue(silent=false){
     }
   }
   if(legacyProductIds.size){
-    for(const row of rows){
+    for(const row of allRows){
       if(row.entityType!=='sale'||!Array.isArray(row.payload?.items))continue;
       let changed=false;
       const items=row.payload.items.map(item=>{
@@ -393,13 +392,15 @@ async function syncQueue(silent=false){
     }
     state.products=await all('products');
   }
+  const rows=allRows.filter(row=>queueRetryDue(row));
+  if(!rows.length){renderQueue();return 0;}
   // Product creates must be attempted before sales; a sale referencing a
   // still-pending product is held in the queue until that create succeeds.
   rows.sort((a,b)=>{
     const priority=(a.entityType==='product'?0:1)-(b.entityType==='product'?0:1);
     return priority||new Date(a.createdAt)-new Date(b.createdAt);
   });
-  const pendingProductIds=new Set(rows.filter(r=>r.entityType==='product'&&r.payload?.id).map(r=>String(r.payload.id)));
+  const pendingProductIds=new Set(allRows.filter(r=>r.entityType==='product'&&r.payload?.id).map(r=>String(r.payload.id)));
   let ok=0;
   for(const row of rows){
     if(row.entityType==='sale'){
