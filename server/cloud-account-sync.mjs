@@ -461,8 +461,16 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
     if (!identity.storeId) {
       fullReason = 'missing_store_id';
     } else {
-      const fingerprint = snapshotFingerprint(identity.storeId, await readSnapshotData());
+      const currentSnapshot = await readSnapshotData();
+      const fingerprint = snapshotFingerprint(identity.storeId, currentSnapshot);
       if (uploads.isCurrent(fingerprint)) return { synced: false, unchanged: true };
+      // After a process restart the in-memory upload tracker is empty. Compare
+      // against the restored durable base before deciding to patch or upload.
+      if (cloudCopy?.storeId === identity.storeId &&
+          snapshotFingerprint(identity.storeId, cloudCopy.snapshot) === fingerprint) {
+        uploads.remember(fingerprint);
+        return { synced: false, unchanged: true, hasCloudCopy: true, snapshotVersion: cloudCopy.version };
+      }
       // Changed since the last upload: send only the difference. An unchanged
       // but old copy falls through to the periodic full upload.
       if (cloudCopy?.storeId === identity.storeId && !uploads.matches(fingerprint)) {
