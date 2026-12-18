@@ -8,7 +8,7 @@ export async function getCustomerBalanceTx(db,customerId){
   const r=await db.query(`
     SELECT GREATEST(
       COALESCE((SELECT SUM(GREATEST(
-        s.total-s.paid-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0),0
+        s.total-s.paid-COALESCE((SELECT SUM(r.debt_reduction) FROM returns r WHERE r.sale_id=s.id),0),0
       )) FROM sales s WHERE s.customer_id=$1 AND s.status<>'cancelled'),0)
       -COALESCE((SELECT SUM(cp.amount) FROM customer_payments cp WHERE cp.customer_id=$1),0),0
     ) AS balance
@@ -38,7 +38,7 @@ export async function rebalanceCustomerPaymentsTx(client,customerId){
     SELECT s.id,
       GREATEST(
         s.total-s.paid-
-        COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0),
+        COALESCE((SELECT SUM(r.debt_reduction) FROM returns r WHERE r.sale_id=s.id),0),
         0
       ) outstanding
     FROM sales s
@@ -112,7 +112,9 @@ async function customerLedgerSnapshot(id, clientLike = null) {
     WITH sale_base AS (
       SELECT s.id,s.invoice_number,s.created_at,s.total,s.paid,s.status,
         COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0) returned_total,
-        GREATEST(s.total-s.paid-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0),0) outstanding
+        COALESCE((SELECT SUM(r.debt_reduction) FROM returns r WHERE r.sale_id=s.id),0) debt_reduction_total,
+        COALESCE((SELECT SUM(r.refund_amount) FROM returns r WHERE r.sale_id=s.id),0) refunded_total,
+        GREATEST(s.total-s.paid-COALESCE((SELECT SUM(r.debt_reduction) FROM returns r WHERE r.sale_id=s.id),0),0) outstanding
       FROM sales s
       WHERE s.customer_id=$1
     ),
@@ -152,11 +154,12 @@ async function customerLedgerSnapshot(id, clientLike = null) {
       continue;
     }
     const returned=Number(sale.returned_total||0);
-    const invoiceDebt=Math.max(0,Number(sale.total||0)-Number(sale.paid||0)-returned);
+    const debtReduction=Number(sale.debt_reduction_total||0);
+    const invoiceDebt=Math.max(0,Number(sale.total||0)-Number(sale.paid||0)-debtReduction);
     const allocated=Math.max(0,invoiceDebt-Number(sale.remaining||0));
     const debit=money(invoiceDebt);
     running=money(running+debit);
-    ledger.push({type:'invoice',id:sale.id,invoice_number:sale.invoice_number,created_at:sale.created_at,description:`فاتورة ${sale.invoice_number}`,debit,credit:0,balance:running,status:sale.status,total:money(sale.total),paid:money(sale.paid),returned:money(returned),allocated_payment:money(allocated),remaining:money(sale.remaining)});
+    ledger.push({type:'invoice',id:sale.id,invoice_number:sale.invoice_number,created_at:sale.created_at,description:`فاتورة ${sale.invoice_number}`,debit,credit:0,balance:running,status:sale.status,total:money(sale.total),paid:money(sale.paid),returned:money(returned),debt_reduction:money(debtReduction),refunded:money(sale.refunded_total||0),allocated_payment:money(allocated),remaining:money(sale.remaining)});
   }
   // Payments reduce the running customer balance in chronological order.
   for(const payment of payments){
