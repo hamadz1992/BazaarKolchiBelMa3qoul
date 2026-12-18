@@ -331,6 +331,18 @@ test('Windows HMAC requests bind a one-time nonce and reject replay at both Edge
 
 
 
+
+test('mobile offline product creates use stable UUIDs and dependent sales wait for product sync', () => {
+  const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
+  assert.match(mobile, /const uuid=\(\)=>/);
+  assert.match(mobile, /const productId=uuid\(\);[\s\S]*?enqueue\('product',\{\.\.\.payload,id:productId\}\)/);
+  assert.match(mobile, /pendingProductIds=new Set/);
+  assert.match(mobile, /dependencies\.some\(id=>pendingProductIds\.has\(id\)\)/);
+  assert.match(mobile, /pendingProductIds\.delete\(String\(row\.payload\.id\)\)/);
+  assert.match(mobile, /legacyProductIds/);
+});
+
+
 test('mobile queued operations are bound to the authenticated account and stable store installation', () => {
   const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
   const server = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
