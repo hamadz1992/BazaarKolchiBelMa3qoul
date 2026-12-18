@@ -42,6 +42,10 @@ async function handler(req,res){ensureRequestId(req);return runWithRequestContex
 if(req.method==='POST'&&path==='/api/sync'){
   const u=await requireAuth(req);
   const b=await json(req);
+  const identityResult=await query('SELECT installation_id FROM cloud_store_identity WHERE singleton=true LIMIT 1');
+  const installationId=String(identityResult.rows[0]?.installation_id||'');
+  if(!installationId||String(b.accountId||'')!==String(u.id)||String(b.installationId||'')!==installationId||String(b.storeId||'')!==installationId)
+    throw Object.assign(new Error('هوية العملية لا تطابق الحساب والمتجر الحاليين.'),{statusCode:403});
   const deviceId=String(b.deviceId||'').trim().slice(0,120);
   const operationId=String(b.operationId||'').trim().slice(0,160);
   const entityType=String(b.entityType||'').trim();
