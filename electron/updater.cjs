@@ -152,21 +152,42 @@ function findInstallerAsset(release) {
     || assets.find((a) => /\.exe$/i.test(a.name));
 }
 
-function findChecksumAsset(release) {
-  return (release.assets || []).find((a) => /sha256|checksums?/i.test(a.name));
+function findChecksumAsset(release, installerAsset) {
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const installerName = String(installerAsset?.name || '').toLowerCase();
+  return assets.find((asset) => String(asset.name || '').toLowerCase() === `${installerName}.sha256`)
+    || assets.find((asset) => /^(sha256sums?|checksums?)(\\.(txt|sha256))?$/i.test(String(asset.name || '')))
+    || assets.find((asset) => /sha256|checksums?/i.test(String(asset.name || '')));
 }
 
-async function verifyChecksum(target, release) {
-  const checksumAsset = findChecksumAsset(release);
-  if (!checksumAsset?.browser_download_url) return true;
+function parseChecksumFile(contents, installerName) {
+  const lines = String(contents || '').split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
+  const matches = [];
+  for (const line of lines) {
+    const match = line.match(/^([a-f0-9]{64})(?:\\s+\\*?(.+?))?$/i);
+    if (!match) continue;
+    const filename = String(match[2] || '').trim();
+    if (filename && path.basename(filename).toLowerCase() !== String(installerName || '').toLowerCase()) continue;
+    matches.push(match[1].toLowerCase());
+  }
+  if (matches.length !== 1) {
+    throw new Error('ملف SHA256 مفقود أو غير صالح أو لا يحتوي بصمة واضحة للمثبت المطلوب.');
+  }
+  return matches[0];
+}
+
+async function verifyChecksum(target, release, installerAsset) {
+  const checksumAsset = findChecksumAsset(release, installerAsset);
+  if (!checksumAsset?.browser_download_url || !/^https:\\/\\//i.test(checksumAsset.browser_download_url)) {
+    throw new Error('التحديث مرفوض: أصل SHA256 إلزامي وغير متوفر ضمن الإصدار.');
+  }
   const checkFile = `${target}.sha256`;
   try {
     await download(checksumAsset.browser_download_url, checkFile);
-    const expected = (await fsp.readFile(checkFile, 'utf8')).match(/[a-f0-9]{64}/i)?.[0]?.toLowerCase();
-    if (!expected) return true;
+    const expected = parseChecksumFile(await fsp.readFile(checkFile, 'utf8'), installerAsset?.name || path.basename(target));
     const actual = (await sha256(target)).toLowerCase();
-    if (expected !== actual) throw new Error('فشل التحقق من سلامة ملف التحديث.');
-    return true;
+    if (expected !== actual) throw new Error('فشل التحقق من SHA256؛ تم رفض ملف التثبيت.');
+    return actual;
   } finally {
     await fsp.rm(checkFile, { force: true }).catch(() => {});
   }
@@ -222,7 +243,7 @@ async function prepareCurrentVersionBackup(token) {
   const dir = path.join(versionsDir(), current);
   await fsp.mkdir(dir, { recursive: true });
   const manifestPath = path.join(dir, 'manifest.json');
-  let manifest = { version: current, createdAt: new Date().toISOString(), installer: null, databaseBackup: null };
+  let manifest = { version: current, createdAt: new Date().toISOString(), installer: null, installerSha256: null, databaseBackup: null };
   try { manifest = { ...manifest, ...(JSON.parse(await fsp.readFile(manifestPath, 'utf8')) || {}) }; } catch {}
 
   const currentRelease = await getJson(RELEASE_TAG_URL(`v${current}`)).catch(() => null);
@@ -231,8 +252,8 @@ async function prepareCurrentVersionBackup(token) {
     const installer = path.join(dir, `BazaarKolchiBelMa3qoul-Setup-${current}.exe`);
     if (!fs.existsSync(installer) || fs.statSync(installer).size < 1024 * 1024) {
       await download(asset.browser_download_url, installer);
-      await verifyChecksum(installer, currentRelease);
     }
+    manifest.installerSha256 = await verifyChecksum(installer, currentRelease, asset);
     manifest.installer = installer;
   }
 
@@ -311,7 +332,7 @@ async function performUpdate(remoteVersion, release, token) {
   const target = path.join(os.tmpdir(), `BazaarKolchiBelMa3qoul-${safeVersion(remoteVersion)}.exe`);
   await fsp.rm(target, { force: true });
   await download(asset.browser_download_url, target);
-  await verifyChecksum(target, release);
+  await verifyChecksum(target, release, asset);
 
   const stat = await fsp.stat(target);
   if (stat.size < 1024 * 1024) throw new Error('ملف التحديث الذي تم تنزيله غير صالح أو غير مكتمل.');
@@ -371,6 +392,13 @@ async function rollbackVersion(version, token) {
   const dir = path.join(versionsDir(), safeVersion(version));
   const manifest = JSON.parse(await fsp.readFile(path.join(dir, 'manifest.json'), 'utf8'));
   if (!manifest.installer || !fs.existsSync(manifest.installer)) throw new Error('ملف تثبيت هذا الإصدار غير متوفر محليًا.');
+  if (!/^[a-f0-9]{64}$/i.test(String(manifest.installerSha256 || ''))) {
+    throw new Error('لا يمكن استعادة هذا الإصدار: بصمة SHA256 الموثوقة غير محفوظة في manifest.');
+  }
+  const rollbackInstallerHash = (await sha256(manifest.installer)).toLowerCase();
+  if (rollbackInstallerHash !== String(manifest.installerSha256).toLowerCase()) {
+    throw new Error('تم رفض الاستعادة: ملف المثبت المحلي لا يطابق بصمة SHA256 المحفوظة.');
+  }
   if (!manifest.databaseBackup || !fs.existsSync(manifest.databaseBackup)) throw new Error('نسخة قاعدة البيانات المتوافقة مع هذا الإصدار غير متوفرة.');
 
   const confirm = await dialog.showMessageBox({
