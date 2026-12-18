@@ -396,22 +396,27 @@ async function retryQueueOperation(id){
   renderQueue();
   if(navigator.onLine)void syncQueue(false);
 }
+async function getQueueSyncSnapshot(){
+  const [pending,needsAttention]=await Promise.all([all('queue'),all('needsAttentionQueue')]);
+  return {remaining:pending.length,needsAttention:needsAttention.length};
+}
 async function syncQueue(silent=false){
   if(syncQueueInFlight)return syncQueueInFlight;
   syncQueueInFlight=(async()=>{
-  const queueReport=async(succeeded,failed=0,blocked=false)=>{
-    const [pendingRows,attentionRows]=await Promise.all([all('queue'),all('needsAttentionQueue')]);
-    return {succeeded,failed,remaining:pendingRows.length,needsAttention:attentionRows.length,pending:pendingRows.length,blocked};
+  const summary={succeeded:0,failed:0,attempted:0,remaining:0,needsAttention:0};
+  const queueReport=async(blocked=false)=>{
+    const snapshot=await getQueueSyncSnapshot();
+    Object.assign(summary,snapshot);
+    return {...summary,pending:summary.remaining,blocked};
   };
   const scope=state.queueScope;
   if(!token()||!state.user?.id||!scope||String(state.user.id)!==String(scope.accountId)){
-    if(!silent)setStatus('هوية الحساب غير مطابقة للطابور؛ لم تُرسل أي عملية.','warn',{autoHide:false});
-    return queueReport(0,0,true);
+    return queueReport(true);
   }
   await reconcileQueueScope(scope);
   const allRows=await all('queue');
   // Upgrade product operations created by older app versions before any sale
-  // can reference their former local-{operationId{'}'} IDs.
+  // can reference their former local-{operationId} IDs.
   const legacyProductIds=new Map();
   for(const row of allRows){
     if(row.entityType!=='product')continue;
@@ -441,7 +446,10 @@ async function syncQueue(silent=false){
     state.products=await all('products');
   }
   const rows=allRows.filter(row=>queueRetryDue(row));
-  if(!rows.length){renderQueue();return queueReport(0,0);}
+  if(!rows.length){
+    renderQueue();
+    return queueReport(false);
+  }
   // Product creates must be attempted before sales; a sale referencing a
   // still-pending product is held in the queue until that create succeeds.
   rows.sort((a,b)=>{
@@ -449,12 +457,12 @@ async function syncQueue(silent=false){
     return priority||new Date(a.createdAt)-new Date(b.createdAt);
   });
   const pendingProductIds=new Set(allRows.filter(r=>r.entityType==='product'&&r.payload?.id).map(r=>String(r.payload.id)));
-  let ok=0,failed=0;
   for(const row of rows){
     if(row.entityType==='sale'){
       const dependencies=(row.payload?.items||[]).filter(item=>item?.itemType!=='direct_amount'&&item?.isDirectAmount!==true).map(item=>String(item.productId||item.id||''));
       if(dependencies.some(id=>pendingProductIds.has(id)))continue;
     }
+    summary.attempted++;
     try{
       const sending={...row,status:'sending',lastAttemptAt:new Date().toISOString()};
       await put('queue',sending);
@@ -472,10 +480,13 @@ async function syncQueue(silent=false){
           throw e;
         }
       }
-      if(result?.applied||result?.duplicate){await completeQueueOperation(sending);if(row.entityType==='product'&&row.payload?.id)pendingProductIds.delete(String(row.payload.id));ok++;}
-      else throw new Error(result?.message||result?.error||'لم يؤكد الخادم قبول العملية؛ ستتم إعادة المحاولة لاحقًا.');
+      if(result?.applied||result?.duplicate){
+        await completeQueueOperation(sending);
+        if(row.entityType==='product'&&row.payload?.id)pendingProductIds.delete(String(row.payload.id));
+        summary.succeeded++;
+      }else throw new Error(result?.message||result?.error||'لم يؤكد الخادم قبول العملية؛ ستتم إعادة المحاولة لاحقًا.');
     }catch(e){
-      failed++;
+      summary.failed++;
       if(queueErrorRetryable(e)){
         await recordQueueFailure(row,e);
         if(!silent)setStatus(`تعذر مزامنة ${row.entityType==='customer_payment'?'دفعة الدين':'العملية'}؛ ستُعاد المحاولة: ${e.message}`,'warn');
@@ -487,27 +498,34 @@ async function syncQueue(silent=false){
       continue;
     }
   }
-  if(ok) await bootstrap(false,true);
+  if(summary.succeeded) await bootstrap(false,silent);
   renderQueue();
-  return queueReport(ok,failed);
+  return queueReport(false);
   })();
   try{return await syncQueueInFlight}finally{syncQueueInFlight=null}
 }
 async function syncNow(){
-  if(!navigator.onLine)return setStatus('لا يوجد اتصال بالإنترنت. ستتم المزامنة تلقائيًا عند عودته.','warn');
+  if(!navigator.onLine)return setStatus('لا يوجد اتصال بالإنترنت. ستتم المزامنة تلقائيًا عند عودته.','warn',{autoHide:false});
   setStatus('جارٍ مزامنة العمليات…','info');
-  const report=await syncQueue(true);
-  if(navigator.onLine)await bootstrap(false,true);
-  renderAll();
-  if(report.blocked){
-    setStatus('توقفت المزامنة: تعذر التحقق من هوية الحساب والمتجر.','warn',{autoHide:false});
-  }else if(report.remaining===0&&report.needsAttention===0&&report.failed===0){
-    setStatus(`تمت المزامنة بنجاح: ${report.succeeded} عملية.`,'ok',{action:true});
-  }else{
-    const message=`نتيجة المزامنة: تمت ${report.succeeded} · فشلت ${report.failed} · معلقة ${report.pending} · تحتاج تدخلاً ${report.needsAttention}.`;
-    setStatus(message,'warn',{autoHide:false});
+  try{
+    const report=await syncQueue(true);
+    if(navigator.onLine)await bootstrap(false,true);
+    renderAll();
+    if(report.blocked){
+      setStatus('توقفت المزامنة: تعذر التحقق من هوية الحساب والمتجر.','warn',{autoHide:false});
+    }else if(report.remaining===0&&report.needsAttention===0&&report.failed===0){
+      setStatus(`اكتملت المزامنة بنجاح. نجحت: ${report.succeeded} · فشلت: ${report.failed} · متبقية: ${report.remaining}`,'ok',{action:true});
+    }else{
+      const parts=[`نجحت: ${report.succeeded}`,`فشلت: ${report.failed}`,`متبقية: ${report.remaining}`];
+      if(report.needsAttention)parts.push(`تحتاج تدخلاً: ${report.needsAttention}`);
+      setStatus(`حالة المزامنة: ${parts.join(' · ')}. لم تكتمل جميع العمليات.`,'warn',{autoHide:false});
+    }
+    return report;
+  }catch(e){
+    const snapshot=await getQueueSyncSnapshot().catch(()=>({remaining:'—',needsAttention:'—'}));
+    setStatus(`تعذرت المزامنة: ${e.message}. متبقية: ${snapshot.remaining} · تحتاج تدخلاً: ${snapshot.needsAttention}`,'warn',{autoHide:false});
+    throw e;
   }
-  return report;
 }
 
 function renderAll(){
