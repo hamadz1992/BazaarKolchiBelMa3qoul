@@ -30,22 +30,45 @@ function normalizePasswordDigits(value: string) {
 }
 function verifyPassword(password: string, encoded: string) { const m = /^scrypt:([0-9a-f]{32}):([0-9a-f]{128})$/i.exec(encoded || ""); if (!m) return false; return safeEqualHex(scryptSync(password, m[1], 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("hex"), m[2]); }
 function makeToken() { return randomBytes(32).toString("base64url"); }
-async function verifyWindowsSignature(req: Request, rawBody: string) {
-  if (!syncSecret) return false;
-  const timestamp = req.headers.get("x-bazaar-timestamp") || "";
-  const nonce = req.headers.get("x-bazaar-nonce") || "";
-  const signature = req.headers.get("x-bazaar-signature") || "";
-  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
-  if (!/^[A-Za-z0-9_-]{22,128}$/.test(nonce)) return false;
-  const expected = createHmac("sha256", syncSecret).update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
-  if (!safeEqualHex(expected, signature)) return false;
-  // Consume only after HMAC verification. The unique nonce hash makes concurrent
-  // replays fail atomically; database errors fail closed.
+async function consumeWindowsNonce(nonce: string) {
   const { data, error } = await db.rpc("consume_cloud_request_nonce", {
     p_nonce_hash: digest(nonce),
     p_expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString()
   });
   return !error && data === true;
+}
+async function verifyWindowsSignature(req: Request, rawBody: string) {
+  const timestamp = req.headers.get("x-bazaar-timestamp") || "";
+  const nonce = req.headers.get("x-bazaar-nonce") || "";
+  const signature = req.headers.get("x-bazaar-signature") || "";
+  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  if (!/^[A-Za-z0-9_-]{22,128}$/.test(nonce)) return false;
+
+  let body: Record<string, unknown>;
+  try { body = JSON.parse(rawBody); } catch { return false; }
+  const installationId = String(body.installationId || "");
+  if (isUuidV4(installationId)) {
+    // A registered per-installation credential takes precedence over the legacy
+    // project-wide secret. Revoked credentials never fall back to that secret.
+    const { data: credential, error: credentialError } = await db
+      .from("cloud_installation_credentials")
+      .select("secret_hash,revoked_at")
+      .eq("installation_id", installationId)
+      .maybeSingle();
+    if (!credentialError && credential) {
+      if (credential.revoked_at || !/^[0-9a-f]{64}$/i.test(String(credential.secret_hash || ""))) return false;
+      const expected = createHmac("sha256", String(credential.secret_hash))
+        .update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
+      if (!safeEqualHex(expected, signature)) return false;
+      return await consumeWindowsNonce(nonce);
+    }
+  }
+
+  // Backward compatibility for installations that have not enrolled a device key.
+  if (!syncSecret) return false;
+  const expected = createHmac("sha256", syncSecret).update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
+  if (!safeEqualHex(expected, signature)) return false;
+  return await consumeWindowsNonce(nonce);
 }
 async function attemptBlocked(key: string) { const { data } = await db.from("cloud_login_attempts").select("blocked_until").eq("username_key", key).maybeSingle(); return Boolean(data?.blocked_until && new Date(data.blocked_until).getTime() > Date.now()); }
 async function recordFailure(keys: string[]) { for (const key of keys) await db.rpc("cloud_record_login_failure", { p_key: key }); }
@@ -79,23 +102,37 @@ async function resolveWindowsStore(body: Record<string, unknown>) {
   return store;
 }
 async function registerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
-  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
   const displayName = String(body.storeName || "").normalize("NFKC").trim().replace(/\s+/gu, " ");
   const key = normalizeStoreKey(displayName), installationId = String(body.installationId || ""), ownerId = String(body.ownerSourceUserId || "");
+  const installationSecret = String(body.installationSecret || "");
+  const validInstallationSecret = /^[A-Za-z0-9_-]{40,128}$/.test(installationSecret);
+  const verified = await verifyWindowsSignature(req, rawBody);
   if (displayName.length < 2 || displayName.length > 160 || !isUuidV4(installationId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId))
     return json(400, { ok: false, error: "بيانات تسجيل المحل غير صالحة." });
+  if (!verified && !validInstallationSecret)
+    return json(401, { ok: false, error: "تعذر توثيق تثبيت البرنامج." });
+
   const { data: installed, error: installError } = await db.from("cloud_stores").select("*").eq("installation_id", installationId).maybeSingle();
   if (installError) return json(503, { ok: false, error: "تعذر التحقق من تثبيت Windows." });
   if (installed) {
-    if (installed.store_key !== key || String(installed.owner_source_user_id || "") !== ownerId)
-      return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "هذا التثبيت مرتبط بهوية متجر أخرى." });
+    if (!verified || installed.store_key !== key || String(installed.owner_source_user_id || "") !== ownerId)
+      return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "هذا التثبيت مرتبط بهوية متجر أخرى أو يحتاج إلى اعتماد التثبيت السابق." });
+    if (validInstallationSecret) {
+      await db.from("cloud_installation_credentials").upsert({
+        installation_id: installationId, store_id: installed.store_id,
+        secret_hash: digest(installationSecret)
+      }, { onConflict: "installation_id", ignoreDuplicates: true });
+    }
     return json(200, { ok: true, data: { storeId: installed.store_id, storeName: installed.display_name } });
   }
+
   const { data: existing, error: nameError } = await db.from("cloud_stores").select("*").eq("store_key", key).maybeSingle();
   if (nameError) return json(503, { ok: false, error: "تعذر التحقق من اسم المحل." });
   if (existing) {
-    if (existing.status !== "active" || existing.installation_id || String(existing.owner_source_user_id || "") !== ownerId)
-      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مستخدم أو مرتبط بتثبيت آخر." });
+    // Never let an unauthenticated new installation claim an existing store by
+    // guessing its display name or owner UUID. Legacy authenticated binding remains supported.
+    if (!verified || existing.status !== "active" || existing.installation_id || String(existing.owner_source_user_id || "") !== ownerId)
+      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مسجل مسبقاً. يلزم اعتماد التثبيت الأصلي لربطه." });
     const { data: bound, error } = await db.from("cloud_stores").update({ installation_id: installationId, updated_at: new Date().toISOString() })
       .eq("store_id", existing.store_id).is("installation_id", null).select("store_id,display_name").maybeSingle();
     if (error || !bound) {
@@ -105,13 +142,48 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
         return json(200, { ok: true, data: { storeId: raced.store_id, storeName: raced.display_name } });
       return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "تعذر ربط التثبيت بالمتجر الموجود." });
     }
+    if (validInstallationSecret) {
+      await db.from("cloud_installation_credentials").upsert({
+        installation_id: installationId, store_id: bound.store_id,
+        secret_hash: digest(installationSecret)
+      }, { onConflict: "installation_id", ignoreDuplicates: true });
+    }
     return json(200, { ok: true, data: { storeId: bound.store_id, storeName: bound.display_name } });
   }
+
   const { data: ownerCandidate, error: ownerLookupError } = await db.from("cloud_stores").select("store_id,store_key")
     .eq("owner_source_user_id", ownerId).eq("status", "active").is("installation_id", null).limit(2);
   if (ownerLookupError) return json(503, { ok: false, error: "تعذر التحقق من ملكية المتجر الحالي." });
   if ((ownerCandidate || []).length) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل المدخل لا يطابق هوية المتجر السحابي المرتبطة بحساب المالك. لم ننشئ متجراً جديداً." });
-  const storeId = crypto.randomUUID(), now = new Date().toISOString();
+
+  const storeId = crypto.randomUUID();
+  if (!verified) {
+    const { data, error } = await db.rpc("enroll_cloud_installation", {
+      p_store_id: storeId,
+      p_store_key: key,
+      p_display_name: displayName,
+      p_installation_id: installationId,
+      p_owner_source_user_id: ownerId,
+      p_secret_hash: digest(installationSecret),
+      p_ip_hash: digest(requestIp(req) + ":" + serviceKey)
+    });
+    if (error) {
+      const message = String(error.message || "");
+      if (message.includes("ENROLLMENT_RATE_LIMIT"))
+        return json(429, { ok: false, error: "تم تجاوز عدد محاولات التفعيل من هذا الاتصال. أعد المحاولة لاحقاً." });
+      if (message.includes("STORE_OR_INSTALLATION_ALREADY_REGISTERED") || message.includes("duplicate key"))
+        return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل أو هذا التثبيت مسجل مسبقاً." });
+      console.error("[cloud-sync] installation enrollment failed", {
+        code: String(error.code || "").slice(0, 40),
+        message: message.slice(0, 300)
+      });
+      return json(503, { ok: false, error: "تعذر تهيئة المزامنة. تأكد من تطبيق تحديث قاعدة السحابة ثم أعد المحاولة." });
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    return json(200, { ok: true, data: { storeId: row?.out_store_id || storeId, storeName: row?.out_display_name || displayName } });
+  }
+
+  const now = new Date().toISOString();
   const { error } = await db.from("cloud_stores").insert({
     store_id:storeId,store_key:key,display_name:displayName,installation_id:installationId,
     owner_source_user_id:ownerId,status:"active",created_at:now,updated_at:now,registered_at:now
@@ -124,7 +196,13 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
     return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مستخدم بالفعل أو تعذر تسجيله." });
   }
   await db.from("cloud_store_sync_state").upsert({store_id:storeId,last_applied_sequence:0,updated_at:now},{onConflict:"store_id"});
-  return json(200, {ok:true,data:{storeId,storeName:displayName}});
+  if (validInstallationSecret) {
+    await db.from("cloud_installation_credentials").upsert({
+      installation_id: installationId, store_id: storeId,
+      secret_hash: digest(installationSecret)
+    }, { onConflict: "installation_id", ignoreDuplicates: true });
+  }
+  return json(200,{ok:true,data:{storeId,storeName:displayName}});
 }
 async function ownerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
   if (!await verifyWindowsSignature(req, rawBody)) return { error: json(401,{ok:false,error:"توقيع Windows غير صالح."}) };
