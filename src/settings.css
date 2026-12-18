@@ -606,3 +606,42 @@
     height:auto;
   }
 }
+
+
+/* زر التحقق من التحديث — يتبع نمط أزرار الإعدادات */
+.updateCheckButton{
+  min-height:38px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  padding:0 16px;
+  border:1px solid #d81b60;
+  border-radius:8px;
+  background:#d81b60;
+  color:#fff;
+  font:inherit;
+  font-size:12px;
+  font-weight:700;
+  cursor:pointer;
+  transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,opacity .18s ease;
+}
+.updateCheckButton:hover:not(:disabled){
+  background:#c2185b;
+  border-color:#c2185b;
+  box-shadow:0 2px 7px rgba(216,27,96,.18);
+}
+.updateCheckButton:focus-visible{
+  outline:3px solid rgba(216,27,96,.2);
+  outline-offset:2px;
+}
+.updateCheckButton:disabled{
+  opacity:.65;
+  cursor:wait;
+}
+.updateCheckButton .isSpinning{
+  animation:updateCheckSpin .9s linear infinite;
+}
+@keyframes updateCheckSpin{
+  to{transform:rotate(360deg);}
+}
