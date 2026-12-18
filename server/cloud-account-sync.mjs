@@ -31,14 +31,9 @@ async function restoreCloudCopy(storeId) {
   return cloudCopy;
 }
 async function persistCloudCopy(copy) {
-  try {
-    await cloudCopyCache.save(copy);
-  } catch (error) {
-    console.warn('[BAZAAR-SYNC-MONITOR]', JSON.stringify({
-      device: 'computer', stage: 'cloud_copy_persist_failed',
-      reason: String(error?.message || error).slice(0, 180), at: new Date().toISOString()
-    }));
-  }
+  // A successful cloud upload is not enough to claim restart-safe delta sync:
+  // the exact comparison base must also be durable on this Windows installation.
+  await cloudCopyCache.save(copy);
 }
 function cloudConfig() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
@@ -500,6 +495,7 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
   const expectedSnapshotVersion = Number(begun.expectedSnapshotVersion || 0);
   const storeId = String(begun.storeId || '');
   if (!token || !storeId) throw new Error('Cloud snapshot barrier response is incomplete.');
+  let snapshotCompleted = false;
   try {
     await syncCloudEventsFromRelay({ throughSequence: startSequence });
     const snapshot = await readSnapshotData();
@@ -507,6 +503,7 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
       bootstrapToken: token, storeId, expectedSnapshotVersion
     });
     const snapshotVersion = Number(completed.snapshotVersion);
+    snapshotCompleted = true;
     if (!Number.isSafeInteger(snapshotVersion) || snapshotVersion <= 0) {
       throw new Error('Cloud complete_snapshot response is missing a valid snapshotVersion.');
     }
@@ -517,7 +514,11 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
       hasCloudCopy: true, storeId, relaySequence: Number(completed.relaySequence || 0),
       counts: { products: snapshot.products.length, customers: snapshot.customers.length, sales: snapshot.sales.length, expenses: snapshot.expenses.length } };
   } catch (error) {
-    try { await signedCloudRequest('abort_snapshot', { bootstrapToken: token, storeId }); } catch { }
+    // Once complete_snapshot succeeded there is nothing left to abort. If the
+    // local comparison cache could not be persisted, force a safe full upload
+    // next time instead of retaining an unverified in-memory base.
+    if (snapshotCompleted) cloudCopy = null;
+    else { try { await signedCloudRequest('abort_snapshot', { bootstrapToken: token, storeId }); } catch { } }
     throw error;
   }
 }
