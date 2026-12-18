@@ -10,7 +10,7 @@ assert(/DATABASE_URL=/.test(envExample),'DATABASE_URL missing from .env.example'
 assert(!envExample.includes('admin123'),'Default admin password leaked in .env.example.');
 
 const packageJson=JSON.parse(read('package.json'));
-assert(packageJson.devDependencies?.electron==='43.2.0','Electron version mismatch.');
+assert(packageJson.devDependencies?.electron==='43.9.2','Electron version mismatch.');
 assert(!packageJson.scripts?.['db:reset-invoices'],'reset-invoices must not be a production npm script.');
 assert(!packageJson.scripts?.['db:import'] && !packageJson.scripts?.['db:validate-import'],'Legacy localStorage import scripts must not be production scripts.');
 
