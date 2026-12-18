@@ -435,6 +435,33 @@ function logApiStartupError(error) {
   }
 }
 
+function getCloudInstallationSecret() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) {
+      console.warn('[cloud-sync] OS-backed secure storage is unavailable; per-installation enrollment is disabled.');
+      return '';
+    }
+    const secretPath = path.join(app.getPath('userData'), 'cloud-installation-secret.bin');
+    if (fs.existsSync(secretPath)) {
+      const encrypted = fs.readFileSync(secretPath);
+      const secret = safeStorage.decryptString(encrypted);
+      if (!/^[A-Za-z0-9_-]{40,128}$/.test(secret)) {
+        console.error('[cloud-sync] Stored installation credential is invalid; refusing to replace it automatically.');
+        return '';
+      }
+      return secret;
+    }
+    const secret = require('node:crypto').randomBytes(32).toString('base64url');
+    const encrypted = safeStorage.encryptString(secret);
+    fs.mkdirSync(path.dirname(secretPath), { recursive: true });
+    fs.writeFileSync(secretPath, encrypted, { mode: 0o600, flag: 'wx' });
+    return secret;
+  } catch (error) {
+    console.error('[cloud-sync] Could not load the protected installation credential:', error?.message || error);
+    return '';
+  }
+}
+
 async function startApiServer() {
   if (apiStarting || apiProcess) return;
   apiStarting = true;
@@ -446,6 +473,7 @@ async function startApiServer() {
   ...process.env,
   HOST: '127.0.0.1',
   PORT: String(process.env.PORT || 8787),
+  BAZAAR_CLOUD_INSTALLATION_SECRET: getCloudInstallationSecret(),
   ELECTRON_RUN_AS_NODE: '1',
   DOTENV_CONFIG_PATH: app.isPackaged ? path.join(app.getPath('userData'), '.env') : path.join(apiRoot, '.env'),
   FIREBASE_SERVICE_ACCOUNT_PATH: process.env.FIREBASE_SERVICE_ACCOUNT_PATH || (
