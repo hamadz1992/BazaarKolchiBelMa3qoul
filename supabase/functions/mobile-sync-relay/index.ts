@@ -542,7 +542,16 @@ async function beginSnapshot(req: Request, rawBody: string) {
   await db.from("cloud_snapshot_upload_chunks").delete()
     .lt("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
   const {data,error}=await db.rpc("begin_mobile_bootstrap_v2",{p_store_id:store.store_id});
-  if(error)return json(409,{ok:false,error:"تعذر بدء حاجز النسخة السحابية."});
+  if(error) {
+    // Diagnostic only: never log request bodies, credentials, tokens, or signatures.
+    console.error("[cloud-sync] begin_mobile_bootstrap_v2 RPC failed", {
+      code: String(error.code || "").slice(0, 40),
+      message: String(error.message || "").slice(0, 500),
+      details: String(error.details || "").slice(0, 500),
+      hint: String(error.hint || "").slice(0, 300)
+    });
+    return json(409,{ok:false,error:"تعذر بدء حاجز النسخة السحابية."});
+  }
   const row=Array.isArray(data)?data[0]:data;
   return json(200,{ok:true,data:{
     bootstrapToken:row.bootstrap_token,startSequence:Number(row.start_sequence),
