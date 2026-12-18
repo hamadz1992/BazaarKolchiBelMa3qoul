@@ -6,6 +6,17 @@
 - لا تضع service_role أو مفتاح مزامنة الحسابات في تطبيق Android أو GitHub.
 
 ## إعداد سر المزامنة
+
+في نسخة Windows المثبتة، ملف إعدادات الخادم موجود في:
+`%APPDATA%\bazaar-kolchi-belma3qoul\.env`
+
+افتحه محلياً باستخدام Notepad، وتأكد من وجود السطرين التاليين:
+```dotenv
+SUPABASE_URL=https://sfkexloenuyjkofkrktl.supabase.co
+BAZAAR_CLOUD_SYNC_SECRET=
+```
+ضع في `BAZAAR_CLOUD_SYNC_SECRET` نفس السر الموجود حالياً في Supabase Edge Function. إذا لم يكن السر مهيأً هناك بعد، أنشئ قيمة عشوائية جديدة واتبع الخطوات التالية لوضع القيمة نفسها في الجهتين. لا ترسل السر إلى أي شخص ولا تضعه في Git.
+
 1. أنشئ قيمة عشوائية محلياً في PowerShell:
    ```powershell
    $bytes = New-Object byte[] 32
