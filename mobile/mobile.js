@@ -370,8 +370,12 @@ async function bootstrap(force=false,silent=false){
     if(data.mode==='incremental' && !data.fullSyncRequired){
       for(const store of stores){
         const incoming=Array.isArray(data[store])?data[store]:[];
-        const replaceWhole=['categories','units','favorites','productBarcodes'].includes(store);
-        const existing=replaceWhole?new Map():new Map((await all(store)).map(row=>[String(row.id),row]));
+        const replaceWhole=['categories','units','favorites','productBarcodes','cashSessions'].includes(store);
+        const changedPaymentSales=new Set((data.paymentSaleIds||[]).map(String));
+        const cachedRows=replaceWhole?[]:(await all(store)).filter(row=>
+          store!=='payments'||!changedPaymentSales.has(String(row.sale_id))
+        );
+        const existing=new Map(cachedRows.map(row=>[String(row.id),row]));
         for(const row of incoming){
           const id=String(row.id);
           if((store==='products'||store==='customers')&&row.active===false)existing.delete(id);
