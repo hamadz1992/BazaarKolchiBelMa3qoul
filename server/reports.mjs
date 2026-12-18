@@ -20,17 +20,21 @@ export async function dashboard(from, to) {
   `, args)).rows[0];
   const items = (await query(`
     SELECT
-      COALESCE(SUM(si.quantity-COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0)),0) quantity,
+      COALESCE(SUM(CASE WHEN si.item_type='product' THEN
+        si.quantity-COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0)
+      ELSE 0 END),0) quantity,
       COALESCE(SUM(
         si.line_total * CASE WHEN s.subtotal > 0 THEN s.total / s.subtotal ELSE 1 END
-        - COALESCE((
+        - CASE WHEN si.item_type='product' THEN COALESCE((
           SELECT SUM(COALESCE(ri.refund_total,
             ri.line_total * CASE WHEN s.subtotal > 0 THEN s.total / s.subtotal ELSE 1 END))
           FROM return_items ri WHERE ri.sale_item_id=si.id
-        ),0)
+        ),0) ELSE 0 END
       ),0) revenue,
-      COALESCE(SUM(si.purchase_price*(si.quantity-COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0))),0) cost
-    FROM sale_items si JOIN sales s ON s.id=si.sale_id ${where} AND si.item_type='product'
+      COALESCE(SUM(CASE WHEN si.item_type='product' THEN
+        si.purchase_price*(si.quantity-COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id=si.id),0))
+      ELSE 0 END),0) cost
+    FROM sale_items si JOIN sales s ON s.id=si.sale_id ${where} AND si.item_type IN ('product','direct_amount')
   `, args)).rows[0];
 
   const customersCount = Number((await query(`SELECT COUNT(*)::int count FROM customers WHERE active=true AND is_default=false`)).rows[0].count || 0);
