@@ -602,7 +602,7 @@ async function syncQueue(silent=false){
       continue;
     }
   }
-  if(summary.succeeded){await bootstrap(false,silent);summary.refreshed=true;}
+  if(summary.succeeded&&!summary.refreshed){await bootstrap(false,silent);summary.refreshed=true;}
   renderQueue();
   return queueReport(false);
   })();
