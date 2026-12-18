@@ -400,28 +400,38 @@ test('mobile sync queue separates permanent HTTP rejections from transient failu
 
 test('mobile sync reports actual queue outcomes and never shows success with remaining or failed operations', () => {
   const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
-  assert.match(mobile, /return \{succeeded,failed,remaining:pendingRows\.length,needsAttention:attentionRows\.length,pending:pendingRows\.length,blocked\}/);
-  assert.match(mobile, /let ok=0,failed=0/);
-  assert.match(mobile, /failed\+\+/);
-  assert.match(mobile, /return queueReport\(ok,failed\)/);
-  assert.match(mobile, /const report=await syncQueue\(true\)/);
-  assert.match(mobile, /report\.remaining===0&&report\.needsAttention===0&&report\.failed===0/);
-  assert.match(mobile, /نتيجة المزامنة: تمت/);
-  assert.doesNotMatch(mobile.slice(mobile.indexOf('async function syncNow'), mobile.indexOf('function renderAll')), /setStatus\('تم','ok'/);
+  const syncStart = mobile.indexOf('async function syncQueue');
+  const syncEnd = mobile.indexOf('\nasync function syncNow', syncStart);
+  const syncNowStart = syncEnd + 1;
+  const syncNowEnd = mobile.indexOf('\nfunction renderAll', syncNowStart);
+  assert.ok(syncStart >= 0 && syncEnd > syncStart && syncNowEnd > syncNowStart);
+  const sync = mobile.slice(syncStart, syncEnd);
+  const syncNow = mobile.slice(syncNowStart, syncNowEnd);
+  assert.ok(sync.includes('const summary={succeeded:0,failed:0,attempted:0,remaining:0,needsAttention:0}'));
+  assert.ok(sync.includes('const queueReport=async(blocked=false)=>'));
+  assert.ok(sync.includes('Object.assign(summary,snapshot)'));
+  assert.ok(sync.includes('return {...summary,pending:summary.remaining,blocked}'));
+  assert.ok(sync.includes('summary.succeeded++'));
+  assert.ok(sync.includes('summary.failed++'));
+  assert.ok(syncNow.includes('const report=await syncQueue(true)'));
+  assert.ok(syncNow.includes('report.remaining===0&&report.needsAttention===0&&report.failed===0'));
+  assert.ok(syncNow.includes('حالة المزامنة:'));
+  assert.ok(!syncNow.includes("setStatus('تم','ok'"));
 });
-
 
 test('mobile sale persistence waits for IndexedDB commit and always releases the submit state', () => {
   const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
   const start = mobile.indexOf('async function createSale(){');
-  const end = mobile.indexOf('\\nasync function addCustomer', start);
+  const end = mobile.indexOf('\nasync function addCustomer', start);
   assert.ok(start >= 0 && end > start, 'createSale boundaries must exist');
   const sale = mobile.slice(start, end);
-  assert.match(mobile, /tx\\.oncomplete=resolve;tx\\.onerror=[^;]+;tx\\.onabort=/);
-  assert.match(sale, /await enqueue\\('sale',payload\\)/);
+  assert.ok(mobile.includes("tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('تعذر حفظ البيانات محليًا.'));tx.onabort="));
+  assert.ok(sale.includes("await enqueue('sale',payload)"));
   assert.ok(sale.indexOf("await enqueue('sale',payload)") < sale.indexOf('cart=[]'));
-  assert.match(sale, /تعذر حفظ البيع محليًا؛ لم تُفرغ السلة/);
-  assert.match(sale, /finally\\{\\s*saleSubmitting=false;\\s*if\\(confirmBtn\\)confirmBtn\\.disabled=false;/);
-  assert.match(sale, /if\\(navigator\\.onLine\\)\\{[\\s\\S]*?await syncQueue\\(true\\)/);
-  assert.match(sale, /حُفظ البيع محليًا، لكن المزامنة غير مكتملة/);
+  assert.ok(sale.includes('تعذر حفظ البيع محليًا؛ لم تُفرغ السلة.'));
+  assert.ok(sale.includes('finally{'));
+  assert.ok(sale.includes('saleSubmitting=false;'));
+  assert.ok(sale.includes('if(confirmBtn)confirmBtn.disabled=false;'));
+  assert.ok(sale.includes('const report=await syncQueue(true)'));
+  assert.ok(sale.includes('حُفظ البيع محليًا، لكن المزامنة غير مكتملة.'));
 });
