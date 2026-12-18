@@ -145,10 +145,10 @@ function fixScannerInput(id){
 
 function openDB(){
   return new Promise((resolve,reject)=>{
-    const r=indexedDB.open(DB_NAME,3);
+    const r=indexedDB.open(DB_NAME,4);
     r.onupgradeneeded=()=>{
       const db=r.result;
-      for(const name of ['queue','heldQueue','products','customers','sales','debtors','expenses','favorites','meta','returns','customerPayments','inventoryMovements','categories','units','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes','settings']) if(!db.objectStoreNames.contains(name)) db.createObjectStore(name,{keyPath:'id'});
+      for(const name of ['queue','heldQueue','needsAttentionQueue','completedQueue','products','customers','sales','debtors','expenses','favorites','meta','returns','customerPayments','inventoryMovements','categories','units','payments','cashSessions','cashMovements','suppliers','supplierDebts','supplierPayments','saleRevisions','productBarcodes','settings']) if(!db.objectStoreNames.contains(name)) db.createObjectStore(name,{keyPath:'id'});
     };
     r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error);
   });
@@ -217,11 +217,12 @@ async function api(path,options={}){
     try {
       const r=await fetch(`${base}${path}`,{...options,headers,signal:controller.signal});
       const data=await r.json().catch(()=>({}));
-      if(!r.ok) throw new Error(data.error||data.message||`HTTP ${r.status}`);
+      if(!r.ok){const error=new Error(data.error||data.message||`HTTP ${r.status}`);error.statusCode=r.status;error.responseBody=data;throw error;}
       state.connection=connectionLabel(base);
       state.online=true;
       return data.data;
     } catch(e) {
+      if(Number.isInteger(e?.statusCode))throw e;
       lastError=e?.name==='AbortError'?new Error('انتهت مهلة الاتصال بالخادم.'):e;
     } finally { clearTimeout(timer); }
   }
@@ -234,9 +235,9 @@ async function api(path,options={}){
     try{
       const r=await fetch(`${discovered}${path}`,{...options,headers,signal:controller.signal});
       const data=await r.json().catch(()=>({}));
-      if(!r.ok)throw new Error(data.error||data.message||`HTTP ${r.status}`);
+      if(!r.ok){const error=new Error(data.error||data.message||`HTTP ${r.status}`);error.statusCode=r.status;error.responseBody=data;throw error;}
       state.connection='Wi-Fi'; state.online=true; return data.data;
-    }catch(e){lastError=e?.name==='AbortError'?new Error('انتهت مهلة الاتصال بالخادم.'):e;}
+    }catch(e){if(Number.isInteger(e?.statusCode))throw e;lastError=e?.name==='AbortError'?new Error('انتهت مهلة الاتصال بالخادم.'):e;}
     finally{clearTimeout(timer);}
   }
   state.online=false;
@@ -348,12 +349,47 @@ function queueRetryDue(row,now=Date.now()){
   const next=Date.parse(row?.nextRetryAt||'');
   return !Number.isFinite(next)||next<=now;
 }
+function queueErrorStatus(error){const status=Number(error?.statusCode||0);return Number.isInteger(status)&&status>0?status:null;}
+function queueErrorRetryable(error){
+  const status=queueErrorStatus(error);
+  if(status===null)return true;
+  return status===408||status===425||status===429||status>=500;
+}
 async function recordQueueFailure(row,error){
   const attempts=Math.max(0,Number(row.attempts)||0)+1;
   const delay=queueRetryDelay(attempts);
-  const updated={...row,attempts,lastAttemptAt:new Date().toISOString(),nextRetryAt:new Date(Date.now()+delay).toISOString(),lastError:String(error?.message||error||'Unknown sync error').slice(0,1000)};
+  const updated={...row,status:'pending',attempts,lastAttemptAt:new Date().toISOString(),nextRetryAt:new Date(Date.now()+delay).toISOString(),lastError:String(error?.message||error||'Unknown sync error').slice(0,1000),lastErrorStatus:queueErrorStatus(error)};
   await put('queue',updated);
   return updated;
+}
+async function moveQueueToAttention(row,error){
+  const status=queueErrorStatus(error);
+  const updated={...row,status:'needs_attention',needsAttentionAt:new Date().toISOString(),lastAttemptAt:new Date().toISOString(),lastError:String(error?.message||error||'Unknown sync error').slice(0,1000),lastErrorStatus:status,nextRetryAt:null};
+  const db=await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(['queue','needsAttentionQueue'],'readwrite');
+    tx.objectStore('needsAttentionQueue').put(updated);
+    tx.objectStore('queue').delete(row.id);
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });
+}
+async function completeQueueOperation(row){
+  const updated={...row,status:'completed',completedAt:new Date().toISOString(),lastError:null,lastErrorStatus:null};
+  const db=await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(['queue','completedQueue'],'readwrite');
+    tx.objectStore('completedQueue').put(updated);
+    tx.objectStore('queue').delete(row.id);
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });
+}
+async function retryQueueOperation(id){
+  const row=(await all('needsAttentionQueue')).find(item=>String(item.id)===String(id));
+  if(!row)return;
+  await del('needsAttentionQueue',row.id);
+  await put('queue',{...row,status:'pending',attempts:0,nextRetryAt:null,lastError:null,lastErrorStatus:null,needsAttentionAt:null});
+  renderQueue();
+  if(navigator.onLine)void syncQueue(false);
 }
 async function syncQueue(silent=false){
   if(syncQueueInFlight)return syncQueueInFlight;
@@ -408,6 +444,8 @@ async function syncQueue(silent=false){
       if(dependencies.some(id=>pendingProductIds.has(id)))continue;
     }
     try{
+      const sending={...row,status:'sending',lastAttemptAt:new Date().toISOString()};
+      await put('queue',sending);
       let result;
       try{
         result=await api('/sync',{method:'POST',body:JSON.stringify({deviceId:row.deviceId,operationId:row.id,entityType:row.entityType,payload:row.payload,accountId:row.accountId,installationId:row.installationId,storeId:row.storeId})});
@@ -422,12 +460,17 @@ async function syncQueue(silent=false){
           throw e;
         }
       }
-      if(result?.applied||result?.duplicate){await del('queue',row.id);if(row.entityType==='product'&&row.payload?.id)pendingProductIds.delete(String(row.payload.id));ok++;}
+      if(result?.applied||result?.duplicate){await completeQueueOperation(sending);if(row.entityType==='product'&&row.payload?.id)pendingProductIds.delete(String(row.payload.id));ok++;}
       else throw new Error(result?.message||result?.error||'لم يؤكد الخادم قبول العملية؛ ستتم إعادة المحاولة لاحقًا.');
     }catch(e){
-      await recordQueueFailure(row,e);
-      if(!silent)setStatus(`تعذر مزامنة ${row.entityType==='customer_payment'?'دفعة الدين':'العملية'}: ${e.message}`,'warn');
-      // Keep the operation with a scheduled retry; unrelated queue items continue.
+      if(queueErrorRetryable(e)){
+        await recordQueueFailure(row,e);
+        if(!silent)setStatus(`تعذر مزامنة ${row.entityType==='customer_payment'?'دفعة الدين':'العملية'}؛ ستُعاد المحاولة: ${e.message}`,'warn');
+      }else{
+        await moveQueueToAttention(row,e);
+        if(!silent)setStatus(`العملية تحتاج تدخلاً (HTTP ${queueErrorStatus(e)||'—'}): ${e.message}`,'warn',{autoHide:false});
+      }
+      // Transient failures retry later; permanent rejections are isolated for user review.
       continue;
     }
   }
@@ -489,9 +532,18 @@ function renderOnline(){
   if($('connectionModeLabel')) $('connectionModeLabel').textContent=`الوضع: ${connectionMode()==='auto'?'تلقائي':connectionMode()==='local'?'محلي':connectionMode()==='wifi'?'Wi-Fi':'سحابي'}`;
 }
 async function renderQueue(){
-  const active=await all('queue'),held=await all('heldQueue'),count=$('queueCount');
+  const active=await all('queue'),held=await all('heldQueue'),attention=await all('needsAttentionQueue'),completed=await all('completedQueue'),count=$('queueCount');
   if(count)count.textContent=String(active.length);
-  if(count?.parentElement){let button=$('exportHeldQueueBtn');if(!button){button=document.createElement('button');button.id='exportHeldQueueBtn';button.type='button';button.className='secondary';button.style.marginInlineStart='8px';button.onclick=()=>void exportHeldQueue();count.parentElement.appendChild(button);}button.hidden=!held.length;button.textContent=`تصدير العمليات المعزولة (${held.length})`;}
+  if(count?.parentElement){
+    let button=$('exportHeldQueueBtn');if(!button){button=document.createElement('button');button.id='exportHeldQueueBtn';button.type='button';button.className='secondary';button.style.marginInlineStart='8px';button.onclick=()=>void exportHeldQueue();count.parentElement.appendChild(button);}
+    button.hidden=!held.length;button.textContent=`تصدير العمليات المعزولة (${held.length})`;
+    let panel=$('queueStatusPanel');if(!panel){panel=document.createElement('div');panel.id='queueStatusPanel';panel.className='queueStatusPanel';count.parentElement.appendChild(panel);}
+    const escText=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    const attentionHtml=attention.map(row=>`<div class="queueStatusRow"><span><b>${escText(row.entityType)}</b> · HTTP ${escText(row.lastErrorStatus||'—')}<small>${escText(row.lastError||'العملية مرفوضة وتحتاج مراجعة.')}</small></span><button type="button" data-retry-queue="${escText(row.id)}">إعادة المحاولة</button></div>`).join('');
+    const activeHtml=active.map(row=>`<div class="queueStatusRow"><span><b>${escText(row.entityType)}</b> · ${row.status==='sending'?'قيد الإرسال':'معلقة'}<small>${escText(row.lastError||'بانتظار المزامنة')}</small></span></div>`).join('');
+    panel.innerHTML=`<div class="queueStatusSummary">معلقة: ${active.length} · تحتاج تدخلاً: ${attention.length} · تمت: ${completed.length}</div>${activeHtml}${attentionHtml}`;
+    panel.querySelectorAll('[data-retry-queue]').forEach(button=>button.addEventListener('click',()=>void retryQueueOperation(button.dataset.retryQueue)));
+  }
 }
 function renderProducts(){
   const q=($('productSearch')?.value||'').trim().toLowerCase();
