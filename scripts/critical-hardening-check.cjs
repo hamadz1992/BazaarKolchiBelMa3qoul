@@ -44,6 +44,10 @@ assert(lock.packages?.['node_modules/electron']?.version === electronVersion, 'p
 assert(fs.readFileSync(path.join(root, 'server/auth.mjs'), 'utf8').includes('auth_login_attempts'), 'Login rate limiting is missing.');
 
 const main = fs.readFileSync(path.join(root, 'electron/main.cjs'), 'utf8');
+assert(main.includes('function configureWindowsStartup()'), 'Windows startup must be explicitly configurable.');
+assert(main.includes("String(process.env.BAZAAR_AUTO_START || '').trim() === '1'"), 'Windows startup must be opt-in.');
+assert(!main.includes('registerWindowsStartup();'), 'Legacy unconditional Windows startup registration remains.');
+assert(pkg.scripts?.['dist:win']?.includes('--publish never'), 'Local Windows packaging must explicitly disable GitHub publishing.');
 const createWindowMatch = main.match(/function createWindow\(\) \{([\s\S]*?)\n\}/);
 assert(createWindowMatch, 'Main BrowserWindow factory could not be located.');
 const createWindowBody = createWindowMatch[1];
