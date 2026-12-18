@@ -412,10 +412,135 @@ async function pullEvents(body: Record<string, unknown>, req: Request) {
 }
 
 
+const SNAPSHOT_UPLOAD_COLLECTIONS = [
+  "products","customers","sales","debtors","expenses","returns","customerPayments",
+  "inventoryMovements","categories","units","favoriteProducts","payments","cashSessions",
+  "cashMovements","suppliers","supplierDebts","supplierPayments","saleRevisions",
+  "productBarcodes","favorites"
+] as const;
+const SNAPSHOT_UPLOAD_MAX_CHUNK_BYTES = 480 * 1024;
+
+async function uploadSnapshotChunk(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
+  const storeId = String(body.storeId || ""), token = String(body.bootstrapToken || "");
+  const collection = String(body.collection || "");
+  const chunkIndex = Number(body.chunkIndex), chunkCount = Number(body.chunkCount);
+  const rowCount = Number(body.rowCount), payload = body.payload;
+  const payloadSha256 = String(body.payloadSha256 || "");
+  const store = await resolveWindowsStore(body);
+  if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف متجر Windows غير مطابق." });
+  if (!token || !/^[0-9a-f-]{36}$/i.test(token) || !Number.isSafeInteger(chunkIndex) ||
+      !Number.isSafeInteger(chunkCount) || !Number.isSafeInteger(rowCount) ||
+      !/^[0-9a-f]{64}$/i.test(payloadSha256) ||
+      (collection !== "__meta" && !(SNAPSHOT_UPLOAD_COLLECTIONS as readonly string[]).includes(collection))) {
+    return json(400, { ok: false, error: "بيانات جزء اللقطة غير صالحة." });
+  }
+  const payloadText = JSON.stringify(payload);
+  if (new TextEncoder().encode(payloadText).byteLength > SNAPSHOT_UPLOAD_MAX_CHUNK_BYTES ||
+      digest(payloadText) !== payloadSha256.toLowerCase()) {
+    return json(413, { ok: false, error: "حجم جزء اللقطة كبير أو بصمته غير مطابقة." });
+  }
+  if (collection === "__meta") {
+    if (chunkIndex !== 0 || chunkCount !== 1 || rowCount !== 0 ||
+        !payload || typeof payload !== "object" || Array.isArray(payload) ||
+        !SNAPSHOT_UPLOAD_COLLECTIONS.every(name => Array.isArray((payload as Record<string, unknown>)[name]) &&
+          ((payload as Record<string, unknown>)[name] as unknown[]).length === 0)) {
+      return json(400, { ok: false, error: "بيانات وصف اللقطة غير مكتملة." });
+    }
+  } else if (!Array.isArray(payload) || rowCount !== payload.length ||
+      chunkCount < 1 || chunkCount > 5000 || chunkIndex < 0 || chunkIndex >= chunkCount ||
+      rowCount < 1 || rowCount > 2000000) {
+    return json(400, { ok: false, error: "ترقيم أو محتوى جزء اللقطة غير صالح." });
+  }
+
+  const { data: barrier, error: barrierError } = await db.from("sync_store_bootstrap_barriers")
+    .select("active_token,expires_at").eq("store_id", storeId).maybeSingle();
+  if (barrierError || !barrier || barrier.active_token !== token ||
+      !barrier.expires_at || new Date(barrier.expires_at).getTime() <= Date.now()) {
+    return json(409, { ok: false, error: "انتهت صلاحية حاجز رفع اللقطة." });
+  }
+
+  const key = { store_id: storeId, bootstrap_token: token, collection, chunk_index: chunkIndex };
+  const { data: existing, error: existingError } = await db.from("cloud_snapshot_upload_chunks")
+    .select("payload_sha256").match(key).maybeSingle();
+  if (existingError) return json(503, { ok: false, error: "تعذر التحقق من جزء اللقطة المحفوظ." });
+  if (existing) {
+    if (existing.payload_sha256 === payloadSha256.toLowerCase()) {
+      return json(200, { ok: true, data: { accepted: true, duplicate: true, collection, chunkIndex } });
+    }
+    return json(409, { ok: false, error: "يوجد جزء مختلف بنفس رقم التسلسل." });
+  }
+
+  const { error: insertError } = await db.from("cloud_snapshot_upload_chunks").insert({
+    ...key, chunk_count: chunkCount, payload, payload_sha256: payloadSha256.toLowerCase(),
+    row_count: rowCount
+  });
+  if (insertError) {
+    const { data: raced } = await db.from("cloud_snapshot_upload_chunks")
+      .select("payload_sha256").match(key).maybeSingle();
+    if (raced?.payload_sha256 === payloadSha256.toLowerCase()) {
+      return json(200, { ok: true, data: { accepted: true, duplicate: true, collection, chunkIndex } });
+    }
+    return json(409, { ok: false, error: "تعذر حفظ جزء اللقطة أو أن رقمه مستخدم بمحتوى مختلف." });
+  }
+  return json(200, { ok: true, data: { accepted: true, duplicate: false, collection, chunkIndex } });
+}
+
+async function completeSnapshotChunks(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع مزامنة Windows غير صالح." });
+  const storeId = String(body.storeId || ""), token = String(body.bootstrapToken || "");
+  const expectedSnapshotVersion = Number(body.expectedSnapshotVersion);
+  const manifest = body.manifest;
+  const totalChunks = Number(body.totalChunks), totalRows = Number(body.totalRows);
+  const store = await resolveWindowsStore(body);
+  if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف متجر Windows غير مطابق." });
+  if (!token || !Number.isSafeInteger(expectedSnapshotVersion) || expectedSnapshotVersion < 0 ||
+      !Array.isArray(manifest) || manifest.length !== SNAPSHOT_UPLOAD_COLLECTIONS.length ||
+      !Number.isSafeInteger(totalChunks) || totalChunks < 1 || totalChunks > 5001 ||
+      !Number.isSafeInteger(totalRows) || totalRows < 0 || totalRows > 2000000) {
+    return json(400, { ok: false, error: "بيان اكتمال اللقطة غير صالح." });
+  }
+  const seen = new Set<string>();
+  let expectedChunks = 1, expectedRows = 0;
+  for (const item of manifest as Record<string, unknown>[]) {
+    const name = String(item.collection || ""), chunks = Number(item.chunkCount), rows = Number(item.rowCount);
+    if (!(SNAPSHOT_UPLOAD_COLLECTIONS as readonly string[]).includes(name) || seen.has(name) ||
+        !Number.isSafeInteger(chunks) || chunks < 0 || chunks > 5000 ||
+        !Number.isSafeInteger(rows) || rows < 0 || rows > 2000000 ||
+        ((rows === 0) !== (chunks === 0)) || (chunks > rows)) {
+      return json(400, { ok: false, error: "بيان أجزاء إحدى مجموعات اللقطة غير صالح." });
+    }
+    seen.add(name); expectedChunks += chunks; expectedRows += rows;
+  }
+  if (seen.size !== SNAPSHOT_UPLOAD_COLLECTIONS.length || expectedChunks !== totalChunks || expectedRows !== totalRows) {
+    return json(400, { ok: false, error: "إجمالي أجزاء أو سجلات اللقطة لا يطابق البيان." });
+  }
+
+  const { data: committed, error } = await db.rpc("commit_mobile_bootstrap_snapshot_chunks", {
+    p_store_id: storeId, p_bootstrap_token: token,
+    p_expected_snapshot_version: expectedSnapshotVersion,
+    p_manifest: manifest, p_total_chunks: totalChunks, p_total_rows: totalRows
+  });
+  if (error) {
+    const stale = String(error.message || "").includes("STALE_SNAPSHOT_BASE");
+    return json(stale ? 409 : 409, {
+      ok: false, code: stale ? "STALE_SNAPSHOT_BASE" : "SNAPSHOT_CHUNKS_INCOMPLETE",
+      error: stale ? "تغير إصدار النسخة السحابية؛ أعد بناء اللقطة." : "لم تكتمل أجزاء اللقطة أو فشل التحقق منها."
+    });
+  }
+  const done = Array.isArray(committed) ? committed[0] : committed;
+  return json(200, { ok: true, data: {
+    storeId, relaySequence: Number(done?.relay_sequence || 0),
+    snapshotVersion: Number(done?.snapshot_version || 0)
+  } });
+}
+
 async function beginSnapshot(req: Request, rawBody: string) {
   if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
   let body:Record<string,unknown>;try{body=JSON.parse(rawBody);}catch{return json(400,{ok:false,error:"بيانات الطلب غير صالحة."});}
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
+  await db.from("cloud_snapshot_upload_chunks").delete()
+    .lt("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
   const {data,error}=await db.rpc("begin_mobile_bootstrap_v2",{p_store_id:store.store_id});
   if(error)return json(409,{ok:false,error:"تعذر بدء حاجز النسخة السحابية."});
   const row=Array.isArray(data)?data[0]:data;
@@ -569,6 +694,8 @@ async function abortSnapshot(body: Record<string, unknown>, req: Request, rawBod
   if (!store || String(store.store_id) !== storeId) return json(403, { ok: false, error: "معرّف المتجر غير مطابق لتثبيت Windows." });
   const { data, error } = await db.rpc("abort_mobile_bootstrap", { p_store_id: storeId, p_bootstrap_token: token });
   if (error) return json(503, { ok: false, error: "تعذر إلغاء حاجز النسخة." });
+  await db.from("cloud_snapshot_upload_chunks").delete()
+    .eq("store_id", storeId).eq("bootstrap_token", token);
   return json(200, { ok: true, data: { aborted: Boolean(data) } });
 }
 // Changes whenever the stored snapshot, the account or its permissions change.
@@ -967,6 +1094,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === "decide_device") return await decideDevice(body, req, raw);
   if (action === "sync_accounts") return await syncAccounts(body, req, raw);
   if (action === "begin_snapshot") return await beginSnapshot(req, raw);
+  if (action === "upload_snapshot_chunk") return await uploadSnapshotChunk(body, req, raw);
+  if (action === "complete_snapshot_chunks") return await completeSnapshotChunks(body, req, raw);
   if (action === "complete_snapshot") return await completeSnapshot(body, req, raw);
   if (action === "patch_snapshot") return await patchSnapshot(body, req, raw);
   if (action === "abort_snapshot") return await abortSnapshot(body, req, raw);
