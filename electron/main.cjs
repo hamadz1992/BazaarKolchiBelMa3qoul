@@ -771,7 +771,7 @@ ipcMain.on('desktop:data-changed', (_event, payload = {}) => {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
   const allowedDomains = new Set(['sales', 'products', 'customers', 'expenses', 'suppliers', 'cash', 'settings', 'returns', 'inventory']);
   const domains = Array.isArray(payload.domains)
-    ? [...new Set(payload.domains.filter(value => typeof value === 'string' && allowedDomains.has(value))]
+    ? [...new Set(payload.domains.filter(value => typeof value === 'string' && allowedDomains.has(value)))]
     : [];
   if (!domains.length) return;
   const message = { domains, at: Number(payload.meta?.at || Date.now()), source: payload.meta?.source || 'ui' };
