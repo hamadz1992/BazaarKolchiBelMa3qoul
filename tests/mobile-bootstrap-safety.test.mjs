@@ -34,6 +34,13 @@ test('local mobile bootstrap calls the incremental change reader for since curso
   assert.doesNotMatch(index, /if\(since\)return sendJson\(res,200,\{ok:true,data:\{mode:'incremental',fullSyncRequired:true/);
 });
 
+test('bootstrap does not replay operations already committed by the server', () => {
+  assert.match(mobile, /pendingQuery/);
+  assert.match(mobile, /const alreadyApplied=new Set\(\(data\?\.appliedOperationIds\|\|\[\]\)\.map\(String\)\)/);
+  assert.match(index, /getAppliedMobileOperationIds/);
+  assert.match(mobileSync, /status='applied'/);
+});
+
 test('queue sync reports whether it already refreshed bootstrap to background callers', () => {
   assert.match(mobile, /refreshed:false/);
   assert.match(mobile, /summary\.refreshed=true/);
