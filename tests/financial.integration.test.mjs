@@ -92,6 +92,8 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
     const ret = await createReturn(sale.id, [{ saleItemId: itemId, quantity: 0.3 }], 'partial test', null, null, null, 'cash');
     returnIds.push(ret.id);
     assert.equal(Number(ret.total), 30);
+    assert.equal(Number(ret.debt_reduction), 20);
+    assert.equal(Number(ret.refund_amount), 10);
 
     const balanceAfterReturn = Number(await getCustomerBalanceTx({ query }, customerId));
     assert.equal(balanceAfterReturn, 0);
@@ -99,7 +101,7 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
     const allocation = Number((await query(
       'SELECT COALESCE(SUM(amount),0) AS v FROM customer_payment_allocations WHERE customer_payment_id=$1',[payment.id]
     )).rows[0].v);
-    assert.equal(allocation, 20);
+    assert.equal(allocation, 30);
 
     const returnedStock = Number((await query('SELECT current_stock FROM products WHERE id=$1',[productId])).rows[0].current_stock);
     assert.equal(returnedStock, 9.3);
