@@ -255,8 +255,10 @@ test('legacy cash return is recorded as a refund without reducing customer debt'
   assert.equal(Number(settlement.refund_amount), 50);
 
   const cashRefund = Number((await query(`
-    SELECT COALESCE(SUM(amount),0) amount
-    FROM cash_movements WHERE reference_type='return' AND reference_id = ANY($1::uuid[])
-  `, [returnIds])).rows[0].amount);
+    SELECT COALESCE(SUM(cm.amount),0) amount
+    FROM cash_movements cm
+    JOIN returns r ON r.id=cm.reference_id
+    WHERE cm.reference_type='return' AND r.sale_id=$1
+  `, [sale.id])).rows[0].amount);
   assert.equal(cashRefund, 50);
 });
