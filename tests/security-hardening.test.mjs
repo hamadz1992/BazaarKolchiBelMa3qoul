@@ -28,7 +28,7 @@ test('Electron bearer tokens are stored with OS-backed encryption, not renderer 
   assert.match(main, /safeStorage\.encryptString/);
   assert.match(main, /safeStorage\.decryptString/);
   assert.match(main, /auth-token\.enc/);
-  assert.match(main, /event\.senderFrame !== event\.sender\.mainFrame/);
+  assert.match(main, /!event\.senderFrame\s*\|\|\s*event\.senderFrame !== sender\.mainFrame/);
   assert.match(preload, /getAuthToken: \(\) => ipcRenderer\.invoke\('desktop:get-auth-token'\)/);
   assert.match(apiClient, /const token = await readAuthToken\(\)/);
   assert.match(apiClient, /await window\.desktopAPI\.setAuthToken\(data\.token\)/);
@@ -204,7 +204,8 @@ test('cloud snapshots include every local product and validate the independent c
   assert.match(cloudSync, /listProducts\(\{ search: '', includeInactive: true \}, client\)/);
   assert.match(cloudSync, /listProducts\(\{ search: '', includeInactive: true \}, client\)/);
   assert.match(cloudSync, /SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY/);
-  assert.match(cloudSync, /SELECT count\(\*\)::int AS total FROM products/);
+  assert.match(cloudSync, /const independentCountResult = await run\([\s\S]*?\(SELECT count\(\*\)::int FROM products\) AS products/);
+  assert.match(cloudSync, /const productCount = Number\(independentCounts\.products \?\? -1\)/);
   assert.match(cloudSync, /products\.length !== productCount/);
   assert.match(cloudSync, /const recordCounts = \{/);
   assert.match(cloudSync, /products: products\.length/);
