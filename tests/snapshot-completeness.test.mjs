@@ -40,6 +40,7 @@ test('a count mismatch aborts snapshot construction before payload return', () =
   assert.notEqual(mismatch, -1, 'independent count mismatch guard must exist');
   const mismatchThrow = cloudSync.indexOf('throw new Error(`Cloud snapshot ${field} count mismatch:', mismatch);
   assert.notEqual(mismatchThrow, -1, 'count mismatch must throw before a snapshot can be returned');
-  const returned = cloudSync.slice(mismatchThrow).search(/return\\s*\\{\\s*serverTime:/);
+  const returned = cloudSync.indexOf('return {', mismatchThrow);
   assert.notEqual(returned, -1, 'snapshot return must remain present after the validation guard');
+  assert.match(cloudSync.slice(returned, returned + 120), /serverTime:/);
 });
