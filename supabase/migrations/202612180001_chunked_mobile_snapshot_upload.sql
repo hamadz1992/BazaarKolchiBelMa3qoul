@@ -58,6 +58,7 @@ DECLARE
   ];
   v_seen text[] := ARRAY[]::text[];
   v_expected_record_count bigint;
+  v_count_key text;
 BEGIN
   IF p_store_id IS NULL OR NULLIF(BTRIM(p_bootstrap_token),'') IS NULL
      OR p_expected_snapshot_version IS NULL OR p_expected_snapshot_version < 0
@@ -145,7 +146,7 @@ BEGIN
     RAISE EXCEPTION 'Snapshot aggregate chunk or row totals do not match';
   END IF;
 
-  FOR v_item IN SELECT * FROM (VALUES
+  FOR v_collection, v_count_key IN SELECT * FROM (VALUES
     ('products','products'),('customers','customers'),('sales','sales'),('payments','payments'),
     ('returns','returns'),('customerPayments','customerPayments'),('inventoryMovements','inventoryMovements'),
     ('expenses','expenses'),('categories','categories'),('units','units'),('favoriteProducts','favoriteProducts'),
@@ -155,10 +156,10 @@ BEGIN
   ) AS counts(collection,count_key)
   LOOP
     SELECT (value->>'rowCount')::bigint INTO v_rows
-    FROM jsonb_array_elements(p_manifest) WHERE value->>'collection'=v_item->>0;
-    v_expected_record_count := (v_meta->'recordCounts'->>(v_item->>1))::bigint;
+    FROM jsonb_array_elements(p_manifest) WHERE value->>'collection'=v_collection;
+    v_expected_record_count := (v_meta->'recordCounts'->>v_count_key)::bigint;
     IF v_rows IS NULL OR v_expected_record_count IS DISTINCT FROM v_rows THEN
-      RAISE EXCEPTION 'Snapshot record count mismatch for %',v_item->>0;
+      RAISE EXCEPTION 'Snapshot record count mismatch for %',v_collection;
     END IF;
   END LOOP;
 
