@@ -463,7 +463,7 @@ async function startApiServer() {
     const planOutput = await runDatabaseScript(migrationScript, ['--plan'], 'db:migrate:plan');
     let migrationPlan;
     try {
-      migrationPlan = JSON.parse(planOutput.trim().split(/\\r?\\n/).filter(Boolean).at(-1));
+      migrationPlan = JSON.parse(planOutput.trim().split(/\r?\n/).filter(Boolean).at(-1));
     } catch {
       throw new Error('Could not read the database migration plan. No migration was run.');
     }
