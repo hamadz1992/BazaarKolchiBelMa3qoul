@@ -87,7 +87,7 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
     assert.equal(afterPayment, 20);
 
     const itemId = (await query('SELECT id FROM sale_items WHERE sale_id=$1 LIMIT 1',[sale.id])).rows[0].id;
-    const ret = await createReturn(sale.id, [{ saleItemId: itemId, quantity: 0.3 }], 'partial test', null);
+    const ret = await createReturn(sale.id, [{ saleItemId: itemId, quantity: 0.3 }], 'partial test', null, null, null, 'cash');
     returnIds.push(ret.id);
     assert.equal(Number(ret.total), 30);
 
@@ -186,7 +186,7 @@ test('returns allocate invoice discount and persist the actual refund amount', a
   });
   saleIds.push(sale.id);
   const itemId = (await query('SELECT id FROM sale_items WHERE sale_id=$1 LIMIT 1',[sale.id])).rows[0].id;
-  const ret = await createReturn(sale.id, [{ saleItemId:itemId, quantity:1 }], 'discounted return', null);
+  const ret = await createReturn(sale.id, [{ saleItemId:itemId, quantity:1 }], 'discounted return', null, null, null, 'cash');
   returnIds.push(ret.id);
   assert.equal(Number(ret.total), 90);
   const ri = (await query('SELECT line_total,refund_total FROM return_items WHERE return_id=$1',[ret.id])).rows[0];
