@@ -5,29 +5,30 @@
 - Supabase يستقبل تجزئات scrypt فقط، وحالة الحساب والأدوار والصلاحيات.
 - لا تضع service_role أو مفتاح مزامنة الحسابات في تطبيق Android أو GitHub.
 
-## إعداد سر المزامنة
+## اعتماد تثبيت Windows
 
-في نسخة Windows المثبتة، ملف إعدادات الخادم موجود في:
+في النسخ الجديدة، لا يحتاج العميل إلى إدخال سر مشترك. ينشئ تطبيق Electron مفتاحاً عشوائياً خاصاً بالتثبيت، ويحفظه مشفراً بواسطة Windows DPAPI عبر Electron `safeStorage` في:
+`%APPDATA%\bazaar-kolchi-belma3qoul\cloud-installation-secret.bin`
+
+يُرسل التطبيق بصمة المفتاح فقط عند التحقق اللاحق، ويحتفظ الخادم ببصمة SHA-256 للمفتاح. لا يُرسل مفتاح التثبيت في طلبات المزامنة العادية.
+
+لإعداد ملف الاتصال على جهاز العميل، يمكن تشغيل:
+`scripts/enable-cloud-sync.bat`
+بالنقر المزدوج. يضيف الملف عنوان Supabase إلى:
 `%APPDATA%\bazaar-kolchi-belma3qoul\.env`
+مع الحفاظ على بقية الإعدادات. لا يحتوي ملف BAT على أي مفتاح سري. بعد تشغيله، أغلق البرنامج وافتحه مجدداً.
 
-افتحه محلياً باستخدام Notepad، وتأكد من وجود السطرين التاليين:
-```dotenv
-SUPABASE_URL=https://sfkexloenuyjkofkrktl.supabase.co
-BAZAAR_CLOUD_SYNC_SECRET=
-```
-ضع في `BAZAAR_CLOUD_SYNC_SECRET` نفس السر الموجود حالياً في Supabase Edge Function. إذا لم يكن السر مهيأً هناك بعد، أنشئ قيمة عشوائية جديدة واتبع الخطوات التالية لوضع القيمة نفسها في الجهتين. لا ترسل السر إلى أي شخص ولا تضعه في Git.
+## التوافق مع التثبيتات القديمة
 
-1. أنشئ قيمة عشوائية محلياً في PowerShell:
-   ```powershell
-   $bytes = New-Object byte[] 32
-   [Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-   $secret = [Convert]::ToBase64String($bytes)
-   $secret
-   ```
-2. ضع القيمة نفسها في ملف `.env` الخاص بخادم Windows تحت `BAZAAR_CLOUD_SYNC_SECRET`.
-3. أضف القيمة نفسها في Supabase Dashboard ضمن أسرار Edge Functions بالاسم `BAZAAR_CLOUD_SYNC_SECRET`.
-4. تأكد من وجود `SUPABASE_URL=https://sfkexloenuyjkofkrktl.supabase.co` في بيئة خادم Windows.
-5. أعد تشغيل خادم Windows. سيحاول مزامنة الحسابات عند بدء التشغيل، ويمكن لمدير لديه `users.manage` تشغيل `POST /api/cloud/accounts/sync` يدوياً.
+يظل `BAZAAR_CLOUD_SYNC_SECRET` مدعوماً مؤقتاً للتثبيتات القديمة التي سبق إعدادها. لا تضع هذا السر في ملف BAT أو في Git أو داخل المثبّت. التثبيتات الجديدة تستخدم مفتاحاً مستقلاً، ويجب تطبيق Migration `20261218100000_per_installation_cloud_credentials.sql` على قاعدة Supabase قبل تفعيل التسجيل التلقائي الجديد.
+
+## سلوك المزامنة
+
+- Windows PostgreSQL يبقى المصدر الأصلي لحسابات المستخدمين والبيانات التشغيلية.
+- يسجل التثبيت الجديد متجراً جديداً فقط؛ لا يستطيع الاستحواذ على متجر موجود بمجرد معرفة اسمه.
+- يقيّد الخادم محاولات التسجيل الجديدة لكل عنوان اتصال.
+- يمكن إبطال اعتماد تثبيت من جهة الخادم عبر وضع `revoked_at` في سجل اعتماده.
+- تظل بيانات المتاجر معزولة بواسطة `store_id`، ولا تُرسل كلمات المرور الأصلية.
 
 ## سلوك المزامنة
 - يرسل الخادم معرف المستخدم واسم المستخدم والاسم المعروض وتجزئة scrypt وحالة الحساب ومصفوفتي الأدوار والصلاحيات.
