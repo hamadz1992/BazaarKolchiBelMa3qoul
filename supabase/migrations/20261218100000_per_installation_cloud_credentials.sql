@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS public.cloud_installation_credentials (
   store_id uuid NOT NULL UNIQUE
     REFERENCES public.cloud_stores(store_id) ON DELETE CASCADE,
   secret_ciphertext text NOT NULL
-    CHECK (secret_ciphertext ~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]{43}$'),
+    CHECK (secret_ciphertext ~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]{58}$'),
   created_at timestamptz NOT NULL DEFAULT now(),
   revoked_at timestamptz
 );
@@ -57,7 +57,7 @@ BEGIN
      OR length(p_store_key) NOT BETWEEN 2 AND 160
      OR p_display_name IS NULL
      OR length(btrim(p_display_name)) NOT BETWEEN 2 AND 160
-     OR p_secret_ciphertext !~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]{43}$'
+     OR p_secret_ciphertext !~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]{58}$'
      OR p_ip_hash !~ '^[0-9a-f]{64}$' THEN
     RAISE EXCEPTION 'INVALID_ENROLLMENT_INPUT';
   END IF;
