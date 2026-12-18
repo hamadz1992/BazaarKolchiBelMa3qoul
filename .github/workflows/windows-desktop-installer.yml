@@ -26,7 +26,46 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    name: Full test suite (security, financial, sync)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bazaar_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bazaar_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/bazaar_ci
+      TEST_DATABASE_NAME: bazaar_ci_financial_test
+      TEST_SYNC_DATABASE_NAME: bazaar_ci_sync_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run complete test suite
+        run: npm run test:all
+
   build-installer:
+    needs: test
     runs-on: windows-latest
     permissions:
       contents: write
