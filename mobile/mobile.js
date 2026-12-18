@@ -369,7 +369,7 @@ async function bootstrap(force=false,silent=false){
       : '';
     let data=await api(`/mobile/bootstrap?limit=500${since}${pendingQuery}`);
     if(data.mode==='incremental' && data.fullSyncRequired){
-      data=await api('/mobile/bootstrap?limit=500');
+      data=await api(`/mobile/bootstrap?limit=500${pendingQuery}`);
     }
     const previousSales=await all('sales');
     state={...state,...data,online:true};
