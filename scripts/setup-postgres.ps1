@@ -3,11 +3,14 @@ param(
   [string]$DatabaseName = 'BazaarKolchiBelMa3qoul',
   [string]$HostName = 'localhost',
   [int]$Port = 5432,
-  [string]$DbUser = 'postgres'
+  [string]$DbUser = 'postgres',
+  [switch]$EnableLanAccess
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+$ApiBindHost = if ($EnableLanAccess) { '0.0.0.0' } else { '127.0.0.1' }
 
 function Write-Step([string]$Message) {
   Write-Host "`n[db:setup] $Message" -ForegroundColor Cyan
@@ -62,7 +65,7 @@ function Set-EnvValue([string]$Path, [string]$Key, [string]$Value) {
       $line,
       'DB_POOL_MAX=10',
       'PORT=8787',
-      'HOST=0.0.0.0',
+      ('HOST=' + $ApiBindHost),
       'PUBLIC_BASE_URL=',
       'TLS_KEY_FILE=',
       'TLS_CERT_FILE=',
@@ -142,8 +145,13 @@ try {
   $encodedPassword = [Uri]::EscapeDataString($password)
   $dbUrl = "postgresql://$DbUser`:$encodedPassword@$HostName`:$Port/$DatabaseName"
   Set-EnvValue -Path $envPath -Key 'DATABASE_URL' -Value $dbUrl
+  Set-EnvValue -Path $envPath -Key 'HOST' -Value $ApiBindHost
   Set-EnvValue -Path $envPath -Key 'CORS_ORIGIN' -Value 'http://localhost:5173,null'
   Set-EnvValue -Path $envPath -Key 'ADMIN_PASSWORD' -Value $AdminPassword
+  Write-Host "[db:setup] API bind host: $ApiBindHost" -ForegroundColor Yellow
+  if ($EnableLanAccess) {
+    Write-Host '[db:setup] WARNING: API access from other network devices is enabled by explicit request.' -ForegroundColor Yellow
+  }
   Write-Host "[db:setup] Wrote secure API settings to $envPath" -ForegroundColor Green
 
   Write-Step 'Running database check...'
