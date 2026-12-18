@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
-import { createHash, createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import { Buffer } from "node:buffer";
 import { applyChanges, changesSince, COLLECTIONS, diffSnapshot, trackVersions } from "./snapshot-delta.js";
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -11,6 +12,26 @@ const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false
 const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
 function digest(value: string) { return createHash("sha256").update(value, "utf8").digest("hex"); }
+function credentialEncryptionKey() {
+  return createHash("sha256").update("bazaar-cloud-installation-credential-v1:" + serviceKey, "utf8").digest();
+}
+function encryptInstallationSecret(secret: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", credentialEncryptionKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+  return [iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), ciphertext.toString("base64url")].join(".");
+}
+function decryptInstallationSecret(encoded: string) {
+  try {
+    if (!/^[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{58}$/.test(encoded)) return null;
+    const [ivText, tagText, ciphertextText] = encoded.split(".");
+    const decipher = createDecipheriv("aes-256-gcm", credentialEncryptionKey(), Buffer.from(ivText, "base64url"));
+    decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+    return Buffer.concat([decipher.update(Buffer.from(ciphertextText, "base64url")), decipher.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
+}
 function hexToBytes(value: string): Uint8Array {
   const bytes = new Uint8Array(value.length / 2);
   for (let i = 0; i < bytes.length; i++) {
@@ -52,12 +73,14 @@ async function verifyWindowsSignature(req: Request, rawBody: string) {
     // project-wide secret. Revoked credentials never fall back to that secret.
     const { data: credential, error: credentialError } = await db
       .from("cloud_installation_credentials")
-      .select("secret_hash,revoked_at")
+      .select("secret_ciphertext,revoked_at")
       .eq("installation_id", installationId)
       .maybeSingle();
     if (!credentialError && credential) {
-      if (credential.revoked_at || !/^[0-9a-f]{64}$/i.test(String(credential.secret_hash || ""))) return false;
-      const expected = createHmac("sha256", String(credential.secret_hash))
+      if (credential.revoked_at) return false;
+      const installationSecret = decryptInstallationSecret(String(credential.secret_ciphertext || ""));
+      if (!installationSecret) return false;
+      const expected = createHmac("sha256", installationSecret)
         .update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
       if (!safeEqualHex(expected, signature)) return false;
       return await consumeWindowsNonce(nonce);
@@ -120,7 +143,7 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
     if (validInstallationSecret) {
       await db.from("cloud_installation_credentials").upsert({
         installation_id: installationId, store_id: installed.store_id,
-        secret_hash: digest(installationSecret)
+        secret_ciphertext: encryptInstallationSecret(installationSecret)
       }, { onConflict: "installation_id", ignoreDuplicates: true });
     }
     return json(200, { ok: true, data: { storeId: installed.store_id, storeName: installed.display_name } });
@@ -145,7 +168,7 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
     if (validInstallationSecret) {
       await db.from("cloud_installation_credentials").upsert({
         installation_id: installationId, store_id: bound.store_id,
-        secret_hash: digest(installationSecret)
+        secret_ciphertext: encryptInstallationSecret(installationSecret)
       }, { onConflict: "installation_id", ignoreDuplicates: true });
     }
     return json(200, { ok: true, data: { storeId: bound.store_id, storeName: bound.display_name } });
@@ -164,7 +187,7 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
       p_display_name: displayName,
       p_installation_id: installationId,
       p_owner_source_user_id: ownerId,
-      p_secret_hash: digest(installationSecret),
+      p_secret_ciphertext: encryptInstallationSecret(installationSecret),
       p_ip_hash: digest(requestIp(req) + ":" + serviceKey)
     });
     if (error) {
@@ -205,7 +228,7 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
   if (validInstallationSecret) {
     await db.from("cloud_installation_credentials").upsert({
       installation_id: installationId, store_id: storeId,
-      secret_hash: digest(installationSecret)
+      secret_ciphertext: encryptInstallationSecret(installationSecret)
     }, { onConflict: "installation_id", ignoreDuplicates: true });
   }
   return json(200,{ok:true,data:{storeId,storeName:displayName}});
