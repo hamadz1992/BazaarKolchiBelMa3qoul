@@ -7,7 +7,7 @@ import 'dotenv/config';
 const { Client } = pg;
 const dir = fileURLToPath(new URL('../database/migrations/', import.meta.url));
 const files = (await fs.readdir(dir))
-  .filter(name => /^\\d+_.*\\.sql$/.test(name))
+  .filter(name => /^\d+_.*\.sql$/.test(name))
   .sort((a, b) => Number(a.split('_', 1)[0]) - Number(b.split('_', 1)[0]));
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL غير مضبوط.');
