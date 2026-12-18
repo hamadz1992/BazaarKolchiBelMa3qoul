@@ -332,6 +332,24 @@ test('Windows HMAC requests bind a one-time nonce and reject replay at both Edge
 
 
 
+
+test('mobile sync queue persists exponential-backoff retry metadata and retries on app resume', () => {
+  const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
+  assert.match(mobile, /QUEUE_RETRY_BASE_MS=2000/);
+  assert.match(mobile, /QUEUE_RETRY_MAX_MS=15\*60\*1000/);
+  assert.match(mobile, /function queueRetryDelay\(attempts\)/);
+  assert.match(mobile, /function queueRetryDue\(row,now=Date\.now\(\)\)/);
+  assert.match(mobile, /async function recordQueueFailure\(row,error\)/);
+  assert.match(mobile, /attempts,lastAttemptAt:[\s\S]*?nextRetryAt:[\s\S]*?lastError:/);
+  assert.match(mobile, /filter\(row=>queueRetryDue\(row\)\)/);
+  assert.match(mobile, /await recordQueueFailure\(row,e\)/);
+  assert.match(mobile, /setInterval\(async\(\)=>\{[\s\S]*?await syncQueue\(true\)/);
+  assert.match(mobile, /addEventListener\('visibilitychange',[\s\S]*?await syncQueue\(true\)/);
+  assert.match(mobile, /addEventListener\('focus',[\s\S]*?await syncQueue\(true\)/);
+  assert.match(mobile, /if\(result\?\.applied\|\|result\?\.duplicate\)\{await del\('queue',row\.id\)/);
+});
+
+
 test('mobile offline product creates use stable UUIDs and dependent sales wait for product sync', () => {
   const mobile = fs.readFileSync(path.join(root, 'mobile', 'mobile.js'), 'utf8');
   assert.match(mobile, /const uuid=\(\)=>/);
