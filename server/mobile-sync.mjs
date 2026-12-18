@@ -17,7 +17,7 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
   const to=serverTime;
   const max=Math.min(Math.max(Number(limit)||1000,50),2000);
 
-  const [products,customers,expenses,sales,categories,units,favorites,productBarcodes,settings,ledgerChange]=await Promise.all([
+  const [products,customers,expenses,sales,categories,units,favorites,productBarcodes,settings,inventoryMovements,cashMovements,cashSessions,ledgerChange]=await Promise.all([
     can('products.view') ? query(`
       SELECT p.id,p.barcode,p.name,p.category_id,c.name category,p.unit_id,u.name unit,
              p.purchase_price,p.sale_price,p.current_stock,p.minimum_stock,p.active,p.created_at,p.updated_at
@@ -50,31 +50,34 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
       SELECT id,product_id,barcode FROM product_barcodes ORDER BY product_id,barcode LIMIT $1
     `,[max]).then(r=>r.rows) : [],
     (can('settings.view')||can('settings.manage')) ? getSettings() : null,
+    can('inventory.view') ? query(`
+      SELECT sm.*,p.name AS product_name,p.barcode
+      FROM stock_movements sm JOIN products p ON p.id=sm.product_id
+      WHERE sm.created_at>$1 AND sm.created_at<=$2
+      ORDER BY sm.created_at,sm.id LIMIT $3
+    `,[cursor,to,max]).then(r=>r.rows) : [],
+    query(`
+      SELECT * FROM cash_movements WHERE created_at>$1 AND created_at<=$2
+      ORDER BY created_at,id LIMIT $3
+    `,[cursor,to,max]).then(r=>r.rows),
+    query(`
+      SELECT * FROM cash_sessions ORDER BY opened_at DESC,id LIMIT $1
+    `,[max]).then(r=>r.rows),
     query(`
       SELECT EXISTS(
         SELECT 1 FROM audit_logs
         WHERE entity_type IN (
-          'return','customer_payment','payment','expense','cash_movement','cash_session',
+          'return','customer_payment','expense',
           'supplier','supplier_debt','supplier_payment','category','unit','favorite',
           'inventory_adjustment','sale_revision','product_barcode'
         )
           AND created_at>$1 AND created_at<=$2
         UNION ALL
-        SELECT 1 FROM payments WHERE created_at>$1 AND created_at<=$2
-        UNION ALL
         SELECT 1 FROM returns WHERE created_at>$1 AND created_at<=$2
         UNION ALL
         SELECT 1 FROM customer_payments WHERE created_at>$1 AND created_at<=$2
         UNION ALL
-        SELECT 1 FROM stock_movements WHERE created_at>$1 AND created_at<=$2
-        UNION ALL
-        SELECT 1 FROM cash_movements WHERE created_at>$1 AND created_at<=$2
-        UNION ALL
-        SELECT 1 FROM cash_sessions WHERE opened_at>$1 AND opened_at<=$2
-        UNION ALL
         SELECT 1 FROM suppliers WHERE updated_at>$1 AND updated_at<=$2
-        UNION ALL
-        SELECT 1 FROM cash_sessions WHERE closed_at>$1 AND closed_at<=$2
         UNION ALL
         SELECT 1 FROM supplier_debts WHERE created_at>$1 AND created_at<=$2
         UNION ALL
@@ -85,7 +88,11 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
     `,[cursor,to]).then(r=>Boolean(r.rows[0]?.changed)),
   ]);
 
-  const truncated = [products,customers,expenses,sales,categories,units,favorites,productBarcodes].some(rows => Array.isArray(rows) && rows.length >= max);
+  const paymentSaleIds=sales.map(row=>String(row.id));
+  const payments=paymentSaleIds.length&&can('sales.view')
+    ? (await query('SELECT * FROM payments WHERE sale_id=ANY($1::uuid[]) ORDER BY created_at,id',[paymentSaleIds])).rows
+    : [];
+  const truncated = [products,customers,expenses,sales,categories,units,favorites,productBarcodes,inventoryMovements,cashMovements,cashSessions].some(rows => Array.isArray(rows) && rows.length >= max);
   const debtorsChanged=Boolean(sales.length||ledgerChange);
   const debtors=debtorsChanged && can('reports.view') ? await listDebtors() : null;
 
@@ -93,5 +100,5 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
   // tombstones in this timestamp protocol. Fall back only when one of them
   // actually changed; unchanged polling requests remain incremental.
   const fullSyncRequired=truncated||ledgerChange;
-  return {mode:'incremental',fullSyncRequired,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,categories,units,favorites,productBarcodes,settings,debtors,debtorsChanged};
+  return {mode:'incremental',fullSyncRequired,serverTime:new Date(to).toISOString(),since:cursor,products,customers,sales,expenses,categories,units,favorites,productBarcodes,settings,inventoryMovements,cashMovements,cashSessions,payments,paymentSaleIds,debtors,debtorsChanged};
 }
