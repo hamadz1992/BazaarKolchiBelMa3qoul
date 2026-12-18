@@ -78,7 +78,7 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   let pendingOperationIds=[];
   try{
     const parsed=JSON.parse(url.searchParams.get('pending')||'[]');
-    if(Array.isArray(parsed))pendingOperationIds=[...new Set(parsed.map(value=>String(value||'').trim()).filter(value=>value&&value.length<=160))].slice(0,200);
+    if(Array.isArray(parsed))pendingOperationIds=[...new Set(parsed.map(value=>String(value||'').trim()).filter(value=>value&&value.length<=160))].slice(0,500);
   }catch{}
   const permissions=await getUserPermissions(u.id);
   const can=code=>permissions.has(code);
