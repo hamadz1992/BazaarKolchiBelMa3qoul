@@ -160,7 +160,22 @@ WHERE n.nspname = 'public'
 '@
 
     if ([string]::IsNullOrWhiteSpace($currentOwner)) {
-        throw "public.store_settings was not found in '$DatabaseName'. No database objects were changed."
+        $publicTableCount = Invoke-Psql -Exe $psql -Port $port -TargetDatabase $DatabaseName -Sql @'
+SELECT COUNT(*)
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public'
+  AND c.relkind IN ('r', 'p')
+  AND c.relname NOT LIKE 'pg_%';
+'@
+
+        if ($publicTableCount -eq '0') {
+            Write-Step 'The public schema is empty on a fresh database. Ownership repair is deferred because migrations have not created store_settings yet.'
+            Write-Step 'The application will create the schema using bazaar_app, which already owns the new database.'
+            exit 0
+        }
+
+        throw "public.store_settings was not found in '$DatabaseName', but the public schema already contains $publicTableCount table(s). No database objects were changed."
     }
 
     if ($currentOwner -ne $role) {
