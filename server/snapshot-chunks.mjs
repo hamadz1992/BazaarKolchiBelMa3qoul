@@ -63,7 +63,9 @@ export function createSnapshotUploadPlan(snapshot, {
     totalBytes += collectionBytes;
   }
 
-  totalBytes += bytes(metadata);
+  const metadataBytes = bytes(metadata);
+  if (metadataBytes > maxChunkBytes) throw new Error('Snapshot metadata exceeds the safe upload chunk size.');
+  totalBytes += metadataBytes;
   if (totalChunks > maxChunks + 1) throw new Error('Snapshot requires too many upload chunks.');
   if (totalRows > maxRows) throw new Error('Snapshot contains more rows than the configured safe limit.');
   if (totalBytes > maxTotalBytes) throw new Error('Snapshot exceeds the configured 256 MB upload limit.');
