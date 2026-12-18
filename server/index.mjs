@@ -65,6 +65,10 @@ if(req.method==='POST'&&path==='/api/mobile/push-token'){
 }
 if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   const u=await requireAuth(req);
+  const identityResult=await query('SELECT installation_id,store_id FROM cloud_store_identity WHERE singleton=true LIMIT 1');
+  const identityRow=identityResult.rows[0];
+  if(!identityRow?.installation_id)throw Object.assign(new Error('هوية تثبيت المتجر غير مهيأة.'),{statusCode:503});
+  const storeIdentity={installationId:String(identityRow.installation_id),cloudStoreId:identityRow.store_id==null?null:String(identityRow.store_id)};
   const since=url.searchParams.get('since');
   const permissions=await getUserPermissions(u.id);
   const can=code=>permissions.has(code);
@@ -111,7 +115,7 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   for(const payment of payments){const k=String(payment.sale_id);if(!paymentsBySale.has(k))paymentsBySale.set(k,[]);paymentsBySale.get(k).push(payment);}
   const sales=salesRows.map(s=>({...s,items:itemsBySale.get(String(s.id))||[],payments:paymentsBySale.get(String(s.id))||[]}));
   return sendJson(res,200,{ok:true,data:{
-    serverTime:new Date().toISOString(),since:null,products,customers,sales,debtors,expenses,favorites,
+    serverTime:new Date().toISOString(),since:null,storeIdentity,products,customers,sales,debtors,expenses,favorites,
     returns,customerPayments,inventoryMovements,categories,units,settings,payments,
     cashSessions,cashMovements,suppliers,supplierDebts,supplierPayments,saleRevisions,productBarcodes,
     user:u,permissions:[...permissions],fullSyncRequired:false
