@@ -424,8 +424,8 @@ cloudSyncTimer.unref?.();
 void runCloudSync();
 server.listen(port,host,()=>{
   const protocol=tlsEnabled?'https':'http';
-  console.log(`Bazaar API listening on ${protocol}://${host}:${port}${tlsEnabled?' (TLS enabled)':' (LAN enabled)'}`);
-  if(!tlsEnabled) console.log('[remote] Windows API remains local; Android cloud access uses Supabase directly.');
+  console.log(`Bazaar API listening on ${protocol}://${host}:${port}${tlsEnabled?(isLoopbackHost(host)?' (TLS enabled)':' (LAN enabled with TLS)'):' (loopback only)'}`);
+  if(isLoopbackHost(host)) console.log('[remote] Windows API is bound to loopback; Android cloud access uses Supabase directly.');
   startBackupScheduler();
 });
 let shuttingDown=false;
