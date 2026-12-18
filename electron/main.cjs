@@ -434,29 +434,48 @@ async function startApiServer() {
 };
     const nodePath = app.isPackaged ? path.join(process.resourcesPath, 'node', 'node.exe') : process.execPath;
     const migrationScript = path.join(apiRoot, 'server', 'migrate.mjs');
-    if (!fs.existsSync(migrationScript)) {
-      throw new Error('Database migration script was not found: ' + migrationScript);
+    const backupScript = path.join(apiRoot, 'server', 'create-migration-backup.mjs');
+    if (!fs.existsSync(migrationScript) || !fs.existsSync(backupScript)) {
+      throw new Error('Database migration safety scripts were not found.');
     }
 
-    await new Promise((resolve, reject) => {
-      const migration = spawn(nodePath, [migrationScript], {
-        cwd: apiRoot,
-        env,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true
+    async function runDatabaseScript(scriptPath, args, label) {
+      await new Promise((resolve, reject) => {
+        const child = spawn(nodePath, [scriptPath, ...args], {
+          cwd: apiRoot,
+          env,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true
+        });
+        let output = '';
+        child.stdout.on('data', chunk => { output += chunk.toString(); });
+        child.stderr.on('data', chunk => { output += chunk.toString(); });
+        child.once('error', reject);
+        child.once('close', code => {
+          if (output) console.log(`[${label}]`, output);
+          if (code === 0) resolve(output);
+          else reject(new Error(`${label} failed. Exit code: ${code}. API startup was stopped to protect the database.\\n${output}`));
+        });
       });
-      let output = '';
-      migration.stdout.on('data', chunk => { output += chunk.toString(); });
-      migration.stderr.on('data', chunk => { output += chunk.toString(); });
-      migration.once('error', reject);
-      migration.once('close', code => {
-        if (output) console.log('[db:migrate]', output);
-        if (code === 0) resolve();
-        else reject(new Error('Database migrations failed. Exit code: ' + code + '\n' + output));
-      });
-    });
+    }
 
-    // Always run database migrations before reusing an already-running local API.
+    // Inspect the current schema version without changing the database.
+    const planOutput = await runDatabaseScript(migrationScript, ['--plan'], 'db:migrate:plan');
+    let migrationPlan;
+    try {
+      migrationPlan = JSON.parse(planOutput.trim().split(/\\r?\\n/).filter(Boolean).at(-1));
+    } catch {
+      throw new Error('Could not read the database migration plan. No migration was run.');
+    }
+
+    if (migrationPlan.pending?.length) {
+      // createBackup validates the dump with pg_restore --list before returning.
+      // A backup failure blocks migrations and therefore blocks API startup.
+      await runDatabaseScript(backupScript, [], 'db:migrate:backup');
+      await runDatabaseScript(migrationScript, [], 'db:migrate');
+    }
+
+    // Always check migration state before reusing an already-running local API.
     if (await checkLocalApi()) return;
 
     const apiLogPath = path.join(app.getPath('userData'), 'api-startup.log');
