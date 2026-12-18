@@ -76,9 +76,12 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
   const since=url.searchParams.get('since');
   const permissions=await getUserPermissions(u.id);
   const can=code=>permissions.has(code);
-  // Until every supplemental ledger has a durable incremental cursor, force a
-  // full bootstrap instead of silently leaving supplier/cash/payment data stale.
-  if(since)return sendJson(res,200,{ok:true,data:{mode:'incremental',fullSyncRequired:true,serverTime:new Date().toISOString()}});
+  if(since){
+    const changes=await getMobileChanges({since,can});
+    return sendJson(res,200,{ok:true,data:{
+      ...changes,storeIdentity,user:u,permissions:[...permissions]
+    }});
+  }
   const [
     products,customers,salesRows,debtors,expenses,favorites,returns,customerPayments,
     inventoryMovements,categories,units,settings,payments,cashSessions,cashMovements,
