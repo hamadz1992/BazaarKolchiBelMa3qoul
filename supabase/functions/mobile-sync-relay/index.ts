@@ -124,11 +124,39 @@ async function resolveWindowsStore(body: Record<string, unknown>) {
   if (error || !store || store.status !== "active" || !isUuidV4(installationId) || String(store.installation_id || "") !== installationId) return null;
   return store;
 }
+async function bindExistingCloudStore(args: {
+  storeId: string; storeKey: string; installationId: string; ownerId: string;
+  installationSecret: string; req: Request;
+}) {
+  const { data, error } = await db.rpc("bind_existing_cloud_installation", {
+    p_store_id: args.storeId,
+    p_store_key: args.storeKey,
+    p_installation_id: args.installationId,
+    p_owner_source_user_id: args.ownerId,
+    p_secret_ciphertext: encryptInstallationSecret(args.installationSecret),
+    p_ip_hash: digest(requestIp(args.req) + ":" + serviceKey)
+  });
+  if (error) {
+    const message = String(error.message || "");
+    console.error("[cloud-sync] existing store binding failed", {
+      code: String(error.code || "").slice(0, 40),
+      message: message.slice(0, 240)
+    });
+    return json(503, { ok: false, error: "تعذر ربط التثبيت بالمتجر الموجود. أعد المحاولة لاحقاً." });
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (row?.out_status === "rate_limited")
+    return json(429, { ok: false, error: "تم تجاوز عدد محاولات التفعيل من هذا الاتصال. أعد المحاولة لاحقاً." });
+  if (row?.out_status !== "linked" || String(row?.out_store_id || "") !== args.storeId)
+    return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "تعذر إثبات أن هذا التثبيت تابع للمتجر الموجود. لم يتم تغيير بيانات المتجر." });
+  return json(200, { ok: true, data: { storeId: row.out_store_id, storeName: row.out_display_name } });
+}
 async function registerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
-  const displayName = String(body.storeName || "").normalize("NFKC").trim().replace(/\s+/gu, " ");
+  const displayName = String(body.storeName || "").normalize("NFKC").trim().replace(/\\s+/gu, " ");
   const key = normalizeStoreKey(displayName), installationId = String(body.installationId || ""), ownerId = String(body.ownerSourceUserId || "");
   const installationSecret = String(body.installationSecret || "");
   const validInstallationSecret = /^[A-Za-z0-9_-]{40,128}$/.test(installationSecret);
+  const legacyStoreId = String(body.legacyStoreId || "");
   const verified = await verifyWindowsSignature(req, rawBody);
   if (displayName.length < 2 || displayName.length > 160 || !isUuidV4(installationId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId))
     return json(400, { ok: false, error: "بيانات تسجيل المحل غير صالحة." });
@@ -138,39 +166,38 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
   const { data: installed, error: installError } = await db.from("cloud_stores").select("*").eq("installation_id", installationId).maybeSingle();
   if (installError) return json(503, { ok: false, error: "تعذر التحقق من تثبيت Windows." });
   if (installed) {
-    if (!verified || installed.store_key !== key || String(installed.owner_source_user_id || "") !== ownerId)
-      return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "هذا التثبيت مرتبط بهوية متجر أخرى أو يحتاج إلى اعتماد التثبيت السابق." });
+    if (installed.store_key !== key || String(installed.owner_source_user_id || "") !== ownerId)
+      return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "هذا التثبيت مرتبط بهوية متجر أخرى." });
     if (validInstallationSecret) {
-      await db.from("cloud_installation_credentials").upsert({
-        installation_id: installationId, store_id: installed.store_id,
-        secret_ciphertext: encryptInstallationSecret(installationSecret)
-      }, { onConflict: "installation_id", ignoreDuplicates: true });
+      if (legacyStoreId !== String(installed.store_id))
+        return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "معرّف المتجر المحلي لا يطابق المتجر السحابي المسجل." });
+      return await bindExistingCloudStore({
+        storeId: String(installed.store_id), storeKey: key, installationId, ownerId, installationSecret, req
+      });
     }
+    if (!verified) return json(401, { ok: false, error: "تعذر توثيق تثبيت Windows." });
     return json(200, { ok: true, data: { storeId: installed.store_id, storeName: installed.display_name } });
   }
 
   const { data: existing, error: nameError } = await db.from("cloud_stores").select("*").eq("store_key", key).maybeSingle();
   if (nameError) return json(503, { ok: false, error: "تعذر التحقق من اسم المحل." });
   if (existing) {
-    // Never let an unauthenticated new installation claim an existing store by
-    // guessing its display name or owner UUID. Legacy authenticated binding remains supported.
-    if (!verified || existing.status !== "active" || existing.installation_id || String(existing.owner_source_user_id || "") !== ownerId)
-      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مسجل مسبقاً. يلزم اعتماد التثبيت الأصلي لربطه." });
+    if (existing.status !== "active" || String(existing.owner_source_user_id || "") !== ownerId)
+      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مسجل مسبقاً بهوية مختلفة. لم ننشئ متجراً جديداً." });
+    if (validInstallationSecret) {
+      // A legacy store can only be claimed when the local installation already
+      // holds the exact cloud store UUID. Name and owner UUID alone are not proof.
+      if (legacyStoreId !== String(existing.store_id))
+        return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "معرّف المتجر المحلي لا يطابق المتجر القديم. لم ننشئ متجراً مكرراً." });
+      return await bindExistingCloudStore({
+        storeId: String(existing.store_id), storeKey: key, installationId, ownerId, installationSecret, req
+      });
+    }
+    if (!verified || existing.installation_id)
+      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "يلزم اعتماد التثبيت الأصلي لربط هذا المتجر." });
     const { data: bound, error } = await db.from("cloud_stores").update({ installation_id: installationId, updated_at: new Date().toISOString() })
       .eq("store_id", existing.store_id).is("installation_id", null).select("store_id,display_name").maybeSingle();
-    if (error || !bound) {
-      const { data: raced } = await db.from("cloud_stores").select("store_id,store_key,display_name,owner_source_user_id")
-        .eq("installation_id", installationId).maybeSingle();
-      if (raced && raced.store_key === key && String(raced.owner_source_user_id || "") === ownerId)
-        return json(200, { ok: true, data: { storeId: raced.store_id, storeName: raced.display_name } });
-      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "تعذر ربط التثبيت بالمتجر الموجود." });
-    }
-    if (validInstallationSecret) {
-      await db.from("cloud_installation_credentials").upsert({
-        installation_id: installationId, store_id: bound.store_id,
-        secret_ciphertext: encryptInstallationSecret(installationSecret)
-      }, { onConflict: "installation_id", ignoreDuplicates: true });
-    }
+    if (error || !bound) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "تعذر ربط التثبيت بالمتجر الموجود." });
     return json(200, { ok: true, data: { storeId: bound.store_id, storeName: bound.display_name } });
   }
 
@@ -180,7 +207,7 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
   if ((ownerCandidate || []).length) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل المدخل لا يطابق هوية المتجر السحابي المرتبطة بحساب المالك. لم ننشئ متجراً جديداً." });
 
   const storeId = crypto.randomUUID();
-  if (!verified) {
+  if (validInstallationSecret) {
     const { data, error } = await db.rpc("enroll_cloud_installation", {
       p_store_id: storeId,
       p_store_key: key,
@@ -212,25 +239,14 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
     return json(200, { ok: true, data: { storeId: row.out_store_id, storeName: row.out_display_name || displayName } });
   }
 
+  if (!verified) return json(401, { ok: false, error: "تعذر توثيق تثبيت Windows." });
   const now = new Date().toISOString();
   const { error } = await db.from("cloud_stores").insert({
     store_id:storeId,store_key:key,display_name:displayName,installation_id:installationId,
     owner_source_user_id:ownerId,status:"active",created_at:now,updated_at:now,registered_at:now
   });
-  if (error) {
-    const { data: raced } = await db.from("cloud_stores").select("store_id,store_key,display_name,owner_source_user_id")
-      .eq("installation_id", installationId).maybeSingle();
-    if (raced && raced.store_key === key && String(raced.owner_source_user_id || "") === ownerId)
-      return json(200, { ok: true, data: { storeId: raced.store_id, storeName: raced.display_name } });
-    return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مستخدم بالفعل أو تعذر تسجيله." });
-  }
+  if (error) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مستخدم بالفعل أو تعذر تسجيله." });
   await db.from("cloud_store_sync_state").upsert({store_id:storeId,last_applied_sequence:0,updated_at:now},{onConflict:"store_id"});
-  if (validInstallationSecret) {
-    await db.from("cloud_installation_credentials").upsert({
-      installation_id: installationId, store_id: storeId,
-      secret_ciphertext: encryptInstallationSecret(installationSecret)
-    }, { onConflict: "installation_id", ignoreDuplicates: true });
-  }
   return json(200,{ok:true,data:{storeId,storeName:displayName}});
 }
 async function ownerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
