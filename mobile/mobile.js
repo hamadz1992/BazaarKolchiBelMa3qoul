@@ -80,6 +80,7 @@ const connectionLabel=base=>{
 };
 const money=v=>{const n=Number(v||0);if(!Number.isFinite(n))return '0.00';return n.toFixed(2);};
 const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const uuid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=new Uint8Array(16);crypto.getRandomValues(b);b[6]=(b[6]&0x0f)|0x40;b[8]=(b[8]&0x3f)|0x80;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;};
 const deviceId=()=>{let v=localStorage.getItem(DEVICE_KEY);if(!v){v=uid();localStorage.setItem(DEVICE_KEY,v)}return v};
 
 let state={products:[],customers:[],sales:[],debtors:[],expenses:[],favorites:[],user:null,queueScope:null,online:navigator.onLine,connection:navigator.onLine?'unknown':'offline'};
@@ -342,9 +343,50 @@ async function syncQueue(silent=false){
   const scope=state.queueScope;
   if(!token()||!state.user?.id||!scope||String(state.user.id)!==String(scope.accountId)){if(!silent)setStatus('هوية الحساب غير مطابقة للطابور؛ لم تُرسل أي عملية.','warn',{autoHide:false});return 0;}
   await reconcileQueueScope(scope);
-  const rows=(await all('queue')).sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
+  const rows=await all('queue');
+  // Upgrade product operations created by older app versions before any sale
+  // can reference their former local-{operationId{'}'} IDs.
+  const legacyProductIds=new Map();
+  for(const row of rows){
+    if(row.entityType!=='product')continue;
+    const localId=`local-${row.id}`;
+    if(!row.payload?.id){
+      const stableId=uuid();
+      row.payload={...(row.payload||{}),id:stableId};
+      await put('queue',row);
+      legacyProductIds.set(localId,stableId);
+      const localProduct=(await all('products')).find(p=>String(p.id)===localId);
+      if(localProduct){await put('products',{...localProduct,id:stableId});await del('products',localId);}
+    }
+  }
+  if(legacyProductIds.size){
+    for(const row of rows){
+      if(row.entityType!=='sale'||!Array.isArray(row.payload?.items))continue;
+      let changed=false;
+      const items=row.payload.items.map(item=>{
+        const oldId=String(item.productId||item.id||'');
+        const stableId=legacyProductIds.get(oldId);
+        if(!stableId)return item;
+        changed=true;
+        return {...item,productId:stableId};
+      });
+      if(changed){row.payload={...row.payload,items};await put('queue',row);}
+    }
+    state.products=await all('products');
+  }
+  // Product creates must be attempted before sales; a sale referencing a
+  // still-pending product is held in the queue until that create succeeds.
+  rows.sort((a,b)=>{
+    const priority=(a.entityType==='product'?0:1)-(b.entityType==='product'?0:1);
+    return priority||new Date(a.createdAt)-new Date(b.createdAt);
+  });
+  const pendingProductIds=new Set(rows.filter(r=>r.entityType==='product'&&r.payload?.id).map(r=>String(r.payload.id)));
   let ok=0;
   for(const row of rows){
+    if(row.entityType==='sale'){
+      const dependencies=(row.payload?.items||[]).filter(item=>item?.itemType!=='direct_amount'&&item?.isDirectAmount!==true).map(item=>String(item.productId||item.id||''));
+      if(dependencies.some(id=>pendingProductIds.has(id)))continue;
+    }
     try{
       let result;
       try{
@@ -360,7 +402,7 @@ async function syncQueue(silent=false){
           throw e;
         }
       }
-      if(result?.applied||result?.duplicate){await del('queue',row.id);ok++;}
+      if(result?.applied||result?.duplicate){await del('queue',row.id);if(row.entityType==='product'&&row.payload?.id)pendingProductIds.delete(String(row.payload.id));ok++;}
     }catch(e){
       if(!silent)setStatus(`تعذر مزامنة ${row.entityType==='customer_payment'?'دفعة الدين':'العملية'}: ${e.message}`,'warn');
       // Keep this operation queued, but continue with the remaining operations.
@@ -735,8 +777,9 @@ async function saveProduct(){
       await put('products',state.products[i]);
       setStatus('تم','ok',{action:true});
     }else{
-      const op=await enqueue('product',payload);
-      const temp={id:`local-${op.id}`,...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,category:'',unit:'',active:true};
+      const productId=uuid();
+      const op=await enqueue('product',{...payload,id:productId});
+      const temp={id:productId,...payload,current_stock:payload.stock,purchase_price:payload.purchasePrice,sale_price:payload.salePrice,minimum_stock:payload.minimumStock,category_id:payload.categoryId,unit_id:payload.unitId,category:'',unit:'',active:true};
       state.products=[temp,...state.products];await put('products',temp);
       setStatus('تم','ok',{action:true});
       if(navigator.onLine)await syncQueue(true);
