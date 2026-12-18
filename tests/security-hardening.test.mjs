@@ -307,7 +307,7 @@ test('Windows HMAC requests bind a one-time nonce and reject replay at both Edge
   const fcmSender = read('server/firebase-notifications.mjs');
   const relay = read('supabase/functions/mobile-sync-relay/index.ts');
   const fcm = read('supabase/functions/bazaar-fcm/index.ts');
-  const migration = read('supabase/migrations/202612170001_cloud_request_nonces.sql');
+  const migration = read('supabase/migrations/20261217140728_cloud_request_nonces.sql');
 
   assert.match(desktop, /randomBytes\(24\)\.toString\('base64url'\)/);
   assert.ok(desktop.includes("timestamp + '.' + nonce + '.' + body"));
