@@ -271,3 +271,20 @@
   .backupGrid{grid-template-columns:minmax(0,1fr);}
   .backupHistory,.autoBackup{grid-column:auto;}
 }
+
+
+/* وضع حفظ النسخة الاحتياطية بجانب حفظ الجدولة */
+.backupActions .saveBackup{
+  margin-top:0;
+}
+.backupActions .createBackupNow{
+  background:#fff;
+  color:#e91e63;
+  border-color:#e91e63;
+}
+.backupActions .createBackupNow:hover:not(:disabled){
+  background:#fff5f8;
+}
+@media(max-width:480px){
+  .backupActions .saveBackup{flex:1;justify-content:center;}
+}
