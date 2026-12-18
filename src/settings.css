@@ -475,3 +475,75 @@
     grid-column:1 !important;
   }
 }
+
+
+/* تنقّل أقسام الإعدادات العامة */
+.settingsSectionTabs{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  margin:0 0 18px;
+  padding:7px;
+  overflow-x:auto;
+  background:#f3f6fa;
+  border:1px solid #e2e8f0;
+  border-radius:12px;
+  scrollbar-width:thin;
+}
+.settingsSectionTabs button{
+  flex:0 0 auto;
+  min-height:42px;
+  padding:0 17px;
+  border:1px solid transparent;
+  border-radius:9px;
+  background:transparent;
+  color:#526174;
+  font:inherit;
+  font-size:13px;
+  font-weight:700;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background .18s ease,color .18s ease,box-shadow .18s ease;
+}
+.settingsSectionTabs button:hover{
+  background:#fff;
+  color:#26364a;
+}
+.settingsSectionTabs button.active{
+  background:#fff;
+  border-color:#e5eaf1;
+  color:#d81b60;
+  box-shadow:0 2px 7px rgba(16,35,61,.08);
+}
+.settingsGrid > .settingsSectionCard:not(.isActive),
+.settingsBackupSection:not(.isActive),
+.settingsActions:not(.isActive){
+  display:none !important;
+}
+.settingsGrid > .settingsSectionCard.isActive{
+  grid-column:1 / -1 !important;
+  width:100%;
+  min-width:0;
+}
+.settingsGrid > .settingsSectionCard.isActive .settingsForm{
+  max-width:100%;
+}
+.settingsBackupSection.isActive{
+  display:block;
+}
+.settingsActions.isActive{
+  display:flex !important;
+}
+@media(max-width:760px){
+  .settingsSectionTabs{
+    gap:5px;
+    margin-bottom:14px;
+    padding:5px;
+  }
+  .settingsSectionTabs button{
+    min-height:39px;
+    padding:0 12px;
+    font-size:12px;
+  }
+}
