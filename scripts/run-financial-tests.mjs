@@ -11,7 +11,7 @@ if (!source) {
 
 const sourceUrl = new URL(source);
 const sourceDb = decodeURIComponent(sourceUrl.pathname.replace(/^\//, ''));
-const testDb = process.env.TEST_DATABASE_NAME || `${sourceDb}_test`;
+const testDb = process.env.TEST_DATABASE_NAME || `${sourceDb}_financial_test`;
 
 if (!testDb.toLowerCase().endsWith('_test')) {
   console.error('[test:financial] Refusing a test database name that does not end with _test.');
