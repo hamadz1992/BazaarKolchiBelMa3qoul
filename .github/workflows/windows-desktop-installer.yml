@@ -45,20 +45,66 @@ jobs:
           Copy-Item $nodeExe "runtime/node-bin/node.exe" -Force
           if (-not (Test-Path "runtime/node-bin/node.exe")) { throw "Bundled Node runtime is missing." }
 
-      - name: Build Windows installer
+      - name: Build unsigned Windows installer
         run: npm run build && npx electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      - name: Verify installer output
+      - name: Verify installer, generate SHA256, and inspect Authenticode status
         shell: pwsh
         run: |
-          $installer = Get-ChildItem "release" -Filter "*.exe" -File | Select-Object -First 1
-          if (-not $installer) { throw "Windows installer was not produced." }
-          Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List
+          $installers = @(Get-ChildItem "release" -Filter "*.exe" -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected exactly one Windows installer, found $($installers.Count)."
+          }
 
-      - name: Upload Windows installer
+          $installer = $installers[0]
+          $checksumPath = "$($installer.FullName).sha256"
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content -LiteralPath $checksumPath -Encoding ascii
+
+          if (-not (Test-Path -LiteralPath $checksumPath)) {
+            throw "SHA256 sidecar file was not created."
+          }
+
+          $checksumLine = (Get-Content -LiteralPath $checksumPath -Raw).Trim()
+          if ($checksumLine -notmatch '^([a-fA-F0-9]{64})\s+(.+)$') {
+            throw "SHA256 sidecar file has an invalid format."
+          }
+          $expectedHash = $Matches[1].ToLowerInvariant()
+          $expectedName = $Matches[2].Trim()
+          if ($expectedName -ne $installer.Name) {
+            throw "SHA256 sidecar references an unexpected installer filename."
+          }
+
+          $actualHash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualHash -ne $expectedHash) {
+            throw "Installer SHA256 verification failed."
+          }
+          Write-Host "SHA256 verified: $actualHash"
+
+          $signature = Get-AuthenticodeSignature -FilePath $installer.FullName
+          if ($signature.Status -eq [System.Management.Automation.SignatureStatus]::Valid) {
+            $publisher = $signature.SignerCertificate.Subject
+            if ([string]::IsNullOrWhiteSpace($publisher)) {
+              throw "Authenticode signature is valid but the publisher identity is missing."
+            }
+            Write-Host "Authenticode: VALID"
+            Write-Host "Publisher: $publisher"
+          }
+          elseif ($signature.Status -eq [System.Management.Automation.SignatureStatus]::NotSigned) {
+            Write-Warning "Authenticode: NOT SIGNED. No trusted publisher identity is embedded; Windows SmartScreen warnings may remain."
+          }
+          else {
+            throw "Authenticode signature check failed with status '$($signature.Status)': $($signature.StatusMessage)"
+          }
+
+      - name: Upload Windows installer and SHA256
         uses: actions/upload-artifact@v4
         with:
           name: bazaar-kolchi-windows-installer
-          path: release/*.exe
+          path: |
+            release/*.exe
+            release/*.exe.sha256
           if-no-files-found: error
           retention-days: 14
