@@ -261,7 +261,7 @@ if (!singleInstanceLock) {
 }
 
 // Windows startup is opt-in. Set BAZAAR_AUTO_START=1 in the packaged
-// user's %APPDATA%\\Bazaar\\.env to enable it; otherwise remove legacy
+// user's Electron userData .env file to enable it; otherwise remove legacy
 // auto-start entries so upgrades do not preserve the old implicit behavior.
 function configureWindowsStartup() {
   if (!app.isPackaged || process.platform !== 'win32') return;
