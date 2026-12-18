@@ -90,9 +90,9 @@ export async function getMobileChanges({ since, limit = 1000, can, userId }) {
 
   const paymentSaleIds=sales.map(row=>String(row.id));
   const payments=paymentSaleIds.length&&can('sales.view')
-    ? (await query('SELECT * FROM payments WHERE sale_id=ANY($1::uuid[]) ORDER BY created_at,id',[paymentSaleIds])).rows
+    ? (await query('SELECT * FROM payments WHERE sale_id=ANY($1::uuid[]) ORDER BY created_at,id LIMIT $2',[paymentSaleIds,max])).rows
     : [];
-  const truncated = [products,customers,expenses,sales,categories,units,favorites,productBarcodes,inventoryMovements,cashMovements,cashSessions].some(rows => Array.isArray(rows) && rows.length >= max);
+  const truncated = [products,customers,expenses,sales,categories,units,favorites,productBarcodes,inventoryMovements,cashMovements,cashSessions,payments].some(rows => Array.isArray(rows) && rows.length >= max);
   const debtorsChanged=Boolean(sales.length||ledgerChange);
   const debtors=debtorsChanged && can('reports.view') ? await listDebtors() : null;
 
