@@ -54,7 +54,6 @@ export default function BackupView(){
       <section className="backupCard primary">
         <div className="backupIcon"><ShieldCheck/></div>
         <div><h2>النسخة الاحتياطية</h2><p>يمكنك إنشاء نسخة فورًا، أو الاعتماد على الجدول التلقائي أدناه.</p></div>
-        <button onClick={createNow} disabled={busy}><Download size={18}/> حفظ نسخة الآن</button>
       </section>
 
       <section className="backupCard backupHistory">
@@ -84,7 +83,7 @@ export default function BackupView(){
           <button type="button" className="addTimeBtn" onClick={addTime}><Plus size={16}/> إضافة وقت</button>
         </div>
         <small>يمكن اختيار أكثر من وقت في اليوم. يعمل الحفظ تلقائيًا من خدمة الـAPI أثناء تشغيل البرنامج.</small>
-        <div className="backupActions"><button className="saveBackup" onClick={saveSchedule} disabled={busy}><Save size={17}/> حفظ الجدولة</button></div>
+        <div className="backupActions"><button className="saveBackup" onClick={saveSchedule} disabled={busy}><Save size={17}/> حفظ الجدولة</button><button className="saveBackup createBackupNow" onClick={createNow} disabled={busy}><Download size={17}/> حفظ نسخة الآن</button></div>
       </section>
     </div>
     {msg&&<div className="backupMessage">{msg}</div>}
