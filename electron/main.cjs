@@ -514,7 +514,7 @@ function isTrustedBazaarUrl(rawUrl) {
     }
     if (parsed.protocol !== 'file:') return false;
     const expectedPath = path.resolve(path.join(__dirname, '..', 'dist', 'index.html'));
-    const actualPath = path.resolve(decodeURIComponent(parsed.pathname).replace(/^\\/([A-Za-z]:)/, '$1'));
+    const actualPath = path.resolve(decodeURIComponent(parsed.pathname).replace(/^\/([A-Za-z]:)/, '$1'));
     return process.platform === 'win32'
       ? actualPath.toLowerCase() === expectedPath.toLowerCase()
       : actualPath === expectedPath;
