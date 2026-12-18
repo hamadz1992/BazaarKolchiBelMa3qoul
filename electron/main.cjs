@@ -321,7 +321,7 @@ function ensureProductionEnv() {
         'DATABASE_URL=',
         'DB_POOL_MAX=10',
         'PORT=8787',
-        'HOST=0.0.0.0',
+        'HOST=127.0.0.1',
         'CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173,https://appassets.androidplatform.net',
         'SESSION_DAYS=30',
         'ADMIN_PASSWORD=',
@@ -331,10 +331,12 @@ function ensureProductionEnv() {
       ].join('\n');
       fs.writeFileSync(envPath, defaults, 'utf8');
     } else {
-      // Preserve database credentials; expose only the API listener to LAN clients.
+      // Preserve an explicitly configured listener. Default to loopback only
+      // when HOST is absent; never silently widen the API to the LAN.
       let current = fs.readFileSync(envPath, 'utf8');
-      if (/^HOST=.*$/m.test(current)) current = current.replace(/^HOST=.*$/m, 'HOST=0.0.0.0');
-      else current += (current.endsWith('\n') || !current ? '' : '\n') + 'HOST=0.0.0.0\n';
+      if (!/^\s*HOST\s*=/mi.test(current)) {
+        current += (current.endsWith('\n') || !current ? '' : '\n') + 'HOST=127.0.0.1\n';
+      }
       fs.writeFileSync(envPath, current, 'utf8');
     }
     loadProductionEnv();
@@ -353,11 +355,16 @@ function ensureProductionEnv() {
     DATABASE_URL: databaseUrl,
     DB_POOL_MAX: '10',
     PORT: '8787',
-    HOST: '0.0.0.0',
+
     SESSION_DAYS: '30',
     ADMIN_PASSWORD: String(db.adminPassword || ''),
     VITE_API_URL: 'http://127.0.0.1:8787/api'
   };
+
+  // Keep a user-selected HOST unchanged; add a safe local default only if missing.
+  if (!/^\s*HOST\s*=/mi.test(existing)) {
+    existing += (existing.endsWith('\n') || !existing ? '' : '\n') + 'HOST=127.0.0.1\n';
+  }
 
   for (const [key, value] of Object.entries(values)) {
     const line = new RegExp('^' + key + '=.*$', 'm');
