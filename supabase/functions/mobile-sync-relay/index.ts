@@ -152,7 +152,7 @@ async function bindExistingCloudStore(args: {
   return json(200, { ok: true, data: { storeId: row.out_store_id, storeName: row.out_display_name } });
 }
 async function registerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
-  const displayName = String(body.storeName || "").normalize("NFKC").trim().replace(/\\s+/gu, " ");
+  const displayName = String(body.storeName || "").normalize("NFKC").trim().replace(/\s+/gu, " ");
   const key = normalizeStoreKey(displayName), installationId = String(body.installationId || ""), ownerId = String(body.ownerSourceUserId || "");
   const installationSecret = String(body.installationSecret || "");
   const validInstallationSecret = /^[A-Za-z0-9_-]{40,128}$/.test(installationSecret);
