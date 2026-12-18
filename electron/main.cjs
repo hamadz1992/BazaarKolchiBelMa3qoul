@@ -505,6 +505,80 @@ function installProductionCSP() {
   });
 }
 
+function isTrustedBazaarUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (isDev) {
+      return parsed.protocol === 'http:' &&
+        (parsed.origin === 'http://127.0.0.1:5173' || parsed.origin === 'http://localhost:5173');
+    }
+    if (parsed.protocol !== 'file:') return false;
+    const expectedPath = path.resolve(path.join(__dirname, '..', 'dist', 'index.html'));
+    const actualPath = path.resolve(decodeURIComponent(parsed.pathname).replace(/^\\/([A-Za-z]:)/, '$1'));
+    return process.platform === 'win32'
+      ? actualPath.toLowerCase() === expectedPath.toLowerCase()
+      : actualPath === expectedPath;
+  } catch {
+    return false;
+  }
+}
+
+function openExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      void shell.openExternal(parsed.href).catch(error =>
+        console.error('[desktop] Could not open external URL:', error?.message || error)
+      );
+    }
+  } catch {}
+}
+
+function installWindowSecurityPolicy(contents) {
+  contents.on('will-navigate', (event, url) => {
+    if (isTrustedBazaarUrl(url)) return;
+    event.preventDefault();
+    openExternalUrl(url);
+  });
+  contents.on('will-redirect', (event, url, _isInPlace, isMainFrame) => {
+    if (isMainFrame === false || isTrustedBazaarUrl(url)) return;
+    event.preventDefault();
+    openExternalUrl(url);
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    let parsed;
+    try { parsed = new URL(url); } catch { return { action: 'deny' }; }
+    const isPosWindow = isTrustedBazaarUrl(url) && parsed.searchParams.get('pos') === '1';
+    if (isPosWindow) {
+      return {
+        action: 'allow',
+        outlivesOpener: false,
+        overrideBrowserWindowOptions: {
+          width: 1400,
+          height: 850,
+          minWidth: 900,
+          minHeight: 600,
+          title: 'نقطة البيع — كل شيء بالمعقول',
+          backgroundColor: '#061426',
+          autoHideMenuBar: true,
+          resizable: true,
+          maximizable: true,
+          minimizable: true,
+          fullscreen: true,
+          webPreferences: {
+            preload: path.join(__dirname, 'preload.cjs'),
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true
+          }
+        }
+      };
+    }
+    openExternalUrl(url);
+    return { action: 'deny' };
+  });
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1440,
@@ -581,38 +655,6 @@ function createWindow() {
     });
   });
   win.on('closed', () => { if (win === mainWindow) mainWindow = null; });
-    win.webContents.setWindowOpenHandler(({ url }) => {
-    const isPosWindow = isDev
-      ? (() => { try { const parsed = new URL(url); return (parsed.origin === 'http://127.0.0.1:5173' || parsed.origin === 'http://localhost:5173') && parsed.searchParams.get('pos') === '1'; } catch { return false; } })()
-      : url.startsWith('file://') && /index\.html\?pos=1(?:#.*)?$/.test(url);
-    if (isPosWindow) {
-      return {
-        action: 'allow',
-        outlivesOpener: false,
-        overrideBrowserWindowOptions: {
-          width: 1400,
-          height: 850,
-          minWidth: 900,
-          minHeight: 600,
-          title: 'نقطة البيع — كل شيء بالمعقول',
-          backgroundColor: '#061426',
-          autoHideMenuBar: true,
-          resizable: true,
-          maximizable: true,
-          minimizable: true,
-          fullscreen: true,
-          webPreferences: {
-            preload: path.join(__dirname, 'preload.cjs'),
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true
-          }
-        }
-      };
-    }
-    if (/^https?:/i.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
   if (isDev) win.loadURL('http://127.0.0.1:5173');
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 }
@@ -905,7 +947,7 @@ ipcMain.handle('desktop:open-path', async (_event, target) => {
   return true;
 });
 
-app.whenReady().then(async () => {
+app.on('web-contents-created', (_event, contents) => {\n  installWindowSecurityPolicy(contents);\n});\n\napp.whenReady().then(async () => {
   authToken = loadEncryptedAuthToken();
   registerWindowsStartup();
   ensureProductionEnv();
