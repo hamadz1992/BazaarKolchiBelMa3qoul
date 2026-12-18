@@ -524,9 +524,12 @@ test('full incremental sync returns a newly applied sale and remains idempotent 
     since: new Date(cursor).toISOString(),
     limit: 100,
     can: () => true,
+    deviceId: tag,
+    pendingOperationIds: [localOperationId],
   });
   assert.equal(changes.fullSyncRequired, false, `unexpected full sync: ${changes.fullSyncReason}`);
   assert(changes.sales.some(s => String(s.id) === String(localSaleId)));
+  assert.deepEqual(changes.appliedOperationIds, [localOperationId]);
 
   const retry = await applySyncOperation({
     deviceId: tag,
