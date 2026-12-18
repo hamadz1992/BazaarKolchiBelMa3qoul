@@ -11,7 +11,7 @@ function validSince(value){
 
 export async function getMobileChanges({ since, limit = 1000, can, userId }) {
   const cursor=validSince(since);
-  if(!cursor) return { fullSyncRequired:true, serverTime:new Date().toISOString() };
+  if(!cursor) return { mode:'incremental', fullSyncRequired:true, fullSyncReason:'invalid_cursor', serverTime:new Date().toISOString() };
 
   const serverTime=(await query(`SELECT now() AS server_time`)).rows[0].server_time;
   const to=serverTime;
