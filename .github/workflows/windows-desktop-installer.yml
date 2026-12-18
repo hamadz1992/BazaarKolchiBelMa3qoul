@@ -20,7 +20,7 @@ on:
         description: 'Publish or update the versioned GitHub Release with the installer and SHA256'
         required: true
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
