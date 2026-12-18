@@ -180,7 +180,13 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
       return json(503, { ok: false, error: "تعذر تهيئة المزامنة. تأكد من تطبيق تحديث قاعدة السحابة ثم أعد المحاولة." });
     }
     const row = Array.isArray(data) ? data[0] : data;
-    return json(200, { ok: true, data: { storeId: row?.out_store_id || storeId, storeName: row?.out_display_name || displayName } });
+    if (row?.out_status === "rate_limited")
+      return json(429, { ok: false, error: "تم تجاوز عدد محاولات التفعيل من هذا الاتصال. أعد المحاولة لاحقاً." });
+    if (row?.out_status === "conflict")
+      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل أو هذا التثبيت مسجل مسبقاً." });
+    if (!row?.out_store_id)
+      return json(503, { ok: false, error: "تعذر تأكيد تسجيل التثبيت." });
+    return json(200, { ok: true, data: { storeId: row.out_store_id, storeName: row.out_display_name || displayName } });
   }
 
   const now = new Date().toISOString();
