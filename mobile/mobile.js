@@ -365,7 +365,7 @@ async function bootstrap(force=false,silent=false){
         .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))).slice(0,200)
       : [];
     const pendingQuery=queuedForThisScope.length
-      ? `&deviceId=${encodeURIComponent(deviceId())}&pending=${encodeURIComponent(JSON.stringify(queuedForThisScope.map(row=>String(row.id))))}`
+      ? `&deviceId=${encodeURIComponent(deviceId())}&pending=${encodeURIComponent(queuedForThisScope.map(row=>encodeURIComponent(String(row.id))).join(','))}`
       : '';
     let data=await api(`/mobile/bootstrap?limit=500${since}${pendingQuery}`);
     if(data.mode==='incremental' && data.fullSyncRequired){
