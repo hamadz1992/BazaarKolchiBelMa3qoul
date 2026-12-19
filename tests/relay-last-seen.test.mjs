@@ -47,7 +47,7 @@ test('mobile heartbeat endpoint requires an approved authenticated session and u
 
 
 test('Windows installation rekey is approved by the owner device and changes only its encrypted credential', () => {
-  const migration = readFileSync(new URL('../supabase/migrations/20261219170000_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
+  const migration = readFileSync(new URL('../supabase/migrations/20261219152222_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
   const start = migration.indexOf('CREATE OR REPLACE FUNCTION public.approve_cloud_installation_rekey(');
   const end = migration.indexOf('\n$$;', start);
   const approval = migration.slice(start, end);
@@ -75,7 +75,7 @@ test('desktop rekey request requires the local owner and installation credential
 
 
 test('rekey codes are server-keyed and request/approval locking uses a consistent order', () => {
-  const migration = readFileSync(new URL('../supabase/migrations/20261219170000_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
+  const migration = readFileSync(new URL('../supabase/migrations/20261219152222_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
   assert.equal((relay.match(/createHmac\("sha256", serviceKey\)\.update\("rekey:" \+ code/g) || []).length, 2);
   const requestStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.create_cloud_installation_rekey_request(');
   const approvalStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.approve_cloud_installation_rekey(');
@@ -89,7 +89,7 @@ test('rekey codes are server-keyed and request/approval locking uses a consisten
 
 
 test('rekey approval locks the active owner account and approved phone row', () => {
-  const migration = readFileSync(new URL('../supabase/migrations/20261219170000_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
+  const migration = readFileSync(new URL('../supabase/migrations/20261219152222_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
   const start = migration.indexOf('CREATE OR REPLACE FUNCTION public.approve_cloud_installation_rekey(');
   const end = migration.indexOf('\n$$;', start);
   const approval = migration.slice(start, end);
