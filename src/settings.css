@@ -657,3 +657,56 @@
 .diag-pending .diagBadge{background:#e6e9ef;color:#4a5566}
 .diagName{font-weight:600}
 .diagText{grid-column:1 / -1;font-size:12px;color:#4a5566}
+
+/* Diagnostics modal opened from the home status row. */
+.diagnosticsModalOverlay{
+  position:fixed;
+  inset:0;
+  z-index:100500;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  box-sizing:border-box;
+  background:rgba(10,24,44,.48);
+  backdrop-filter:blur(3px);
+}
+.diagnosticsModal{
+  width:min(680px,96vw);
+  max-height:min(82vh,760px);
+  overflow:auto;
+  background:#fff;
+  border:1px solid #dce5f0;
+  border-radius:16px;
+  box-shadow:0 24px 70px rgba(10,24,44,.28);
+  padding:18px;
+  direction:rtl;
+}
+.diagnosticsModalHeader{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding-bottom:12px;
+  border-bottom:1px solid #e8edf4;
+}
+.diagnosticsModalHeader h2{margin:0;color:#102a52;font-size:20px}
+.diagnosticsModalHeader p{margin:4px 0 0;color:#71809a;font-size:12px}
+.diagnosticsModalClose{
+  width:36px;height:36px;flex:0 0 36px;
+  display:grid;place-items:center;
+  border:1px solid #dce5f0;border-radius:9px;
+  background:#f7f9fc;color:#34445c;cursor:pointer;
+}
+.diagnosticsModal .settingsDiagnostics{margin:14px 0 0;padding:0;border:0}
+.diagnosticsModal .settingsDiagnosticsHead{justify-content:flex-end}
+.diagnosticsModal .settingsDiagnosticsHead strong{display:none}
+.diagnosticsModal .settingsDiagnosticsList{max-height:52vh;overflow:auto}
+.diagnosticsModal .settingsDiagnosticsList li{grid-template-columns:auto minmax(120px, .7fr) minmax(0,2fr)}
+.diagnosticsModal .diagText{grid-column:auto}
+@media(max-width:600px){
+ .diagnosticsModalOverlay{padding:10px}
+ .diagnosticsModal{width:100%;max-height:90vh;padding:13px;border-radius:12px}
+ .diagnosticsModal .settingsDiagnosticsList li{grid-template-columns:auto 1fr}
+ .diagnosticsModal .diagText{grid-column:1/-1}
+}
