@@ -59,39 +59,53 @@ async function consumeWindowsNonce(nonce: string) {
   return !error && data === true;
 }
 async function verifyWindowsSignature(req: Request, rawBody: string) {
+  const reject = (reason: string, action = "unknown") => {
+    // Diagnostic metadata only: never log installation IDs, secrets, signatures,
+    // request bodies, nonces, store names, or account identifiers.
+    console.warn("[cloud-sync] Windows signature rejected", { reason, action });
+    return false;
+  };
   const timestamp = req.headers.get("x-bazaar-timestamp") || "";
   const nonce = req.headers.get("x-bazaar-nonce") || "";
   const signature = req.headers.get("x-bazaar-signature") || "";
-  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
-  if (!/^[A-Za-z0-9_-]{22,128}$/.test(nonce)) return false;
+  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return reject("timestamp_invalid");
+  if (!/^[A-Za-z0-9_-]{22,128}$/.test(nonce)) return reject("nonce_invalid");
 
   let body: Record<string, unknown>;
-  try { body = JSON.parse(rawBody); } catch { return false; }
+  try { body = JSON.parse(rawBody); } catch { return reject("body_invalid"); }
+  const action = String(body.action || "unknown").slice(0, 40);
   const installationId = String(body.installationId || "");
   if (isUuidV4(installationId)) {
-    // A registered per-installation credential takes precedence over the legacy
-    // project-wide secret. Revoked credentials never fall back to that secret.
     const { data: credential, error: credentialError } = await db
       .from("cloud_installation_credentials")
       .select("secret_ciphertext,revoked_at")
       .eq("installation_id", installationId)
       .maybeSingle();
-    if (!credentialError && credential) {
-      if (credential.revoked_at) return false;
+    if (credentialError) {
+      console.warn("[cloud-sync] installation credential lookup failed", {
+        code: String(credentialError.code || "").slice(0, 40), action
+      });
+    } else if (credential) {
+      if (credential.revoked_at) return reject("credential_revoked", action);
       const installationSecret = decryptInstallationSecret(String(credential.secret_ciphertext || ""));
-      if (!installationSecret) return false;
+      if (!installationSecret) return reject("credential_decrypt_failed", action);
       const expected = createHmac("sha256", installationSecret)
         .update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
-      if (!safeEqualHex(expected, signature)) return false;
-      return await consumeWindowsNonce(nonce);
+      if (!safeEqualHex(expected, signature)) return reject("installation_signature_mismatch", action);
+      if (!await consumeWindowsNonce(nonce)) return reject("nonce_rejected", action);
+      return true;
+    } else {
+      console.warn("[cloud-sync] installation credential missing", { action });
     }
+  } else {
+    console.warn("[cloud-sync] installation id invalid", { action });
   }
 
-  // Backward compatibility for installations that have not enrolled a device key.
-  if (!syncSecret) return false;
+  if (!syncSecret) return reject("legacy_secret_missing", action);
   const expected = createHmac("sha256", syncSecret).update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
-  if (!safeEqualHex(expected, signature)) return false;
-  return await consumeWindowsNonce(nonce);
+  if (!safeEqualHex(expected, signature)) return reject("legacy_signature_mismatch", action);
+  if (!await consumeWindowsNonce(nonce)) return reject("nonce_rejected", action);
+  return true;
 }
 async function attemptBlocked(key: string) { const { data } = await db.from("cloud_login_attempts").select("blocked_until").eq("username_key", key).maybeSingle(); return Boolean(data?.blocked_until && new Date(data.blocked_until).getTime() > Date.now()); }
 async function recordFailure(keys: string[]) { for (const key of keys) await db.rpc("cloud_record_login_failure", { p_key: key }); }
