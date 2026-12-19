@@ -2839,3 +2839,36 @@ height: 700px !important;
   width: auto !important;
   max-width: 30ch !important;
 }
+
+
+/* Definitive fix: make each result button only as wide as name + price */
+.posView .posSalesArea > .posProductResults {
+  width: 50% !important;
+  max-width: 50% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  justify-content: flex-start !important;
+}
+.posView .posSalesArea > .posProductResults > button.posSearchResult {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  align-self: flex-end !important;
+  width: auto !important;
+  inline-size: max-content !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+.posView .posSalesArea > .posProductResults > button.posSearchResult > .posSearchResultName {
+  display: block !important;
+  flex: 0 0 auto !important;
+  width: max-content !important;
+  max-width: 30ch !important;
+}
+.posView .posSalesArea > .posProductResults > button.posSearchResult > .posSearchResultPrice,
+.posView .posSalesArea > .posProductResults > button.posSearchResult > .posSearchResultOut {
+  flex: 0 0 auto !important;
+}
