@@ -134,8 +134,12 @@ async function resolveWindowsStore(body: Record<string, unknown>) {
     const legacy = await findLegacySingleStore();
     return legacy.store;
   }
-  const { store, error } = await findStoreByName(body.storeName);
-  if (error || !store || store.status !== "active" || !isUuidV4(installationId) || String(store.installation_id || "") !== installationId) return null;
+  if (!isUuidV4(installationId)) return null;
+  const { data: store, error } = await db.from("cloud_stores")
+    .select("store_id,store_key,display_name,installation_id,owner_source_user_id,status")
+    .eq("installation_id", installationId).maybeSingle();
+  const expectedKey = normalizeStoreKey(body.storeName);
+  if (error || !store || store.status !== "active" || store.store_key !== expectedKey) return null;
   return store;
 }
 async function bindExistingCloudStore(args: {
@@ -193,25 +197,29 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
     return json(200, { ok: true, data: { storeId: installed.store_id, storeName: installed.display_name } });
   }
 
-  const { data: existing, error: nameError } = await db.from("cloud_stores").select("*").eq("store_key", key).maybeSingle();
-  if (nameError) return json(503, { ok: false, error: "تعذر التحقق من اسم المحل." });
-  if (existing) {
-    if (existing.status !== "active" || String(existing.owner_source_user_id || "") !== ownerId)
-      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مسجل مسبقاً بهوية مختلفة. لم ننشئ متجراً جديداً." });
+  // A matching display name is not proof that this is the same store.
+  // Only an explicit legacy store UUID may bind this installation to an older row.
+  if (legacyStoreId) {
+    const { data: legacy, error: legacyError } = await db.from("cloud_stores").select("*")
+      .eq("store_id", legacyStoreId).maybeSingle();
+    if (legacyError) return json(503, { ok: false, error: "تعذر التحقق من هوية المتجر السابق." });
+    if (!legacy || legacy.store_key !== key || legacy.status !== "active" ||
+        String(legacy.owner_source_user_id || "") !== ownerId) {
+      return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "معرّف المتجر المحلي لا يطابق هوية سحابية صالحة." });
+    }
     if (validInstallationSecret) {
-      // A legacy store can only be claimed when the local installation already
-      // holds the exact cloud store UUID. Name and owner UUID alone are not proof.
-      if (legacyStoreId !== String(existing.store_id))
-        return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "معرّف المتجر المحلي لا يطابق المتجر القديم. لم ننشئ متجراً مكرراً." });
       return await bindExistingCloudStore({
-        storeId: String(existing.store_id), storeKey: key, installationId, ownerId, installationSecret, req
+        storeId: String(legacy.store_id), storeKey: key, installationId, ownerId, installationSecret, req
       });
     }
-    if (!verified || existing.installation_id)
-      return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "يلزم اعتماد التثبيت الأصلي لربط هذا المتجر." });
-    const { data: bound, error } = await db.from("cloud_stores").update({ installation_id: installationId, updated_at: new Date().toISOString() })
-      .eq("store_id", existing.store_id).is("installation_id", null).select("store_id,display_name").maybeSingle();
-    if (error || !bound) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "تعذر ربط التثبيت بالمتجر الموجود." });
+    if (!verified || legacy.installation_id) {
+      return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "يلزم اعتماد التثبيت الأصلي لربط المتجر السابق." });
+    }
+    const { data: bound, error } = await db.from("cloud_stores")
+      .update({ installation_id: installationId, updated_at: new Date().toISOString() })
+      .eq("store_id", legacy.store_id).is("installation_id", null)
+      .select("store_id,display_name").maybeSingle();
+    if (error || !bound) return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "تعذر ربط التثبيت بالمتجر السابق." });
     return json(200, { ok: true, data: { storeId: bound.store_id, storeName: bound.display_name } });
   }
 
@@ -236,7 +244,7 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
       if (message.includes("ENROLLMENT_RATE_LIMIT"))
         return json(429, { ok: false, error: "تم تجاوز عدد محاولات التفعيل من هذا الاتصال. أعد المحاولة لاحقاً." });
       if (message.includes("STORE_OR_INSTALLATION_ALREADY_REGISTERED") || message.includes("duplicate key"))
-        return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل أو هذا التثبيت مسجل مسبقاً." });
+        return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "هذا التثبيت مسجل مسبقاً." });
       console.error("[cloud-sync] installation enrollment failed", {
         code: String(error.code || "").slice(0, 40),
         message: message.slice(0, 300)
@@ -259,7 +267,7 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
     store_id:storeId,store_key:key,display_name:displayName,installation_id:installationId,
     owner_source_user_id:ownerId,status:"active",created_at:now,updated_at:now,registered_at:now
   });
-  if (error) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل مستخدم بالفعل أو تعذر تسجيله." });
+  if (error) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "هذا التثبيت مسجل مسبقاً أو تعذر تسجيله." });
   await db.from("cloud_store_sync_state").upsert({store_id:storeId,last_applied_sequence:0,updated_at:now},{onConflict:"store_id"});
   return json(200,{ok:true,data:{storeId,storeName:displayName}});
 }
