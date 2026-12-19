@@ -2763,26 +2763,23 @@ height: 700px !important;
 }
 
 
-/* POS search: shrink each result card to its content and keep it beside the scrollbar */
+/* Restore full-width result rows; reduce the results container itself */
 .posView .posSalesArea > .posProductResults {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: flex-end !important;
-  gap: 6px !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 65% !important;
+  max-width: 65% !important;
+  right: 0 !important;
+  left: auto !important;
   direction: ltr !important;
+  padding-left: 2px !important;
+  padding-right: 2px !important;
 }
 .posView .posSalesArea > .posProductResults > .posSearchResult {
   display: flex !important;
-  flex: 0 0 auto !important;
-  width: fit-content !important;
+  width: 100% !important;
   max-width: 100% !important;
-  min-width: 0 !important;
-  align-self: flex-end !important;
   direction: rtl !important;
-  justify-content: flex-start !important;
-}
-.posView .posSalesArea > .posProductResults .posSearchResultName {
-  flex: 0 1 auto !important;
-  width: auto !important;
-  max-width: min(32ch, 60vw) !important;
+  justify-content: space-between !important;
+  text-align: right !important;
 }
