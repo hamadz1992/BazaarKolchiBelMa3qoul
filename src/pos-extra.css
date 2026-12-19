@@ -1981,6 +1981,6 @@ z-index:1000001 !important;
 
 /* Narrower clear-cart confirmation dialog only */
 .posView .cancelConfirmModal:has(#clearCartConfirmTitle) {
-  width: min(360px, 88vw) !important;
-  max-width: 360px !important;
+  width: min(300px, 82vw) !important;
+  max-width: 300px !important;
 }
