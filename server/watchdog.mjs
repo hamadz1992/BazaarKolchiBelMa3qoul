@@ -59,16 +59,22 @@ export function startWatchdog({ port = 8787, env = process.env } = {}) {
       state = phone.state;
       for (const alert of [...services.alerts, ...phone.alerts]) {
         const prefix = alert.type === 'down' || alert.type === 'phone_silent' ? (alert.critical ? '🔴 خطر' : '🟡 تنبيه') : '🟢 تعافٍ';
-        await sendTelegramAlert(`${prefix}: ${alert.text}`, { env, now });
+        const time = new Date(now).toLocaleString('ar-DZ', { timeZone: 'Africa/Algiers' });
+        await sendTelegramAlert(`${prefix}: ${alert.text}\nالوقت: ${time}`, { env, now });
       }
     } catch (error) {
       console.error('[watchdog] check cycle failed:', error?.message || 'unknown error');
     }
   }
 
-  const first = setTimeout(() => { tick(); }, startupDelayMs);
-  const timer = setInterval(() => { tick(); }, intervalMs);
-  first.unref?.(); timer.unref?.();
+  // Start the interval only after the startup delay, so the first check is never run twice.
+  let timer = null;
+  const first = setTimeout(() => {
+    tick();
+    timer = setInterval(() => { tick(); }, intervalMs);
+    timer.unref?.();
+  }, startupDelayMs);
+  first.unref?.();
   console.log('[watchdog] enabled (Telegram alerts)');
-  return () => { stopped = true; clearTimeout(first); clearInterval(timer); };
+  return () => { stopped = true; clearTimeout(first); if (timer) clearInterval(timer); };
 }
