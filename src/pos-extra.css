@@ -1900,3 +1900,36 @@ z-index:1000001 !important;
     max-inline-size: 20% !important;
   }
 }
+
+
+/* POS search result cards fill the container; show price before product name in RTL */
+.posView .posSalesArea > .posProductResults > button.posSearchResult {
+  display: flex !important;
+  flex-direction: row !important;
+  direction: rtl !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  inline-size: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  align-self: stretch !important;
+}
+.posView .posSalesArea > .posProductResults > button.posSearchResult > .posSearchResultPrice,
+.posView .posSalesArea > .posProductResults > button.posSearchResult > .posSearchResultOut {
+  order: 1 !important;
+  flex: 0 0 auto !important;
+  margin-inline-start: 8px !important;
+}
+.posView .posSalesArea > .posProductResults > button.posSearchResult > .posSearchResultName {
+  order: 2 !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  width: auto !important;
+  max-width: none !important;
+  text-align: right !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
