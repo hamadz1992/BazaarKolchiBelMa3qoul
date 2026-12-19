@@ -4,6 +4,7 @@ import {getMobileChanges,getAppliedMobileOperationIds} from './mobile-sync.mjs';
 import {syncCloudAccounts,syncCloudEventsFromRelay,syncCloudStoreSnapshot,listCloudDevices,decideCloudDevice,createCloudPairing} from './cloud-account-sync.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
 import {runDiagnostics} from './diagnostics.mjs';
+import {startWatchdog} from './watchdog.mjs';
 const port=Number(process.env.PORT||8787);
 const host=String(process.env.HOST||'127.0.0.1').trim()||'127.0.0.1';
 const tlsKeyFile=String(process.env.TLS_KEY_FILE||'').trim();
@@ -446,6 +447,7 @@ server.listen(port,host,()=>{
   console.log(`Bazaar API listening on ${protocol}://${host}:${port}${tlsEnabled?(isLoopbackHost(host)?' (TLS enabled)':' (LAN enabled with TLS)'):' (loopback only)'}`);
   if(isLoopbackHost(host)) console.log('[remote] Windows API is bound to loopback; Android cloud access uses Supabase directly.');
   startBackupScheduler();
+  startWatchdog({port});
 });
 let shuttingDown=false;
 async function gracefulShutdown(signal){
