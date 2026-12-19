@@ -606,6 +606,12 @@ export async function createCloudPairing(ownerUserId, { sourceUserId } = {}) {
   if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('ربط الهواتف متاح لحساب admin المالك فقط.'), { statusCode: 403 });
   if (identity.registrationState !== 'registered') throw Object.assign(new Error('يجب تسجيل المتجر سحابياً أولاً.'), { statusCode: 409 });
   if (!/^[0-9a-f-]{36}$/i.test(String(sourceUserId || ''))) throw Object.assign(new Error('اختر مستخدماً للربط.'), { statusCode: 400 });
+  // Pairing must not race the startup/background account sync on a fresh installation.
+  // Push the current local users first; the relay validates the selected user against this store.
+  const accountSync = await syncCloudAccounts();
+  if (accountSync?.skipped || !Number.isFinite(Number(accountSync?.synced)) || Number(accountSync.synced) < 1) {
+    throw Object.assign(new Error('لم تكتمل مزامنة حسابات هذا التثبيت إلى السحابة. أعد المحاولة بعد نجاح مزامنة الحسابات.'), { statusCode: 503 });
+  }
   return signedCloudRequest('create_pairing', { ownerSourceUserId: identity.ownerSourceUserId, sourceUserId: String(sourceUserId) });
 }
 

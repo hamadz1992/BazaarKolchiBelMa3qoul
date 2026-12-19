@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { qrMatrix } from '../src/qr.js';
 
 const edge = fs.readFileSync('supabase/functions/mobile-sync-relay/index.ts', 'utf8');
+const desktopSync = fs.readFileSync('server/cloud-account-sync.mjs', 'utf8');
 const migration = fs.readFileSync('supabase/migrations/202612150001_mobile_pairing_codes.sql', 'utf8');
 
 test('QR encoder builds a valid version 2 symbol with finder patterns', () => {
@@ -26,4 +27,14 @@ test('pairing codes are hashed, single-use, short-lived and rate limited', () =>
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
   assert.match(migration, /REVOKE ALL ON TABLE public\.cloud_pairing_codes FROM PUBLIC, anon, authenticated/);
   assert.doesNotMatch(migration, /\bcode text\b/);
+});
+
+
+test('desktop synchronizes this installation accounts before creating a phone pairing code', () => {
+  const start = desktopSync.indexOf('export async function createCloudPairing');
+  const end = desktopSync.indexOf('export async function requestCloudInstallationRekey', start);
+  assert.ok(start >= 0 && end > start);
+  const pairing = desktopSync.slice(start, end);
+  assert.ok(pairing.indexOf('await syncCloudAccounts()') < pairing.indexOf("signedCloudRequest('create_pairing'"));
+  assert.match(pairing, /accountSync\\?\\.skipped/);
 });
