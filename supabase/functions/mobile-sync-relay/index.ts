@@ -514,14 +514,30 @@ async function pullEvents(body: Record<string, unknown>, req: Request) {
   if (String(body.storeId || session.store_id) !== String(session.store_id)) return json(403, { ok: false, error: "المتجر غير مطابق للجلسة." });
   const after = Math.max(0, Number(body.after || 0)), limit = Math.min(200, Math.max(1, Number(body.limit || 100)));
   if (!Number.isSafeInteger(after) || !Number.isSafeInteger(limit)) return json(400, { ok: false, error: "مؤشر المزامنة غير صالح." });
+  // Permission-scoped cursors let a client replay events after the snapshot boundary
+  // whenever its account or permissions change, without exposing denied event bodies.
+  const { data: snapshotRow, error: snapshotError } = await db.from("cloud_store_snapshots")
+    .select("payload").eq("store_id", session.store_id).maybeSingle();
+  const relaySnapshot = (snapshotRow?.payload as Record<string, unknown> | null)?.relaySnapshot as Record<string, unknown> | undefined;
+  const cursorBaseSequence = Number(relaySnapshot?.sequence);
+  if (snapshotError || relaySnapshot?.complete !== true || !Number.isSafeInteger(cursorBaseSequence) || cursorBaseSequence < 0) {
+    return json(503, { ok: false, error: "تعذر تحديد حد لقطة المزامنة الآمن." });
+  }
+  const permissions = [...(session.permissions as string[])].sort();
+  const cursorScope = digest([String(session.store_id), String(session.accountId), permissions.join(",")].join("|"));
+  // Omitted cursorScope means an older client: preserve its established cursor semantics.
+  const scopedCursorSupported = Object.prototype.hasOwnProperty.call(body, "cursorScope");
+  const scopeChanged = scopedCursorSupported && String(body.cursorScope || "") !== cursorScope;
+  const effectiveAfter = scopeChanged ? cursorBaseSequence : after;
   const { data: events, error } = await db.from("sync_events").select("*").eq("store_id", session.store_id)
-    .gt("sequence", after).order("sequence", { ascending: true }).limit(limit);
+    .gt("sequence", effectiveAfter).order("sequence", { ascending: true }).limit(limit);
   if (error) return json(503, { ok: false, error: "تعذر قراءة أحداث المزامنة." });
-  let nextCursor = after;
+  let nextCursor = effectiveAfter;
   if (events?.length) nextCursor = Number(events[events.length - 1].sequence);
   else {
-    const { data: sequence } = await db.from("sync_store_sequences").select("last_sequence").eq("store_id", session.store_id).maybeSingle();
-    nextCursor = Math.max(after, Number(sequence?.last_sequence || 0));
+    const { data: sequence, error: sequenceError } = await db.from("sync_store_sequences").select("last_sequence").eq("store_id", session.store_id).maybeSingle();
+    if (sequenceError) return json(503, { ok: false, error: "تعذر قراءة مؤشر أحداث المزامنة." });
+    nextCursor = Math.max(effectiveAfter, Number(sequence?.last_sequence || 0));
   }
   const permissionByEntity: Record<string, string> = {
     product: "products.view", customer: "customers.view", sale: "sales.view",
@@ -532,7 +548,7 @@ async function pullEvents(body: Record<string, unknown>, req: Request) {
     const required = permissionByEntity[String(event.entity_type || "")];
     return Boolean(required && (session.permissions as string[]).includes(required));
   });
-  return json(200, { ok: true, events: visible, nextCursor });
+  return json(200, { ok: true, events: visible, nextCursor, cursorScope, scopeChanged, cursorBaseSequence });
 }
 
 
