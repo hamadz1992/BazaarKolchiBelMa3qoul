@@ -2691,7 +2691,9 @@ height: 700px !important;
   direction: rtl !important;
   scrollbar-width: thin !important;
   scrollbar-color: #7e22ce #eee5ff !important;
-  padding-inline-end: 7px !important;
+  padding: 3px 2px !important;
+  padding-inline-end: 2px !important;
+  margin: 0 !important;
 }
 .posView .posSalesArea > .posProductResults::-webkit-scrollbar {
   width: 9px !important;
