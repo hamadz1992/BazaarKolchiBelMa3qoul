@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api, apiEnabled } from './api-client.js';
 
 const LABELS = { ok: 'سليم', warning: 'تحذير', error: 'خطأ' };
@@ -22,6 +22,8 @@ export default function DiagnosticsPanel() {
       setRunning(false);
     }
   };
+
+  useEffect(() => { run(); }, []);
 
   return (
     <section className="settingsDiagnostics">
