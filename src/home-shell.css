@@ -393,3 +393,25 @@ body:has(.posView){overflow:hidden}
 .homeCard:nth-child(10) .homeCardIcon{background:#edf5ff;color:#1677ff}
 .homeCard:nth-child(11) .homeCardIcon{background:#edf5ff;color:#1677ff}
 .homeCard:nth-child(12) .homeCardIcon{background:#f1edff;color:#6338dc}
+
+/* Keep all five home status items, including diagnostics, on one horizontal row. */
+.homeStatus.homeStatusSingleRow{
+  display:grid !important;
+  grid-template-columns:repeat(5,minmax(0,1fr)) !important;
+  grid-auto-flow:column !important;
+  grid-auto-columns:minmax(0,1fr) !important;
+  gap:8px !important;
+  width:100%;
+}
+.homeStatus.homeStatusSingleRow > .homeStatusCard{
+  min-width:0;
+  padding:8px 7px;
+  gap:7px;
+}
+.homeStatus.homeStatusSingleRow .homeStatusIcon{
+  width:34px;
+  height:34px;
+  border-radius:9px;
+}
+.homeStatus.homeStatusSingleRow .homeStatusCard small{font-size:10px}
+.homeStatus.homeStatusSingleRow .homeStatusCard strong{font-size:12px}
