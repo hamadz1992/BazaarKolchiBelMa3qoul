@@ -443,11 +443,13 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
   const type = String(event.event_type), entityType = String(event.entity_type);
   const requiredByEntity: Record<string, string> = {
     product: "products.create", customer: "customers.create", sale: "sales.create",
-    customer_payment: "customers.payment", return: "sales.return", supplier: "expenses.create", supplier_debt: "expenses.create", supplier_payment: "expenses.create", expense: "expenses.create"
+    customer_payment: "customers.payment", return: "sales.return", supplier: "expenses.create", supplier_debt: "expenses.create", supplier_payment: "expenses.create", expense: "expenses.create",
+    settings: "settings.manage"
   };
   const allowedTypes: Record<string, string[]> = {
     product: ["product.created", "product.updated"], customer: ["customer.created", "customer.updated"], sale: ["sale.created"],
-    customer_payment: ["customer_payment.created"], return: ["return.created"], supplier: ["supplier.created"], supplier_debt: ["supplier.debt.created"], supplier_payment: ["supplier.payment.created"], expense: ["expense.created"]
+    customer_payment: ["customer_payment.created"], return: ["return.created"], supplier: ["supplier.created"], supplier_debt: ["supplier.debt.created"], supplier_payment: ["supplier.payment.created"], expense: ["expense.created"],
+    settings: ["settings.store.updated", "settings.stagnant.updated"]
   };
   const required = type === "product.updated" ? "products.update"
     : type === "customer.updated" ? "customers.update" : (requiredByEntity[entityType] || "");
@@ -495,6 +497,15 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
     const row = (entityType === "supplier_debt" ? payload.debt : payload.payment) as Record<string, unknown> | undefined;
     validPayload = String(row?.id || "") === entityId && Boolean(payload.supplierId) &&
       Number.isFinite(Number(row?.amount)) && Number(row?.amount) > 0;
+  } else if (entityType === "settings" && entityId === "store-settings" && type === "settings.store.updated") {
+    const store = (payload.store && typeof payload.store === "object" ? payload.store : {}) as Record<string, unknown>;
+    const fields = ["shopName", "phone", "address", "currency", "invoiceFooter"];
+    validPayload = fields.every(field => typeof store[field] === "string" && String(store[field]).length <= (field === "address" || field === "invoiceFooter" ? 1000 : 200));
+  } else if (entityType === "settings" && entityId === "store-settings" && type === "settings.stagnant.updated") {
+    const stagnant = (payload.stagnant && typeof payload.stagnant === "object" ? payload.stagnant : {}) as Record<string, unknown>;
+    const inRange = (value: unknown, min: number, max: number) => Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
+    validPayload = inRange(stagnant.days, 30, 3650) && inRange(stagnant.minProfitPercent, 0, 100) &&
+      inRange(stagnant.discountFirst, 0, 100) && inRange(stagnant.discountSecond, 0, 100) && inRange(stagnant.discountThird, 0, 100);
   }
   if (!validPayload) return json(400, { ok: false, error: "محتوى عملية المزامنة غير صالح." });
   const { data, error } = await db.rpc("append_sync_event", {
