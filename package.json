@@ -27,7 +27,8 @@
         "test:sync": "node scripts/run-sync-tests.mjs",
         "test:all": "npm run test && npm run test:security && npm run test:financial && npm run test:sync",
         "audit:security": "node scripts/security-audit.cjs",
-        "db:audit": "node scripts/db-production-audit.mjs"
+        "db:audit": "node scripts/db-production-audit.mjs",
+        "lint": "eslint ."
     },
     "dependencies": {
         "@vitejs/plugin-react": "^4.4.1",
@@ -42,9 +43,12 @@
         "vite": "^6.3.5"
     },
     "devDependencies": {
+        "@eslint/js": "^9.39.5",
         "concurrently": "^9.2.1",
         "electron": "43.9.2",
         "electron-builder": "^26.0.12",
+        "eslint": "^9.39.5",
+        "globals": "^15.15.0",
         "wait-on": "^8.0.3"
     },
     "build": {
@@ -138,5 +142,8 @@
     },
     "overrides": {
         "tar": "8.1.8"
+    },
+    "engines": {
+        "node": ">=22"
     }
 }
