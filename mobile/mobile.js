@@ -721,7 +721,7 @@ function renderProducts(){
 function renderInventory(){
   const q=($('inventorySearch')?.value||'').toLowerCase();
   const rows=state.products.filter(p=>!q||`${p.name} ${p.barcode||''}`.toLowerCase().includes(q));
-  $('productsListInventory').innerHTML=rows.map(p=>`<button class="row inventoryProductRow" data-edit-id="${p.id}"><span><b>${esc(p.name)}</b><small>${esc(p.barcode||'بدون باركود')} · ${esc(p.category||'بدون تصنيف')}</small></span><strong>${money(p.sale_price)} دج<br><small>المخزون ${p.current_stock}</small></strong></button>`).join('')||'<p class="empty">لا توجد منتجات.</p>';
+  $('productsListInventory').innerHTML=rows.map(p=>`<button class="row inventoryProductRow" data-edit-id="${p.id}"><span><b>${esc(p.name)}</b><small>${esc(p.barcode||'بدون باركود')} · ${esc(p.category||'بدون تصنيف')}</small></span><strong>${money(p.sale_price)} دج<br><small>المخزون ${esc(p.current_stock)}</small></strong></button>`).join('')||'<p class="empty">لا توجد منتجات.</p>';
 }
 function renderCustomers(){
   const q=($('customerSearch')?.value||'').toLowerCase();
@@ -852,7 +852,7 @@ async function openInvoiceDetail(id){
     : `<div class="invoiceTotalRow"><span>المجموع</span><strong>${money(total)} دج</strong></div>
        <div class="invoiceTotalRow"><span>المدفوع</span><strong>${money(paid)} دج</strong></div>
        <div class="invoiceTotalRow"><span>المتبقي من الفاتورة</span><strong>${money(remaining)} دج</strong></div>`;
-  card.innerHTML=`<div class="invoiceBrand"><h1>بزار كل شيء بالمعقول</h1><p>${invoiceType}</p></div>
+  card.innerHTML=`<div class="invoiceBrand"><h1>بزار كل شيء بالمعقول</h1><p>${esc(invoiceType)}</p></div>
     <div class="invoiceInfo">
       <div class="invoiceInfoRow"><span>رقم الفاتورة</span><b>${esc(invoiceNo)}</b></div>
       <div class="invoiceInfoRow"><span>التاريخ</span><b>${esc(dateOnly)}</b></div>
@@ -874,7 +874,7 @@ function showScreen(id,push=true){
 }
 window.addEventListener('popstate',()=>{const id=location.hash.slice(1)||'homeScreen';showScreen($(id)?id:'homeScreen',false)});
 function renderDebtors(){$('debtorsList').innerHTML=(state.debtors||[]).map(d=>`<div class="row"><span><b>${esc(d.name)}</b></span><strong>${money(d.balance)} دج</strong></div>`).join('')||'<p class="empty">لا توجد ديون.</p>'}
-function renderExpenses(){$('expensesList').innerHTML=(state.expenses||[]).slice(0,30).map(e=>`<div class="row"><span><b>${esc(e.description||e.note||'مصروف')}</b><small>${fmtDate(e.created_at)}</small></span><strong>${money(e.amount)} دج</strong></div>`).join('')||'<p class="empty">لا توجد مصاريف.</p>'}
+function renderExpenses(){$('expensesList').innerHTML=(state.expenses||[]).slice(0,30).map(e=>`<div class="row"><span><b>${esc(e.description||e.note||'مصروف')}</b><small>${esc(fmtDate(e.created_at))}</small></span><strong>${money(e.amount)} دج</strong></div>`).join('')||'<p class="empty">لا توجد مصاريف.</p>'}
 function renderFavorites(){$('favoritesList').innerHTML=(state.favorites||[]).map(f=>`<div class="row"><span>${esc(f.name||f.product_name||'منتج')}</span></div>`).join('')||'<p class="empty">لا توجد مفضلات.</p>'}
 function loadCartLocal(){
   try{
@@ -895,7 +895,7 @@ function addToCart(productId){
 }
 function renderCart(){
   const total=cart.reduce((s,x)=>s+x.quantity*x.price,0),count=cart.reduce((s,x)=>s+x.quantity,0);
-  $('cartList').innerHTML=cart.map((x,i)=>`<div class="cartItem"><div class="cartProductName"><b>${esc(x.name)}</b></div><button class="cartQtyButton" data-qty="${i}" type="button" title="تعديل الكمية">${x.quantity}</button><div class="cartUnitPrice">${money(x.price)} دج</div></div>`).join('');
+  $('cartList').innerHTML=cart.map((x,i)=>`<div class="cartItem"><div class="cartProductName"><b>${esc(x.name)}</b></div><button class="cartQtyButton" data-qty="${i}" type="button" title="تعديل الكمية">${esc(x.quantity)}</button><div class="cartUnitPrice">${money(x.price)} دج</div></div>`).join('');
   $('cartTotal').textContent=`${money(total)} دج`;
   $('cartCount').textContent=String(count);
   const empty=$('cartEmpty');if(empty)empty.hidden=cart.length>0;
