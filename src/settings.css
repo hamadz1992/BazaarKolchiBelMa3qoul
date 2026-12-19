@@ -710,3 +710,105 @@
  .diagnosticsModal .settingsDiagnosticsList li{grid-template-columns:auto 1fr}
  .diagnosticsModal .diagText{grid-column:1/-1}
 }
+
+
+/* Diagnostics modal: consistent, accessible action buttons. */
+.diagnosticsModal .settingsDiagnosticsHead{
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  margin:14px 0;
+  padding:12px 14px;
+  border:1px solid #e3eaf3;
+  border-radius:12px;
+  background:linear-gradient(180deg,#fbfdff 0%,#f5f8fc 100%);
+}
+.diagnosticsModal .settingsDiagnosticsHead strong{
+  display:block;
+  color:#243b5a;
+  font-size:13px;
+  font-weight:700;
+}
+.diagnosticsModal .settingsDiagnosticsHead button,
+.diagnosticsModal .settingsDiagnosticsList button{
+  min-height:40px;
+  padding:9px 16px;
+  border:1px solid #174b85;
+  border-radius:9px;
+  background:#1d5b9b;
+  color:#fff;
+  font:inherit;
+  font-size:13px;
+  font-weight:700;
+  line-height:1.3;
+  cursor:pointer;
+  box-shadow:0 2px 5px rgba(20,65,110,.12);
+  transition:background .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease;
+}
+.diagnosticsModal .settingsDiagnosticsHead button:hover:not(:disabled),
+.diagnosticsModal .settingsDiagnosticsList button:hover:not(:disabled){
+  background:#174a80;
+  border-color:#123d6b;
+  box-shadow:0 4px 10px rgba(20,65,110,.18);
+  transform:translateY(-1px);
+}
+.diagnosticsModal .settingsDiagnosticsHead button:focus-visible,
+.diagnosticsModal .settingsDiagnosticsList button:focus-visible,
+.diagnosticsModal .diagnosticsModalClose:focus-visible{
+  outline:3px solid rgba(29,91,155,.25);
+  outline-offset:2px;
+}
+.diagnosticsModal .settingsDiagnosticsHead button:disabled,
+.diagnosticsModal .settingsDiagnosticsList button:disabled{
+  opacity:.58;
+  cursor:not-allowed;
+  box-shadow:none;
+  transform:none;
+}
+.diagnosticsModal .settingsDiagnosticsList{
+  margin-top:12px;
+  padding:12px;
+  border:1px solid #e3eaf3;
+  border-radius:12px;
+  background:#fbfcfe;
+}
+.diagnosticsModal .settingsDiagnosticsList > strong{
+  display:block;
+  margin:4px 0 10px;
+  padding:12px;
+  border:1px dashed #b8cce2;
+  border-radius:10px;
+  background:#f1f6fc;
+  color:#173f6c;
+  font-variant-numeric:tabular-nums;
+}
+.diagnosticsModal .settingsDiagnosticsList > p.diagText{
+  margin:8px 0;
+  line-height:1.7;
+}
+.diagnosticsModal .diagText{
+  color:#5e6d82;
+  line-height:1.65;
+}
+.diagnosticsModal .settingsDiagnosticsList li{
+  border:1px solid #e7edf4;
+  border-radius:10px;
+  padding:10px 12px;
+}
+.diagnosticsModalClose:hover{
+  background:#edf3fa;
+  border-color:#b9cce0;
+  color:#173f6c;
+}
+@media(max-width:600px){
+  .diagnosticsModal .settingsDiagnosticsHead{
+    align-items:stretch;
+  }
+  .diagnosticsModal .settingsDiagnosticsHead button{
+    width:100%;
+  }
+  .diagnosticsModal .settingsDiagnosticsList button{
+    width:100%;
+  }
+}
