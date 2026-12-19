@@ -2,9 +2,6 @@ name: Desktop UI Update Package
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/desktop-ui-update-package.yml'
 
 permissions:
   contents: read
@@ -28,53 +25,82 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      - name: Package app archive only (no installer)
+      - name: Package app directory without installer
         run: npx electron-builder --win --dir --publish never
 
-      - name: Prepare safe PowerShell updater
+      - name: Stage archive and unpacked files
         shell: pwsh
         run: |
+          $resources = "release/win-unpacked/resources"
+          if (!(Test-Path "$resources/app.asar")) { throw "app.asar not found." }
+          if (!(Test-Path "$resources/app.asar.unpacked")) { throw "app.asar.unpacked not found; refusing incomplete package." }
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item "$resources/app.asar" "package/app.asar"
+          Copy-Item "$resources/app.asar.unpacked" "package/app.asar.unpacked" -Recurse
           @'
-          param(
-            [string]$InstallDir = "C:\Program Files\bazaar-kolchi-belma3qoul"
-          )
+          param([string]$InstallDir = "C:\Program Files\bazaar-kolchi-belma3qoul")
           $ErrorActionPreference = "Stop"
           $Resources = Join-Path $InstallDir "resources"
-          $Target = Join-Path $Resources "app.asar"
-          $Source = Join-Path $PSScriptRoot "app.asar"
-          if (!(Test-Path -LiteralPath $Source)) { throw "app.asar غير موجود بجانب السكربت." }
-          if (!(Test-Path -LiteralPath $Target)) { throw "لم يتم العثور على app.asar في مجلد تثبيت البرنامج." }
+          $TargetAsar = Join-Path $Resources "app.asar"
+          $TargetUnpacked = Join-Path $Resources "app.asar.unpacked"
+          $SourceAsar = Join-Path $PSScriptRoot "app.asar"
+          $SourceUnpacked = Join-Path $PSScriptRoot "app.asar.unpacked"
+          foreach ($p in @($TargetAsar,$TargetUnpacked,$SourceAsar,$SourceUnpacked)) {
+            if (!(Test-Path -LiteralPath $p)) { throw "ملف أو مجلد التحديث غير موجود: $p" }
+          }
           $proc = Get-Process -Name "بازار كل شيء بالمعقول","BazaarKolchiBelMa3qoul" -ErrorAction SilentlyContinue
           if ($proc) { $proc | Stop-Process -Force }
+          Start-Sleep -Seconds 2
           $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-          $Backup = "$Target.backup-$stamp"
-          Copy-Item -LiteralPath $Target -Destination $Backup
+          $Backup = Join-Path $InstallDir "ui-update-backup-$stamp"
+          New-Item -ItemType Directory -Path $Backup | Out-Null
+          $TempAsar = Join-Path $Resources "app.asar.new"
+          $TempUnpacked = Join-Path $Resources "app.asar.unpacked.new"
+          $MovedOldAsar = $false
+          $MovedOldUnpacked = $false
           try {
-            $Temp = "$Target.new"
-            Copy-Item -LiteralPath $Source -Destination $Temp -Force
-            if ((Get-Item -LiteralPath $Temp).Length -lt 100000) { throw "حجم ملف التحديث غير طبيعي." }
-            Move-Item -LiteralPath $Temp -Destination $Target -Force
-            Write-Host "تم تحديث ملفات البرنامج بنجاح."
+            Copy-Item -LiteralPath $TargetAsar -Destination (Join-Path $Backup "app.asar")
+            Copy-Item -LiteralPath $TargetUnpacked -Destination (Join-Path $Backup "app.asar.unpacked") -Recurse
+            Copy-Item -LiteralPath $SourceAsar -Destination $TempAsar -Force
+            Copy-Item -LiteralPath $SourceUnpacked -Destination $TempUnpacked -Recurse -Force
+            if ((Get-Item -LiteralPath $TempAsar).Length -lt 100000) { throw "حجم app.asar غير طبيعي." }
+            if (!(Test-Path (Join-Path $TempUnpacked "server")) -or !(Test-Path (Join-Path $TempUnpacked "node_modules"))) {
+              throw "بنية app.asar.unpacked غير مكتملة."
+            }
+            Remove-Item -LiteralPath (Join-Path $TempUnpacked "server") -Recurse -Force
+            Copy-Item -LiteralPath (Join-Path $TargetUnpacked "server") -Destination (Join-Path $TempUnpacked "server") -Recurse
+            Move-Item -LiteralPath $TargetAsar -Destination (Join-Path $Resources "app.asar.old")
+            $MovedOldAsar = $true
+            Move-Item -LiteralPath $TargetUnpacked -Destination (Join-Path $Resources "app.asar.unpacked.old")
+            $MovedOldUnpacked = $true
+            Move-Item -LiteralPath $TempAsar -Destination $TargetAsar
+            Move-Item -LiteralPath $TempUnpacked -Destination $TargetUnpacked
+            Remove-Item -LiteralPath (Join-Path $Resources "app.asar.old") -Force
+            Remove-Item -LiteralPath (Join-Path $Resources "app.asar.unpacked.old") -Recurse -Force
+            Write-Host "تم تحديث واجهة البرنامج مع الحفاظ على ملفات الخادم والمكونات غير المضمّنة."
             Write-Host "النسخة الاحتياطية: $Backup"
-            Write-Host "شغّل البرنامج من الاختصار المعتاد."
           } catch {
-            if (Test-Path -LiteralPath $Backup) { Copy-Item -LiteralPath $Backup -Destination $Target -Force }
+            if ($MovedOldAsar -and (Test-Path (Join-Path $Resources "app.asar.old"))) {
+              if (Test-Path $TargetAsar) { Remove-Item $TargetAsar -Force }
+              Move-Item (Join-Path $Resources "app.asar.old") $TargetAsar
+            }
+            if ($MovedOldUnpacked -and (Test-Path (Join-Path $Resources "app.asar.unpacked.old"))) {
+              if (Test-Path $TargetUnpacked) { Remove-Item $TargetUnpacked -Recurse -Force }
+              Move-Item (Join-Path $Resources "app.asar.unpacked.old") $TargetUnpacked
+            }
             throw
+          } finally {
+            if (Test-Path $TempAsar) { Remove-Item $TempAsar -Force }
+            if (Test-Path $TempUnpacked) { Remove-Item $TempUnpacked -Recurse -Force }
           }
-          '@ | Set-Content -LiteralPath "Update-Bazaar.ps1" -Encoding UTF8
-
-      - name: Stage package
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path package | Out-Null
-          Copy-Item "release/win-unpacked/resources/app.asar" "package/app.asar"
-          Copy-Item "Update-Bazaar.ps1" "package/Update-Bazaar.ps1"
-          Set-Content -Path "package/BUILD.txt" -Value "Source commit: $env:GITHUB_SHA; Package: app.asar only; no installer." -Encoding UTF8
+          '@ | Set-Content -LiteralPath "package/Update-Bazaar.ps1" -Encoding UTF8
+          Set-Content -Path "package/BUILD.txt" -Value "Package includes app.asar and app.asar.unpacked; local server files are preserved during update." -Encoding UTF8
+          Compress-Archive -Path "package/*" -DestinationPath "bazaar-kolchi-ui-update.zip" -Force
 
       - name: Upload update package
         uses: actions/upload-artifact@v4
         with:
-          name: bazaar-desktop-ui-update
-          path: package/
+          name: bazaar-kolchi-ui-update
+          path: bazaar-kolchi-ui-update.zip
           if-no-files-found: error
           retention-days: 14
