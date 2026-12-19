@@ -33,8 +33,11 @@ async function checkSync() {
 
 async function checkCloud() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const secret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
-  if (!baseUrl || !secret) return check('السحابة', 'warning', 'إعدادات السحابة غير مكتملة في هذا الجهاز');
+  const legacySecret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
+  const installationSecret = String(process.env.BAZAAR_CLOUD_INSTALLATION_SECRET || '');
+  if (!baseUrl || (!legacySecret && !installationSecret)) {
+    return check('السحابة', 'warning', 'إعدادات السحابة غير مكتملة في هذا الجهاز');
+  }
   try {
     // Any HTTP answer below 500 means the cloud host is reachable. No secret is sent.
     const res = await fetch(baseUrl + '/rest/v1/', { signal: AbortSignal.timeout(5000) });
