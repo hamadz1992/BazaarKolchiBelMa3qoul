@@ -86,3 +86,13 @@ test('rekey codes are server-keyed and request/approval locking uses a consisten
   assert.ok(approvalFn.indexOf('FROM public.cloud_stores') < approvalFn.indexOf('FROM public.cloud_installation_rekey_requests\n  WHERE id = v_request.id'));
   assert.match(approvalFn, /DELETE FROM public\.cloud_installation_rekey_approval_attempts WHERE updated_at < now\(\) - interval '7 days'/);
 });
+
+
+test('rekey approval locks the active owner account and approved phone row', () => {
+  const migration = readFileSync(new URL('../supabase/migrations/20261219170000_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
+  const start = migration.indexOf('CREATE OR REPLACE FUNCTION public.approve_cloud_installation_rekey(');
+  const end = migration.indexOf('\n$$;', start);
+  const approval = migration.slice(start, end);
+  assert.match(approval, /FROM public\.cloud_accounts[\s\S]*active = true[\s\S]*FOR UPDATE/);
+  assert.match(approval, /FROM public\.cloud_devices[\s\S]*status = 'approved'[\s\S]*FOR UPDATE/);
+});
