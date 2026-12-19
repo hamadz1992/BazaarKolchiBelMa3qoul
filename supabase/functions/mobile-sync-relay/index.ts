@@ -1096,6 +1096,25 @@ async function appendSupplierOperation(req: Request, entityType: string, eventTy
   if (error) return json(409,{ok:false,error:"تعذر إرسال عملية المورد للمزامنة.",code:error.message.includes("BOOTSTRAP_BARRIER_ACTIVE")?"BOOTSTRAP_BARRIER_ACTIVE":"SYNC_REJECTED"});
   return json(202,{ok:true,data:{queued:true,event:Array.isArray(data)?data[0]:data}});
 }
+async function mobileSettings(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  const permissions = Array.isArray(session.permissions) ? session.permissions as string[] : [];
+  if (!permissions.includes("settings.view") && !permissions.includes("settings.manage")) {
+    return json(403, { ok: false, error: "لا تملك صلاحية عرض إعدادات المتجر." });
+  }
+  const { data: stored, error } = await db.from("cloud_store_snapshots")
+    .select("payload").eq("store_id", session.store_id).maybeSingle();
+  if (error || !stored?.payload || stored.payload?.relaySnapshot?.complete !== true) {
+    return json(503, { ok: false, error: "لم تكتمل مزامنة إعدادات المتجر السحابية بعد." });
+  }
+  const settings = stored.payload.settings;
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    return json(503, { ok: false, error: "إعدادات المتجر غير متاحة في اللقطة السحابية." });
+  }
+  return json(200, { ok: true, data: settings as Record<string, unknown> });
+}
+
 async function mobileReport(req: Request, route: string) {
   const session = await authenticatedSession(req);
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
@@ -1234,6 +1253,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const requestUrl = new URL(req.url);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, service: "bazaar-cloud", data: { service: "bazaar-cloud", database: "supabase" } });
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/settings")) return await mobileSettings(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/suppliers")) return await mobileSuppliers(req);
   const supplierLedgerMatch = requestUrl.pathname.match(/\/api\/suppliers\/([0-9a-f-]{36})\/ledger$/i);
   if (req.method === "GET" && supplierLedgerMatch) return await mobileSupplierLedger(req,supplierLedgerMatch[1]);
