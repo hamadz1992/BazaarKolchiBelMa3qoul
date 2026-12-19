@@ -43,6 +43,7 @@ DECLARE
   v_count integer;
 BEGIN
   IF p_store_id IS NULL OR p_installation_id IS NULL OR p_owner_source_user_id IS NULL
+     OR p_secret_ciphertext IS NULL OR p_code_hash IS NULL OR p_requester_ip_hash IS NULL OR p_expires_at IS NULL
      OR p_secret_ciphertext !~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]{58}$'
      OR p_code_hash !~ '^[0-9a-f]{64}$'
      OR p_requester_ip_hash !~ '^[0-9a-f]{64}$'
@@ -138,8 +139,7 @@ BEGIN
   IF NOT FOUND THEN RETURN 'not_owner_device'; END IF;
 
   UPDATE public.cloud_installation_credentials
-  SET secret_ciphertext = v_request.secret_ciphertext,
-      updated_at = now()
+  SET secret_ciphertext = v_request.secret_ciphertext
   WHERE store_id = v_request.store_id
     AND installation_id = v_request.installation_id
     AND revoked_at IS NULL;
