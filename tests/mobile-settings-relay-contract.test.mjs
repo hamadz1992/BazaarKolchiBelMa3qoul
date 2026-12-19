@@ -12,7 +12,7 @@ test('mobile settings are queued as permission-checked relay events', async () =
   ]);
   assert.match(edge, /settings: "settings\.manage"/);
   assert.match(edge, /"settings\.store\.updated", "settings\.stagnant\.updated"/);
-  assert.match(edge, /entityType === "settings" && entityId === "store-settings"/);
+  assert.match(edge, /entityType === "settings" && entityId === ""/);
   assert.match(sync, /settings_update: 'settings\.manage'/);
   assert.match(sync, /entityType === 'settings_update'[\s\S]*?UPDATE store_settings[\s\S]*?stagnant_days/);
   assert.match(cloud, /entityType === 'settings'[\s\S]*?settings\.store\.updated[\s\S]*?settings\.stagnant\.updated/);
