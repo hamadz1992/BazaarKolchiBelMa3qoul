@@ -1877,3 +1877,26 @@ z-index:1000001 !important;
   overflow: visible !important;
   min-width: 0 !important;
 }
+
+/* Final POS search results width override (pos-extra.css loads after pos.css) */
+.posView .posSalesArea > .posProductResults {
+  position: absolute !important;
+  left: auto !important;
+  right: 0 !important;
+  width: 30% !important;
+  inline-size: 30% !important;
+  max-width: 30% !important;
+  max-inline-size: 30% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+@media (max-width: 900px) {
+  .posView .posSalesArea > .posProductResults {
+    left: auto !important;
+    right: 0 !important;
+    width: 30% !important;
+    inline-size: 30% !important;
+    max-width: 30% !important;
+    max-inline-size: 30% !important;
+  }
+}
