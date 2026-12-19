@@ -2813,3 +2813,29 @@ height: 700px !important;
   width: auto !important;
   max-width: min(32ch, 60vw) !important;
 }
+
+
+/* Size the POS results container and its cards to the actual product content */
+.posView .posSalesArea > .posProductResults {
+  display: grid !important;
+  grid-template-columns: max-content !important;
+  width: max-content !important;
+  max-width: 50% !important;
+  justify-items: end !important;
+  justify-content: end !important;
+  right: 0 !important;
+  left: auto !important;
+  box-sizing: border-box !important;
+}
+.posView .posSalesArea > .posProductResults > .posSearchResult {
+  width: max-content !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  justify-self: end !important;
+  justify-content: flex-start !important;
+}
+.posView .posSalesArea > .posProductResults .posSearchResultName {
+  flex: 0 1 auto !important;
+  width: auto !important;
+  max-width: 30ch !important;
+}
