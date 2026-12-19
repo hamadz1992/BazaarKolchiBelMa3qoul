@@ -1883,10 +1883,10 @@ z-index:1000001 !important;
   position: absolute !important;
   left: auto !important;
   right: 0 !important;
-  width: 30% !important;
-  inline-size: 30% !important;
-  max-width: 30% !important;
-  max-inline-size: 30% !important;
+  width: 15% !important;
+  inline-size: 15% !important;
+  max-width: 15% !important;
+  max-inline-size: 15% !important;
   min-width: 0 !important;
   box-sizing: border-box !important;
 }
@@ -1894,9 +1894,9 @@ z-index:1000001 !important;
   .posView .posSalesArea > .posProductResults {
     left: auto !important;
     right: 0 !important;
-    width: 30% !important;
-    inline-size: 30% !important;
-    max-width: 30% !important;
-    max-inline-size: 30% !important;
+    width: 15% !important;
+    inline-size: 15% !important;
+    max-width: 15% !important;
+    max-inline-size: 15% !important;
   }
 }
