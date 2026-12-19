@@ -2872,3 +2872,10 @@ height: 700px !important;
 .posView .posSalesArea > .posProductResults > button.posSearchResult > .posSearchResultOut {
   flex: 0 0 auto !important;
 }
+
+
+/* Reduce only the POS product search results container width */
+.posView .posSalesArea > .posProductResults {
+  width: 40% !important;
+  max-width: 40% !important;
+}
