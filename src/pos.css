@@ -2714,3 +2714,36 @@ height: 700px !important;
   justify-content: space-between !important;
   text-align: right !important;
 }
+
+
+/* Compact POS search result rows: product name and price on one line */
+.posView .posSalesArea > .posProductResults > .posSearchResult {
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 3px 8px !important;
+  gap: 8px !important;
+  border-radius: 6px !important;
+}
+.posView .posSalesArea > .posProductResults .posSearchResultName {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+.posView .posSalesArea > .posProductResults .posSearchResultPrice {
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  padding: 2px 6px !important;
+  font-size: 11px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+.posView .posSalesArea > .posProductResults .posSearchResultOut {
+  display: inline-block !important;
+  flex: 0 0 auto !important;
+  font-size: 10px !important;
+  padding: 2px 5px !important;
+}
