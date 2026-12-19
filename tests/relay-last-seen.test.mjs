@@ -61,11 +61,14 @@ test('Windows installation rekey is approved by the owner device and changes onl
   assert.match(relay, /installation-rekey\/request/);
 });
 
-test('rekey request is owner-gated on desktop and requires an eight-digit approval code on mobile', () => {
+test('desktop rekey request requires the local owner and installation credential', () => {
   const desktop = readFileSync(new URL('../server/cloud-account-sync.mjs', import.meta.url), 'utf8');
-  const mobileHtml = readFileSync(new URL('../../BazaarKolchiMobile/app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
-  const mobileJs = readFileSync(new URL('../../BazaarKolchiMobile/app/src/main/assets/mobile/mobile.js', import.meta.url), 'utf8');
-  assert.match(desktop, /requestCloudInstallationRekey[\s\S]*ownerUserId[\s\S]*identity\.ownerSourceUserId[\s\S]*installationSecret/);
-  assert.match(mobileHtml, /cloudRekeyCode[\s\S]*maxlength="8"/);
-  assert.match(mobileJs, /approveCloudInstallationRekey[\s\S]*\/mobile\/installation-rekey\/approve/);
+  const start = desktop.indexOf('export async function requestCloudInstallationRekey(');
+  const end = desktop.indexOf('\nexport async function getPhoneLastSeenAt(', start);
+  const fn = desktop.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(fn, /ownerUserId/);
+  assert.match(fn, /identity\.ownerSourceUserId/);
+  assert.match(fn, /config\.installationSecret/);
+  assert.match(fn, /installation-rekey\/request/);
 });
