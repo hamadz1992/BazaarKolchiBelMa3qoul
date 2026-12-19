@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS public.cloud_installation_rekey_approval_attempts (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE INDEX IF NOT EXISTS cloud_installation_rekey_approval_attempts_updated_idx ON public.cloud_installation_rekey_approval_attempts (updated_at);
+
 ALTER TABLE public.cloud_installation_rekey_approval_attempts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.cloud_installation_rekey_approval_attempts FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE public.cloud_installation_rekey_approval_attempts TO service_role;
@@ -79,6 +81,8 @@ BEGIN
     AND revoked_at IS NULL;
   IF NOT FOUND THEN RETURN 'credential_missing'; END IF;
 
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_requester_ip_hash, 0));
+
   SELECT count(*) INTO v_count
   FROM public.cloud_installation_rekey_requests
   WHERE requester_ip_hash = p_requester_ip_hash
@@ -125,6 +129,8 @@ BEGIN
      OR length(coalesce(p_device_id, '')) NOT BETWEEN 8 AND 120 THEN
     RETURN 'invalid';
   END IF;
+
+  DELETE FROM public.cloud_installation_rekey_approval_attempts WHERE updated_at < now() - interval '7 days';
 
   INSERT INTO public.cloud_installation_rekey_approval_attempts AS attempts
     (ip_hash, window_started_at, attempt_count, updated_at)
