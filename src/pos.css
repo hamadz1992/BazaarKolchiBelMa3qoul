@@ -2797,3 +2797,19 @@ height: 700px !important;
   height: 32px !important;
   margin: 0 !important;
 }
+
+
+/* Remove the unused blank area inside each POS search result card */
+.posView .posSalesArea > .posProductResults > .posSearchResult {
+  width: fit-content !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  justify-self: end !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+}
+.posView .posSalesArea > .posProductResults .posSearchResultName {
+  flex: 0 1 auto !important;
+  width: auto !important;
+  max-width: min(32ch, 60vw) !important;
+}
