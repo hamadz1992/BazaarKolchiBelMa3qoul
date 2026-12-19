@@ -62,3 +62,14 @@ export function formatDuration(ms) {
 export function isWithinHours(hour, startHour, endHour) {
   return hour >= startHour && hour < endHour;
 }
+
+// devices: rows from the cloud device list. Only approved Android phones count as "the phone".
+export function latestPhoneSeenAt(devices) {
+  let latest = null;
+  for (const d of Array.isArray(devices) ? devices : []) {
+    if (d?.platform !== 'android' || d?.status !== 'approved' || !d?.last_seen_at) continue;
+    const t = new Date(d.last_seen_at).getTime();
+    if (Number.isFinite(t) && (latest === null || t > latest)) latest = t;
+  }
+  return latest;
+}
