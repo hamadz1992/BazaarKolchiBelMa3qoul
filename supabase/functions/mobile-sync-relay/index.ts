@@ -525,7 +525,8 @@ async function pullEvents(body: Record<string, unknown>, req: Request) {
   }
   const permissionByEntity: Record<string, string> = {
     product: "products.view", customer: "customers.view", sale: "sales.view",
-    customer_payment: "customers.view", return: "sales.view", expense: "expenses.view"
+    customer_payment: "customers.view", return: "sales.view", expense: "expenses.view",
+    supplier: "expenses.view", supplier_debt: "expenses.view", supplier_payment: "expenses.view"
   };
   const visible = (events || []).filter((event: Record<string, unknown>) => {
     const required = permissionByEntity[String(event.entity_type || "")];
