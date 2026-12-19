@@ -28,3 +28,19 @@ test('relay touches only the device row, and only after the device is approved',
   assert.match(touchLine, /from\("cloud_devices"\)|db\.from\("cloud_devices"\)/);
   assert.doesNotMatch(touchLine, /sales|sync_events|sale_items/);
 });
+
+
+test('mobile heartbeat endpoint requires an approved authenticated session and updates only device last-seen', () => {
+  const start = relay.indexOf('async function mobileHeartbeat(');
+  const end = relay.indexOf('async function mobileSettings(', start);
+  const fn = relay.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(fn, /authenticatedSession\(req\)/);
+  assert.match(fn, /receivedAt/);
+  assert.match(relay, /req\.method === "POST" && requestUrl\.pathname\.endsWith\("\/api\/mobile\/heartbeat"\)/);
+  const authStart = relay.indexOf('async function authenticatedSession(');
+  const authEnd = relay.indexOf('async function appendEvent(', authStart);
+  const auth = relay.slice(authStart, authEnd);
+  assert.match(auth, /last_seen_at:new Date\(\)\.toISOString\(\)/);
+  assert.match(auth, /device\?\.status!==\\"approved\\"[\s\S]*?last_seen_at/);
+});
