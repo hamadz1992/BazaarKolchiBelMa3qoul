@@ -168,6 +168,15 @@ export function normalizeRelayOperation(event) {
       }))
     }};
   }
+  if (entityType === 'settings') {
+    if (event.event_type === 'settings.store.updated') {
+      return { entityType: 'settings_update', payload: { section: 'store', store: p.store || {} } };
+    }
+    if (event.event_type === 'settings.stagnant.updated') {
+      return { entityType: 'settings_update', payload: { section: 'stagnant', stagnant: p.stagnant || {} } };
+    }
+    throw Object.assign(new Error('Unsupported cloud relay settings event.'), { statusCode: 400 });
+  }
   if (entityType === 'expense') {
     const expense = p.expense || {};
     return { entityType, payload: {
@@ -231,7 +240,8 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
       }
       const entityType = String(event.entity_type || '');
       const requiredPermission = event.event_type === 'product.updated' ? 'products.update'
-        : event.event_type === 'customer.updated' ? 'customers.update' : SYNC_PERMISSIONS[entityType];
+        : event.event_type === 'customer.updated' ? 'customers.update'
+        : entityType === 'settings' ? 'settings.manage' : SYNC_PERMISSIONS[entityType];
       const userId = String(event.actor_user_id || '');
       if (!requiredPermission || !userId || !event.device_id || !event.operation_id) {
         throw new Error('Cloud relay event is missing its actor or operation identity.');
