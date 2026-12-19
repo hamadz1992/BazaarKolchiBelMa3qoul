@@ -520,7 +520,7 @@ async function pullEvents(body: Record<string, unknown>, req: Request) {
     .select("payload").eq("store_id", session.store_id).maybeSingle();
   const relaySnapshot = (snapshotRow?.payload as Record<string, unknown> | null)?.relaySnapshot as Record<string, unknown> | undefined;
   const cursorBaseSequence = Number(relaySnapshot?.sequence);
-  if (snapshotError || relaySnapshot?.complete !== true || !Number.isSafeInteger(cursorBaseSequence) || cursorBaseSequence < 0) {
+  if (snapshotError || relaySnapshot?.version !== 1 || relaySnapshot?.complete !== true || String(relaySnapshot?.storeId || "") !== String(session.store_id) || !Number.isSafeInteger(cursorBaseSequence) || cursorBaseSequence < 0) {
     return json(503, { ok: false, error: "تعذر تحديد حد لقطة المزامنة الآمن." });
   }
   const permissions = [...(session.permissions as string[])].sort();
