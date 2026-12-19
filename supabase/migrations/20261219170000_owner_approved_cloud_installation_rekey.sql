@@ -155,8 +155,7 @@ BEGIN
     AND store_id = p_store_id
     AND owner_source_user_id = p_owner_source_user_id
     AND used_at IS NULL
-    AND expires_at > now()
-  FOR UPDATE;
+    AND expires_at > now();
   IF NOT FOUND THEN RETURN 'invalid_or_expired'; END IF;
 
   PERFORM 1
@@ -167,6 +166,15 @@ BEGIN
     AND status = 'active'
   FOR UPDATE;
   IF NOT FOUND THEN RETURN 'identity_mismatch'; END IF;
+
+  SELECT * INTO v_request
+  FROM public.cloud_installation_rekey_requests
+  WHERE id = v_request.id
+    AND code_hash = p_code_hash
+    AND used_at IS NULL
+    AND expires_at > now()
+  FOR UPDATE;
+  IF NOT FOUND THEN RETURN 'invalid_or_expired'; END IF;
 
   PERFORM 1
   FROM public.cloud_devices
