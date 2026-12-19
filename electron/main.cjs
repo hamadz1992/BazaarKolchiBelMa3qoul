@@ -483,10 +483,6 @@ async function startApiServer() {
   )
 };
     const nodePath = app.isPackaged ? path.join(process.resourcesPath, 'node', 'node.exe') : process.execPath;
-    // Desktop startup must never apply database migrations automatically.
-    // Schema changes are handled separately with explicit operator approval.
-    if (await checkLocalApi()) return;
-
     const apiLogPath = path.join(app.getPath('userData'), 'api-startup.log');
 
     function writeApiLog(message) {
@@ -525,6 +521,13 @@ async function startApiServer() {
       const detail = [error?.message, error?.stdout, error?.stderr].filter(Boolean).join('\n').slice(0, 6000);
       writeApiLog(`[DB MIGRATION FAILED] ${detail}`);
       throw new Error('تعذر إكمال تحديثات قاعدة البيانات المحلية 038-044. لم يتم تشغيل API لتجنب أخطاء المزامنة.');
+    }
+
+    // Migrations must run even when an API process is already listening on the
+    // local port; otherwise a healthy-but-stale API bypasses the schema upgrade.
+    if (await checkLocalApi()) {
+      writeApiLog('Existing local API is healthy; database forward migrations completed before reusing it.');
+      return;
     }
 
     apiProcess = spawn(nodePath, [script], {
