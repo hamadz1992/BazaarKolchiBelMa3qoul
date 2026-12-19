@@ -1144,7 +1144,7 @@ async function requestInstallationRekey(req: Request) {
     p_installation_id: installationId,
     p_owner_source_user_id: ownerId,
     p_secret_ciphertext: encryptInstallationSecret(installationSecret),
-    p_code_hash: digest("rekey:" + code),
+    p_code_hash: createHmac("sha256", serviceKey).update("rekey:" + code, "utf8").digest("hex"),
     p_requester_ip_hash: digest(requestIp(req) + ":" + serviceKey),
     p_expires_at: expiresAt
   });
@@ -1165,7 +1165,7 @@ async function approveInstallationRekey(req: Request) {
   const code = String(body.code || "").replace(/\D/g, "");
   if (!/^\d{8}$/.test(code)) return json(400, { ok: false, error: "أدخل الرمز المكوّن من 8 أرقام." });
   const { data, error } = await db.rpc("approve_cloud_installation_rekey", {
-    p_code_hash: digest("rekey:" + code),
+    p_code_hash: createHmac("sha256", serviceKey).update("rekey:" + code, "utf8").digest("hex"),
     p_store_id: String(session.store_id),
     p_owner_source_user_id: String(session.accountId),
     p_device_id: String(session.device_id),
