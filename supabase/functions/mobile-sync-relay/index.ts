@@ -445,11 +445,61 @@ async function authenticatedSession(req: Request) {
   const {data:session}=await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id").eq("access_token_hash",digest(token)).is("revoked_at",null).gt("expires_at",new Date().toISOString()).maybeSingle();if(!session)return null;
   const {data:device}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();if(device?.status!=="approved"||String(device.source_user_id)!==String(session.source_user_id))return null;
   const {data:account}=await db.from("cloud_accounts").select("active,permissions,roles,username,display_name").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();if(!account?.active)return null;
+  const {data:permissionOverride,error:permissionOverrideError}=await db.from("cloud_user_permissions").select("permissions").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();
+  if(permissionOverrideError){console.error("[mobile-sync-relay] user permission lookup failed");return null;}
+  const effectivePermissions=permissionOverride?permissionOverride.permissions:(account.permissions||[]);
   // Activity signal for the desktop watchdog: every authenticated request from an approved,
   // active device refreshes its last-seen time. Failures here must never break the request.
   const {error:touchError}=await db.from("cloud_devices").update({last_seen_at:new Date().toISOString()}).eq("store_id",session.store_id).eq("device_id",session.device_id).eq("source_user_id",session.source_user_id).eq("status","approved");
   if(touchError)console.error("[mobile-sync-relay] last-seen update failed");
-  return{...session,accountId:session.source_user_id,permissions:account.permissions||[],roles:account.roles||[],username:account.username,displayName:account.display_name};
+  return{...session,accountId:session.source_user_id,permissions:effectivePermissions||[],roles:account.roles||[],username:account.username,displayName:account.display_name};
+}
+async function mobilePermissionDenied(req: Request, permission: string) {
+  const session=await authenticatedSession(req);
+  if(!session)return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  return (session.permissions as string[]).includes(permission)?null:json(403,{ok:false,error:"لا تملك صلاحية الوصول إلى هذا القسم."});
+}
+async function isStoreManager(session: Record<string, any>) {
+  if ((session.roles || []).includes("مدير")) return true;
+  const {data:store,error}=await db.from("cloud_stores").select("owner_source_user_id").eq("store_id",session.store_id).maybeSingle();
+  return !error && String(store?.owner_source_user_id||"")===String(session.accountId);
+}
+async function mobilePermissionCatalog(req: Request) {
+  const session=await authenticatedSession(req);if(!session)return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  const {data,error}=await db.from("permissions").select("code,description").order("code");
+  if(error)return json(503,{ok:false,error:"تعذر تحميل قائمة الصلاحيات."});
+  return json(200,{ok:true,data:data||[]});
+}
+async function mobileUsers(req: Request) {
+  const session=await authenticatedSession(req);if(!session)return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  const manager=await isStoreManager(session);
+  let query=db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions").eq("store_id",session.store_id).order("display_name");
+  if(!manager)query=query.eq("source_user_id",session.accountId);
+  const {data:accounts,error}=await query;
+  if(error)return json(503,{ok:false,error:"تعذر تحميل المستخدمين."});
+  const ids=(accounts||[]).map((a:Record<string,unknown>)=>String(a.source_user_id));
+  let overrides:any[]=[];
+  if(ids.length){const result=await db.from("cloud_user_permissions").select("source_user_id,permissions").eq("store_id",session.store_id).in("source_user_id",ids);if(result.error)return json(503,{ok:false,error:"تعذر تحميل صلاحيات المستخدمين."});overrides=result.data||[];}
+  const byId=new Map(overrides.map((x:Record<string,unknown>)=>[String(x.source_user_id),x.permissions]));
+  const {data:store}=await db.from("cloud_stores").select("owner_source_user_id").eq("store_id",session.store_id).maybeSingle();
+  return json(200,{ok:true,data:(accounts||[]).map((a:Record<string,any>)=>({id:a.source_user_id,name:a.display_name||a.username,username:a.username,roles:a.roles||[],active:a.active===true,permissions:byId.has(String(a.source_user_id))?byId.get(String(a.source_user_id)):a.permissions||[],isStoreOwner:String(store?.owner_source_user_id||"")===String(a.source_user_id)}))});
+}
+async function saveMobileUserPermissions(req: Request,userId: string) {
+  const session=await authenticatedSession(req);if(!session)return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  if(!await isStoreManager(session))return json(403,{ok:false,error:"إدارة صلاحيات المستخدمين متاحة للمدير فقط."});
+  const {data:store}=await db.from("cloud_stores").select("owner_source_user_id").eq("store_id",session.store_id).maybeSingle();
+  if(String(store?.owner_source_user_id||"")===userId)return json(403,{ok:false,error:"لا يمكن تغيير صلاحيات مالك المتجر."});
+  let body:Record<string,unknown>;try{body=await req.json();}catch{return json(400,{ok:false,error:"بيانات الصلاحيات غير صالحة."});}
+  const permissions=Array.isArray(body.permissions)?[...new Set(body.permissions.map(String))]:null;
+  if(!permissions||permissions.length>100||permissions.some((p:string)=>p.length>120))return json(400,{ok:false,error:"قائمة الصلاحيات غير صالحة."});
+  const {data:target,error:targetError}=await db.from("cloud_accounts").select("source_user_id").eq("store_id",session.store_id).eq("source_user_id",userId).maybeSingle();
+  if(targetError||!target)return json(404,{ok:false,error:"المستخدم غير موجود في هذا المتجر."});
+  const {data:known,error:knownError}=await db.from("permissions").select("code").in("code",permissions);
+  if(knownError)return json(503,{ok:false,error:"تعذر التحقق من رموز الصلاحيات."});
+  if((known||[]).length!==permissions.length)return json(400,{ok:false,error:"تحتوي القائمة على صلاحية غير معروفة."});
+  const {error}=await db.from("cloud_user_permissions").upsert({store_id:session.store_id,source_user_id:userId,permissions,updated_by:session.accountId,updated_at:new Date().toISOString()},{onConflict:"store_id,source_user_id"});
+  if(error)return json(503,{ok:false,error:"تعذر حفظ صلاحيات المستخدم."});
+  return json(200,{ok:true,data:{userId,permissions}});
 }
 async function appendEvent(body: Record<string, unknown>, req: Request) {
   const session = await authenticatedSession(req);
@@ -1348,11 +1398,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/installation-rekey/request")) return await requestInstallationRekey(req);
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/installation-rekey/approve")) return await approveInstallationRekey(req);
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/heartbeat")) return await mobileHeartbeat(req);
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/permissions")) return await mobilePermissionCatalog(req);
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/users")) return await mobileUsers(req);
+  const userPermissionsMatch=requestUrl.pathname.match(/\/api\/users\/([0-9a-f-]{36})\/permissions$/i);
+  if (req.method === "POST" && userPermissionsMatch) return await saveMobileUserPermissions(req,userPermissionsMatch[1]);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
-  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/settings")) return await mobileSettings(req);
-  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/suppliers")) return await mobileSuppliers(req);
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/settings")) { const denied=await mobilePermissionDenied(req,"settings.manage"); if(denied)return denied; return await mobileSettings(req); }
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/suppliers")) { const denied=await mobilePermissionDenied(req,"expenses.view"); if(denied)return denied; return await mobileSuppliers(req); }
   const supplierLedgerMatch = requestUrl.pathname.match(/\/api\/suppliers\/([0-9a-f-]{36})\/ledger$/i);
-  if (req.method === "GET" && supplierLedgerMatch) return await mobileSupplierLedger(req,supplierLedgerMatch[1]);
+  if (req.method === "GET" && supplierLedgerMatch) { const denied=await mobilePermissionDenied(req,"expenses.view"); if(denied)return denied; return await mobileSupplierLedger(req,supplierLedgerMatch[1]); }
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/suppliers")) {
     let body: Record<string,unknown>; try { body=await req.json(); } catch { return json(400,{ok:false,error:"بيانات المورد غير صالحة."}); }
     return await appendSupplierOperation(req,"supplier","supplier.created",body);
@@ -1366,7 +1420,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const reportRoutes = ["/api/reports/dashboard", "/api/reports/top-products", "/api/reports/daily-sales", "/api/reports/expense-summary", "/api/reports/debtors", "/api/reports/stagnant-products"];
   if (req.method === "GET" && reportRoutes.some(route => requestUrl.pathname.endsWith(route))) {
     const route = reportRoutes.find(candidate => requestUrl.pathname.endsWith(candidate))!;
-    return await mobileReport(req, route);
+    const denied=await mobilePermissionDenied(req,"reports.view"); if(denied)return denied; return await mobileReport(req, route);
   }
   if (req.method !== "POST") return json(405, { ok: false, error: "Method not allowed" });
   if (!supabaseUrl || !serviceKey) return json(503, { ok: false, error: "Cloud backend is not configured." });
