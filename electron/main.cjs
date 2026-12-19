@@ -507,15 +507,15 @@ async function startApiServer() {
     writeApiLog(`API root: ${apiRoot}`);
     writeApiLog(`Packaged: ${app.isPackaged}`);
 
-    // Apply only the additive cloud-installation identity migration required by this build.
-    // General desktop startup migrations remain disabled; no other schema versions are run here.
-    const cloudIdentityMigration = path.join(apiRoot, 'server', 'ensure-cloud-store-identity.mjs');
+    // Apply only the known forward migration sequence 038-044.
+    // Retired versions 034-037 stay untouched; older migrations are never replayed.
+    const forwardMigration = path.join(apiRoot, 'server', 'ensure-cloud-store-identity.mjs');
     try {
-      const migrationOutput = execFileSync(nodePath, [cloudIdentityMigration], {
+      const migrationOutput = execFileSync(nodePath, [forwardMigration], {
         cwd: apiRoot,
         env,
         encoding: 'utf8',
-        timeout: 30000,
+        timeout: 180000,
         windowsHide: true
       });
       if (migrationOutput && migrationOutput.trim()) {
@@ -524,7 +524,7 @@ async function startApiServer() {
     } catch (error) {
       const detail = [error?.message, error?.stdout, error?.stderr].filter(Boolean).join('\n').slice(0, 6000);
       writeApiLog(`[DB MIGRATION FAILED] ${detail}`);
-      throw new Error('تعذر تجهيز هوية تثبيت السحابة في قاعدة البيانات المحلية. لم يتم تشغيل API لتجنب أخطاء المزامنة.');
+      throw new Error('تعذر إكمال تحديثات قاعدة البيانات المحلية 038-044. لم يتم تشغيل API لتجنب أخطاء المزامنة.');
     }
 
     apiProcess = spawn(nodePath, [script], {
