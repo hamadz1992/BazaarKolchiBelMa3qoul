@@ -2635,3 +2635,44 @@ height: 700px !important;
 .posSearchResult:has(.posSearchResultOut)::before {
   background: #e57373 !important;
 }
+
+/* POS favorites: show vertical navigation only after the 44th product */
+.posView .posFavoritesSection {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+.posView .posFavoritesGrid {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-auto-rows: 55px !important;
+  grid-template-rows: none !important;
+  align-content: start !important;
+  overflow-x: hidden !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none !important;
+}
+.posView .posFavoritesGrid::-webkit-scrollbar {
+  width: 0 !important;
+}
+.posView .posFavoritesGrid:has(.posFavoriteCard:nth-child(45)) {
+  overflow-y: auto !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #7e22ce #eee5ff !important;
+  padding-inline-end: 5px !important;
+}
+.posView .posFavoritesGrid:has(.posFavoriteCard:nth-child(45))::-webkit-scrollbar {
+  width: 9px !important;
+}
+.posView .posFavoritesGrid:has(.posFavoriteCard:nth-child(45))::-webkit-scrollbar-track {
+  background: #eee5ff !important;
+  border-radius: 8px !important;
+}
+.posView .posFavoritesGrid:has(.posFavoriteCard:nth-child(45))::-webkit-scrollbar-thumb {
+  background: #7e22ce !important;
+  border-radius: 8px !important;
+}
