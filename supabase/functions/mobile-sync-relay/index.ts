@@ -1168,12 +1168,14 @@ async function approveInstallationRekey(req: Request) {
     p_code_hash: digest("rekey:" + code),
     p_store_id: String(session.store_id),
     p_owner_source_user_id: String(session.accountId),
-    p_device_id: String(session.device_id)
+    p_device_id: String(session.device_id),
+    p_approver_ip_hash: digest(requestIp(req) + ":" + serviceKey)
   });
   if (error) {
     console.error("[cloud-sync] installation rekey approval failed", { code: String(error.code || "").slice(0, 40) });
     return json(503, { ok: false, error: "تعذر اعتماد تثبيت Windows." });
   }
+  if (data === "rate_limited") return json(429, { ok: false, error: "محاولات الموافقة كثيرة. حاول لاحقاً." });
   if (data === "not_owner_device") return json(403, { ok: false, error: "الموافقة متاحة من هاتف مالك المتجر المعتمد فقط." });
   if (data === "credential_missing") return json(409, { ok: false, error: "اعتماد تثبيت Windows غير موجود أو ملغى." });
   if (data !== "approved") return json(409, { ok: false, error: "الرمز غير صالح أو منتهي أو لا يخص هذا المتجر." });
