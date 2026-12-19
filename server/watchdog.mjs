@@ -1,6 +1,7 @@
 import { query } from './db.mjs';
 import { createWatchdogState, evaluateChecks, evaluatePhone, isWithinHours } from './watchdog-core.mjs';
 import { sendTelegramAlert, alertConfig } from './telegram-alert.mjs';
+import { getPhoneLastSeenAt } from './cloud-account-sync.mjs';
 
 const num = (v, d) => (Number.isFinite(Number(v)) && String(v).trim() !== '' ? Number(v) : d);
 
@@ -25,11 +26,9 @@ async function checkCloud() {
   } catch { return { key: 'cloud', label: 'السحابة', ok: false, critical: false, text: 'تعذر الوصول إلى السحابة. تحقق من الإنترنت' }; }
 }
 
+// Phone activity comes from the cloud device record (last authenticated request), not from local sync events.
 async function lastPhoneSync() {
-  try {
-    const { rows } = await query(`SELECT MAX(created_at) AS last FROM sync_events WHERE status = 'applied'`);
-    return rows[0]?.last ? new Date(rows[0].last).getTime() : null;
-  } catch { return null; }
+  try { return await getPhoneLastSeenAt(); } catch { return null; }
 }
 
 export function startWatchdog({ port = 8787, env = process.env } = {}) {

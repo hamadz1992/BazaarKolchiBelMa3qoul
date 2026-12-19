@@ -1,3 +1,4 @@
+import { latestPhoneSeenAt } from './watchdog-core.mjs';
 import crypto from 'node:crypto';
 import { query, withTransaction } from './db.mjs';
 import { listProducts } from './products.mjs';
@@ -583,4 +584,14 @@ export async function createCloudPairing(ownerUserId, { sourceUserId } = {}) {
   if (identity.registrationState !== 'registered') throw Object.assign(new Error('يجب تسجيل المتجر سحابياً أولاً.'), { statusCode: 409 });
   if (!/^[0-9a-f-]{36}$/i.test(String(sourceUserId || ''))) throw Object.assign(new Error('اختر مستخدماً للربط.'), { statusCode: 400 });
   return signedCloudRequest('create_pairing', { ownerSourceUserId: identity.ownerSourceUserId, sourceUserId: String(sourceUserId) });
+}
+
+// Last time an approved Android phone made an authenticated request to the cloud relay.
+// Returns null when the cloud is not registered or unreachable, so the watchdog stays silent.
+export async function getPhoneLastSeenAt() {
+  const identity = await readLocalStoreIdentity();
+  if (identity.registrationState !== 'registered') return null;
+  const result = await signedCloudRequest('list_devices', { ownerSourceUserId: identity.ownerSourceUserId });
+  const devices = result?.devices ?? result?.data?.devices ?? result?.data ?? [];
+  return latestPhoneSeenAt(devices);
 }

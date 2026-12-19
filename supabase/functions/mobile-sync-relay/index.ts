@@ -431,6 +431,10 @@ async function authenticatedSession(req: Request) {
   const {data:session}=await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id").eq("access_token_hash",digest(token)).is("revoked_at",null).gt("expires_at",new Date().toISOString()).maybeSingle();if(!session)return null;
   const {data:device}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();if(device?.status!=="approved"||String(device.source_user_id)!==String(session.source_user_id))return null;
   const {data:account}=await db.from("cloud_accounts").select("active,permissions,roles,username,display_name").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();if(!account?.active)return null;
+  // Activity signal for the desktop watchdog: every authenticated request from an approved,
+  // active device refreshes its last-seen time. Failures here must never break the request.
+  const {error:touchError}=await db.from("cloud_devices").update({last_seen_at:new Date().toISOString()}).eq("store_id",session.store_id).eq("device_id",session.device_id).eq("source_user_id",session.source_user_id).eq("status","approved");
+  if(touchError)console.error("[mobile-sync-relay] last-seen update failed");
   return{...session,accountId:session.source_user_id,permissions:account.permissions||[],roles:account.roles||[],username:account.username,displayName:account.display_name};
 }
 async function appendEvent(body: Record<string, unknown>, req: Request) {
