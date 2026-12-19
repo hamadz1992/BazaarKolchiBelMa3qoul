@@ -1977,3 +1977,10 @@ z-index:1000001 !important;
   filter: brightness(.97) !important;
   box-shadow: 0 3px 10px rgba(15, 23, 42, .12) !important;
 }
+
+
+/* Narrower clear-cart confirmation dialog only */
+.posView .cancelConfirmModal:has(#clearCartConfirmTitle) {
+  width: min(360px, 88vw) !important;
+  max-width: 360px !important;
+}
