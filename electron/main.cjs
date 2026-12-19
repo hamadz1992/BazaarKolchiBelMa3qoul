@@ -507,6 +507,26 @@ async function startApiServer() {
     writeApiLog(`API root: ${apiRoot}`);
     writeApiLog(`Packaged: ${app.isPackaged}`);
 
+    // Apply only the additive cloud-installation identity migration required by this build.
+    // General desktop startup migrations remain disabled; no other schema versions are run here.
+    const cloudIdentityMigration = path.join(apiRoot, 'server', 'ensure-cloud-store-identity.mjs');
+    try {
+      const migrationOutput = execFileSync(nodePath, [cloudIdentityMigration], {
+        cwd: apiRoot,
+        env,
+        encoding: 'utf8',
+        timeout: 30000,
+        windowsHide: true
+      });
+      if (migrationOutput && migrationOutput.trim()) {
+        writeApiLog(`[DB MIGRATION] ${migrationOutput.trim()}`);
+      }
+    } catch (error) {
+      const detail = [error?.message, error?.stdout, error?.stderr].filter(Boolean).join('\n').slice(0, 6000);
+      writeApiLog(`[DB MIGRATION FAILED] ${detail}`);
+      throw new Error('تعذر تجهيز هوية تثبيت السحابة في قاعدة البيانات المحلية. لم يتم تشغيل API لتجنب أخطاء المزامنة.');
+    }
+
     apiProcess = spawn(nodePath, [script], {
       cwd: apiRoot,
       env,
