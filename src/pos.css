@@ -2783,3 +2783,17 @@ height: 700px !important;
   justify-content: space-between !important;
   text-align: right !important;
 }
+
+
+/* Reduce vertical whitespace between POS search result products */
+.posView .posSalesArea > .posProductResults {
+  grid-auto-rows: 32px !important;
+  row-gap: 2px !important;
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+.posView .posSalesArea > .posProductResults > .posSearchResult {
+  min-height: 32px !important;
+  height: 32px !important;
+  margin: 0 !important;
+}
