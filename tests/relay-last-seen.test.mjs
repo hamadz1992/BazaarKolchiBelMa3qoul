@@ -42,5 +42,5 @@ test('mobile heartbeat endpoint requires an approved authenticated session and u
   const authEnd = relay.indexOf('async function appendEvent(', authStart);
   const auth = relay.slice(authStart, authEnd);
   assert.match(auth, /last_seen_at:new Date\(\)\.toISOString\(\)/);
-  assert.match(auth, /device\?\.status!==\\"approved\\"[\s\S]*?last_seen_at/);
+  assert.match(auth, /device\?\.status!=="approved"[\s\S]*?last_seen_at/);
 });
