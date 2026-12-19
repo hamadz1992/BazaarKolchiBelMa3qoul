@@ -43,7 +43,7 @@ export function evaluatePhone(state, { lastPhoneSyncAt, now, silenceMs, inActive
   const silent = now - lastPhoneSyncAt > silenceMs;
   if (silent && inActiveHours && !state.phoneSilent) {
     next.phoneSilent = true;
-    alerts.push({ type: 'phone_silent', key: 'phone', critical: false, text: `لم تصل أي مزامنة من الهاتف منذ ${formatDuration(now - lastPhoneSyncAt)}` });
+    alerts.push({ type: 'phone_silent', key: 'phone', critical: false, text: `لم يتصل الهاتف بالسحابة منذ ${formatDuration(now - lastPhoneSyncAt)}. قد يتأخر الاتصال بسبب جدولة المهام وتوفير الطاقة في Android، لذلك لا يُعد هذا التأخر دليلاً قاطعاً على تعطل الهاتف.` });
   } else if (!silent && state.phoneSilent) {
     next.phoneSilent = false;
     alerts.push({ type: 'phone_back', key: 'phone', critical: false, text: 'عادت المزامنة مع الهاتف' });
