@@ -2676,3 +2676,41 @@ height: 700px !important;
   background: #7e22ce !important;
   border-radius: 8px !important;
 }
+
+
+/* POS search results: single-column list with a vertical side scrollbar */
+.posView .posSalesArea > .posProductResults {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-auto-flow: row !important;
+  grid-auto-rows: minmax(46px, auto) !important;
+  gap: 6px !important;
+  max-height: min(42vh, 360px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  direction: rtl !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #7e22ce #eee5ff !important;
+  padding-inline-end: 7px !important;
+}
+.posView .posSalesArea > .posProductResults::-webkit-scrollbar {
+  width: 9px !important;
+}
+.posView .posSalesArea > .posProductResults::-webkit-scrollbar-track {
+  background: #eee5ff !important;
+  border-radius: 8px !important;
+}
+.posView .posSalesArea > .posProductResults::-webkit-scrollbar-thumb {
+  background: #7e22ce !important;
+  border-radius: 8px !important;
+}
+.posView .posSalesArea > .posProductResults > .posSearchResult {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 46px !important;
+  height: auto !important;
+  flex-direction: row-reverse !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  text-align: right !important;
+}
