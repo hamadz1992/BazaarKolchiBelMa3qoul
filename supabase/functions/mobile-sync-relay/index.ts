@@ -1111,6 +1111,13 @@ async function appendSupplierOperation(req: Request, entityType: string, eventTy
   if (error) return json(409,{ok:false,error:"تعذر إرسال عملية المورد للمزامنة.",code:error.message.includes("BOOTSTRAP_BARRIER_ACTIVE")?"BOOTSTRAP_BARRIER_ACTIVE":"SYNC_REJECTED"});
   return json(202,{ok:true,data:{queued:true,event:Array.isArray(data)?data[0]:data}});
 }
+async function mobileHeartbeat(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة أو اعتماد الجهاز غير صالح." });
+  // authenticatedSession refreshes last_seen_at only after validating the approved device and active account.
+  return json(200, { ok: true, data: { receivedAt: new Date().toISOString() } });
+}
+
 async function mobileSettings(req: Request) {
   const session = await authenticatedSession(req);
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
@@ -1267,6 +1274,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const requestUrl = new URL(req.url);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, service: "bazaar-cloud", data: { service: "bazaar-cloud", database: "supabase" } });
+  if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/heartbeat")) return await mobileHeartbeat(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/settings")) return await mobileSettings(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/suppliers")) return await mobileSuppliers(req);
