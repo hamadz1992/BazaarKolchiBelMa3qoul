@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import 'dotenv/config';
 
@@ -46,26 +45,34 @@ try {
     throw new Error('Migration 043 مسجل لكن جدول cloud_store_identity غير موجود؛ يلزم فحص يدوي.');
   }
 
-  await client.query('BEGIN');
-  try {
-    // Idempotent migration 043 only. Other pending migrations are intentionally untouched.
-    await client.query(migrationSql);
-    await client.query(
-      "INSERT INTO public.schema_migrations(version) VALUES ('043') ON CONFLICT (version) DO NOTHING"
-    );
-    const identity = await client.query(
-      'SELECT installation_id FROM public.cloud_store_identity WHERE singleton = TRUE LIMIT 1'
-    );
-    if (!identity.rows[0]?.installation_id) {
-      throw new Error('لم يتم إنشاء سجل هوية التثبيت بعد تطبيق Migration 043.');
+  const existingIdentity = state.has_identity
+    ? await client.query(
+        'SELECT installation_id FROM public.cloud_store_identity WHERE singleton = TRUE LIMIT 1'
+      )
+    : { rows: [] };
+
+  if (recorded.rowCount && existingIdentity.rows[0]?.installation_id) {
+    console.log('Cloud installation identity 043 is already ready.');
+  } else {
+    await client.query('BEGIN');
+    try {
+      // Idempotent migration 043 only. Other pending migrations are intentionally untouched.
+      await client.query(migrationSql);
+      await client.query(
+        "INSERT INTO public.schema_migrations(version) VALUES ('043') ON CONFLICT (version) DO NOTHING"
+      );
+      const identity = await client.query(
+        'SELECT installation_id FROM public.cloud_store_identity WHERE singleton = TRUE LIMIT 1'
+      );
+      if (!identity.rows[0]?.installation_id) {
+        throw new Error('لم يتم إنشاء سجل هوية التثبيت بعد تطبيق Migration 043.');
+      }
+      await client.query('COMMIT');
+      console.log('Cloud installation identity migration 043 applied successfully.');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
     }
-    await client.query('COMMIT');
-    console.log(recorded.rowCount
-      ? 'Cloud installation identity 043 verified.'
-      : 'Cloud installation identity migration 043 applied successfully.');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
   }
 } finally {
   await client.end();
