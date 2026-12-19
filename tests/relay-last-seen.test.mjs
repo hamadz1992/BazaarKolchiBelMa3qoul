@@ -44,3 +44,28 @@ test('mobile heartbeat endpoint requires an approved authenticated session and u
   assert.match(auth, /last_seen_at:new Date\(\)\.toISOString\(\)/);
   assert.match(auth, /device\?\.status!=="approved"[\s\S]*?last_seen_at/);
 });
+
+
+test('Windows installation rekey is approved by the owner device and changes only its encrypted credential', () => {
+  const migration = readFileSync(new URL('../supabase/migrations/20261219170000_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
+  const start = migration.indexOf('CREATE OR REPLACE FUNCTION public.approve_cloud_installation_rekey(');
+  const end = migration.indexOf('\n$$;', start);
+  const approval = migration.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(approval, /cloud_stores[\s\S]*owner_source_user_id = p_owner_source_user_id[\s\S]*status = 'active'/);
+  assert.match(approval, /cloud_devices[\s\S]*source_user_id = p_owner_source_user_id[\s\S]*status = 'approved'/);
+  assert.match(approval, /UPDATE public\.cloud_installation_credentials\s+SET secret_ciphertext = v_request\.secret_ciphertext/);
+  assert.doesNotMatch(approval, /UPDATE public\.cloud_sessions|UPDATE public\.cloud_devices|UPDATE public\.cloud_stores|UPDATE public\.cloud_store_snapshots|UPDATE public\.cloud_store_sync_state/);
+  assert.match(migration, /approve_cloud_installation_rekey\(text, uuid, uuid, text, text\) TO service_role/);
+  assert.match(relay, /async function approveInstallationRekey\(req: Request\)[\s\S]*?authenticatedSession\(req\)[\s\S]*?approve_cloud_installation_rekey/);
+  assert.match(relay, /installation-rekey\/request/);
+});
+
+test('rekey request is owner-gated on desktop and requires an eight-digit approval code on mobile', () => {
+  const desktop = readFileSync(new URL('../server/cloud-account-sync.mjs', import.meta.url), 'utf8');
+  const mobileHtml = readFileSync(new URL('../../BazaarKolchiMobile/app/src/main/assets/mobile/index.html', import.meta.url), 'utf8');
+  const mobileJs = readFileSync(new URL('../../BazaarKolchiMobile/app/src/main/assets/mobile/mobile.js', import.meta.url), 'utf8');
+  assert.match(desktop, /requestCloudInstallationRekey[\s\S]*ownerUserId[\s\S]*identity\.ownerSourceUserId[\s\S]*installationSecret/);
+  assert.match(mobileHtml, /cloudRekeyCode[\s\S]*maxlength="8"/);
+  assert.match(mobileJs, /approveCloudInstallationRekey[\s\S]*\/mobile\/installation-rekey\/approve/);
+});
