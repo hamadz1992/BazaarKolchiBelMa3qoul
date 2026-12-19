@@ -454,6 +454,11 @@ async function authenticatedSession(req: Request) {
   if(touchError)console.error("[mobile-sync-relay] last-seen update failed");
   return{...session,accountId:session.source_user_id,permissions:effectivePermissions||[],roles:account.roles||[],username:account.username,displayName:account.display_name};
 }
+async function mobilePermissionDenied(req: Request, permission: string) {
+  const session=await authenticatedSession(req);
+  if(!session)return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  return (session.permissions as string[]).includes(permission)?null:json(403,{ok:false,error:"لا تملك صلاحية الوصول إلى هذا القسم."});
+}
 async function isStoreManager(session: Record<string, any>) {
   if ((session.roles || []).includes("مدير")) return true;
   const {data:store,error}=await db.from("cloud_stores").select("owner_source_user_id").eq("store_id",session.store_id).maybeSingle();
@@ -1395,13 +1400,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/heartbeat")) return await mobileHeartbeat(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/permissions")) return await mobilePermissionCatalog(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/users")) return await mobileUsers(req);
-  const userPermissionsMatch=requestUrl.pathname.match(/\\/api\\/users\\/([0-9a-f-]{36})\\/permissions$/i);
+  const userPermissionsMatch=requestUrl.pathname.match(/\/api\/users\/([0-9a-f-]{36})\/permissions$/i);
   if (req.method === "POST" && userPermissionsMatch) return await saveMobileUserPermissions(req,userPermissionsMatch[1]);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
-  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/settings")) return await mobileSettings(req);
-  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/suppliers")) return await mobileSuppliers(req);
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/settings")) { const denied=await mobilePermissionDenied(req,"settings.manage"); if(denied)return denied; return await mobileSettings(req); }
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/suppliers")) { const denied=await mobilePermissionDenied(req,"expenses.view"); if(denied)return denied; return await mobileSuppliers(req); }
   const supplierLedgerMatch = requestUrl.pathname.match(/\/api\/suppliers\/([0-9a-f-]{36})\/ledger$/i);
-  if (req.method === "GET" && supplierLedgerMatch) return await mobileSupplierLedger(req,supplierLedgerMatch[1]);
+  if (req.method === "GET" && supplierLedgerMatch) { const denied=await mobilePermissionDenied(req,"expenses.view"); if(denied)return denied; return await mobileSupplierLedger(req,supplierLedgerMatch[1]); }
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/suppliers")) {
     let body: Record<string,unknown>; try { body=await req.json(); } catch { return json(400,{ok:false,error:"بيانات المورد غير صالحة."}); }
     return await appendSupplierOperation(req,"supplier","supplier.created",body);
@@ -1415,7 +1420,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const reportRoutes = ["/api/reports/dashboard", "/api/reports/top-products", "/api/reports/daily-sales", "/api/reports/expense-summary", "/api/reports/debtors", "/api/reports/stagnant-products"];
   if (req.method === "GET" && reportRoutes.some(route => requestUrl.pathname.endsWith(route))) {
     const route = reportRoutes.find(candidate => requestUrl.pathname.endsWith(candidate))!;
-    return await mobileReport(req, route);
+    const denied=await mobilePermissionDenied(req,"reports.view"); if(denied)return denied; return await mobileReport(req, route);
   }
   if (req.method !== "POST") return json(405, { ok: false, error: "Method not allowed" });
   if (!supabaseUrl || !serviceKey) return json(503, { ok: false, error: "Cloud backend is not configured." });
