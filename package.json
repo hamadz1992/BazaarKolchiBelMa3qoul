@@ -138,5 +138,8 @@
     },
     "overrides": {
         "tar": "8.1.8"
+    },
+    "engines": {
+        "node": ">=22"
     }
 }
