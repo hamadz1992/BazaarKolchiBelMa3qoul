@@ -497,11 +497,11 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
     const row = (entityType === "supplier_debt" ? payload.debt : payload.payment) as Record<string, unknown> | undefined;
     validPayload = String(row?.id || "") === entityId && Boolean(payload.supplierId) &&
       Number.isFinite(Number(row?.amount)) && Number(row?.amount) > 0;
-  } else if (entityType === "settings" && entityId === "store-settings" && type === "settings.store.updated") {
+  } else if (entityType === "settings" && entityId === "" && type === "settings.store.updated") {
     const store = (payload.store && typeof payload.store === "object" ? payload.store : {}) as Record<string, unknown>;
     const fields = ["shopName", "phone", "address", "currency", "invoiceFooter"];
     validPayload = fields.every(field => typeof store[field] === "string" && String(store[field]).length <= (field === "address" || field === "invoiceFooter" ? 1000 : 200));
-  } else if (entityType === "settings" && entityId === "store-settings" && type === "settings.stagnant.updated") {
+  } else if (entityType === "settings" && entityId === "" && type === "settings.stagnant.updated") {
     const stagnant = (payload.stagnant && typeof payload.stagnant === "object" ? payload.stagnant : {}) as Record<string, unknown>;
     const inRange = (value: unknown, min: number, max: number) => Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
     validPayload = inRange(stagnant.days, 30, 3650) && inRange(stagnant.minProfitPercent, 0, 100) &&
