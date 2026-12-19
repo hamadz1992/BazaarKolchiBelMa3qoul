@@ -2874,8 +2874,9 @@ height: 700px !important;
 }
 
 
-/* Reduce only the POS product search results container width */
+/* Further reduce only the POS product search results container width */
 .posView .posSalesArea > .posProductResults {
-  width: 40% !important;
-  max-width: 40% !important;
+  width: 25% !important;
+  max-width: 25% !important;
+  box-sizing: border-box !important;
 }
