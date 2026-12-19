@@ -19,6 +19,8 @@ function isUuidV4(value) {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 const CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
+// Registration is an enrollment operation, not a periodic sync operation.
+let registrationRetryAfter = 0;
 const uploads = createUploadTracker();
 // What the cloud holds, as far as this process knows: the base for sending changes only.
 let cloudCopy = null;
@@ -66,6 +68,15 @@ async function readLocalStoreIdentity() {
 }
 async function ensureCloudStoreRegistered() {
   const identity = await readLocalStoreIdentity();
+  // Once this installation has a confirmed cloud binding, never enroll it again.
+  // Account synchronization and snapshot/event sync continue independently.
+  if (identity.storeId && identity.registrationState === 'registered') {
+    return { registered:true, storeId:identity.storeId, storeName:identity.storeName, alreadyRegistered:true };
+  }
+  // A rate-limited enrollment must not be retried on every sync cycle.
+  if (Date.now() < registrationRetryAfter) {
+    return { skipped:true, reason:'Cloud store enrollment is temporarily rate-limited' };
+  }
   const config = cloudConfig();
   const registrationPayload = {
     storeName:identity.storeName, installationId:identity.installationId,
@@ -77,7 +88,19 @@ async function ensureCloudStoreRegistered() {
     registrationPayload.installationSecret = config.installationSecret;
     if (identity.storeId) registrationPayload.legacyStoreId = identity.storeId;
   }
-  const registered = await signedCloudRequest('register_store', registrationPayload);
+  let registered;
+  try {
+    registered = await signedCloudRequest('register_store', registrationPayload);
+    registrationRetryAfter = 0;
+  } catch (error) {
+    if (/register_store failed \(429\)/.test(String(error?.message || error))) {
+      // The server enforces an hourly per-IP enrollment limit. Back off for
+      // one hour instead of repeatedly consuming the same limit every cycle.
+      registrationRetryAfter = Date.now() + 60 * 60 * 1000;
+      return { skipped:true, reason:'Cloud store enrollment is temporarily rate-limited' };
+    }
+    throw error;
+  }
   if (registered.skipped) return registered;
   const storeId = String(registered.storeId || '');
   if (!storeId) throw new Error('خدمة السحابة لم تُرجع معرّف المتجر.');
