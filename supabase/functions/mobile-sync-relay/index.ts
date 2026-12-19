@@ -1146,6 +1146,39 @@ async function mobileSupplierLedger(req: Request, supplierId: string) {
   const totalPaid = payments.reduce((sum,row) => sum + Number(row.amount || 0),0);
   return json(200,{ok:true,data:{supplier,entries,totalDebt,totalPaid,balance:Math.max(0,totalDebt-totalPaid)}});
 }
+async function mobileInventoryMovements(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  const permissions = Array.isArray(session.permissions) ? session.permissions as string[] : [];
+  if (!permissions.includes("inventory.view"))
+    return json(403, { ok: false, error: "لا تملك صلاحية عرض حركات المخزون." });
+
+  const { data: stored, error } = await db.from("cloud_store_snapshots")
+    .select("payload")
+    .eq("store_id", session.store_id)
+    .maybeSingle();
+  if (error || !stored?.payload || stored.payload?.relaySnapshot?.complete !== true)
+    return json(503, { ok: false, error: "لم تكتمل مزامنة بيانات المتجر السحابية بعد." });
+
+  const snapshot = stored.payload as Record<string, unknown>;
+  const products = Array.isArray(snapshot.products) ? snapshot.products as Record<string, unknown>[] : [];
+  const productById = new Map(products.map(product => [String(product.id ?? ""), product]));
+  const movements = Array.isArray(snapshot.inventoryMovements)
+    ? snapshot.inventoryMovements as Record<string, unknown>[]
+    : [];
+  const limitValue = Number(new URL(req.url).searchParams.get("limit") || movements.length || 1);
+  const limit = Math.min(2000, Math.max(1, Number.isFinite(limitValue) ? Math.trunc(limitValue) : 500));
+  const data = movements.map(movement => {
+    const product = productById.get(String(movement.product_id ?? movement.productId ?? ""));
+    return {
+      ...movement,
+      product_name: movement.product_name ?? movement.productName ?? product?.name ?? null,
+      barcode: movement.barcode ?? product?.barcode ?? null
+    };
+  }).sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""))).slice(0, limit);
+  return json(200, { ok: true, data });
+}
+
 async function appendSupplierOperation(req: Request, entityType: string, eventType: string, body: Record<string, unknown>, supplierId: string | null = null) {
   const session = await authenticatedSession(req);
   if (!session) return json(401,{ok:false,error:"الجلسة غير صالحة."});
@@ -1404,6 +1437,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "POST" && userPermissionsMatch) return await saveMobileUserPermissions(req,userPermissionsMatch[1]);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/settings")) { const denied=await mobilePermissionDenied(req,"settings.manage"); if(denied)return denied; return await mobileSettings(req); }
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/inventory/movements")) return await mobileInventoryMovements(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/suppliers")) { const denied=await mobilePermissionDenied(req,"expenses.view"); if(denied)return denied; return await mobileSuppliers(req); }
   const supplierLedgerMatch = requestUrl.pathname.match(/\/api\/suppliers\/([0-9a-f-]{36})\/ledger$/i);
   if (req.method === "GET" && supplierLedgerMatch) { const denied=await mobilePermissionDenied(req,"expenses.view"); if(denied)return denied; return await mobileSupplierLedger(req,supplierLedgerMatch[1]); }
