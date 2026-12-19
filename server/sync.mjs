@@ -46,6 +46,7 @@ export const SYNC_PERMISSIONS = {
   supplier: 'expenses.create',
   supplier_debt: 'expenses.create',
   supplier_payment: 'expenses.create',
+  settings_update: 'settings.manage',
 };
 
 export const SUPPORTED_SYNC_TYPES = Object.keys(SYNC_PERMISSIONS);
@@ -146,6 +147,49 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
         [payload.id || null,payload.supplierId,amount,payload.note || null,userId]
       );
       data = result.rows[0] || (await client.query('SELECT * FROM supplier_payments WHERE id=$1',[payload.id])).rows[0];
+    } else if (entityType === 'settings_update') {
+      if (payload.section === 'store') {
+        const store = payload.store || {};
+        const result = await client.query(
+          `UPDATE store_settings
+           SET store_name=$1, phone=$2, address=$3, currency=$4, invoice_footer=$5, updated_at=now()
+           WHERE id=1 RETURNING *`,
+          [store.shopName, store.phone, store.address, store.currency, store.invoiceFooter]
+        );
+        if (!result.rows[0]) throw Object.assign(new Error('إعدادات المحل غير مهيأة محلياً.'), { statusCode: 503 });
+        data = { section: 'store', store: result.rows[0] };
+      } else if (payload.section === 'stagnant') {
+        const stagnant = payload.stagnant || {};
+        const bounded = (value, min, max) => {
+          const number = Number(value);
+          if (!Number.isFinite(number) || number < min || number > max) {
+            throw Object.assign(new Error('قيم إعدادات المخزون الراكد غير صالحة.'), { statusCode: 400 });
+          }
+          return number;
+        };
+        const days = Math.round(bounded(stagnant.days, 30, 3650));
+        const minProfitPercent = bounded(stagnant.minProfitPercent, 0, 100);
+        const discountFirst = bounded(stagnant.discountFirst, 0, 100);
+        const discountSecond = bounded(stagnant.discountSecond, 0, 100);
+        const discountThird = bounded(stagnant.discountThird, 0, 100);
+        const result = await client.query(
+          `UPDATE store_settings
+           SET stagnant_days=$1, stagnant_min_profit_percent=$2, stagnant_discount_first=$3,
+               stagnant_discount_second=$4, stagnant_discount_third=$5, updated_at=now()
+           WHERE id=1 RETURNING *`,
+          [days, minProfitPercent, discountFirst, discountSecond, discountThird]
+        );
+        if (!result.rows[0]) throw Object.assign(new Error('إعدادات المحل غير مهيأة محلياً.'), { statusCode: 503 });
+        data = { section: 'stagnant', stagnant: {
+          days: Number(result.rows[0].stagnant_days),
+          minProfitPercent: Number(result.rows[0].stagnant_min_profit_percent),
+          discountFirst: Number(result.rows[0].stagnant_discount_first),
+          discountSecond: Number(result.rows[0].stagnant_discount_second),
+          discountThird: Number(result.rows[0].stagnant_discount_third)
+        }};
+      } else {
+        throw Object.assign(new Error('قسم إعدادات المزامنة غير مدعوم.'), { statusCode: 400 });
+      }
     } else if (entityType === 'favorite') {
       data = await toggleFavorite(userId, payload.productId, client);
     }
