@@ -2,6 +2,9 @@ name: Desktop UI Update Package
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/desktop-ui-update-package.yml'
 
 permissions:
   contents: read
