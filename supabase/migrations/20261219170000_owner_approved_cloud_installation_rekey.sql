@@ -177,11 +177,20 @@ BEGIN
   IF NOT FOUND THEN RETURN 'invalid_or_expired'; END IF;
 
   PERFORM 1
+  FROM public.cloud_accounts
+  WHERE store_id = p_store_id
+    AND source_user_id = p_owner_source_user_id
+    AND active = true
+  FOR UPDATE;
+  IF NOT FOUND THEN RETURN 'identity_mismatch'; END IF;
+
+  PERFORM 1
   FROM public.cloud_devices
   WHERE store_id = p_store_id
     AND device_id = p_device_id
     AND source_user_id = p_owner_source_user_id
-    AND status = 'approved';
+    AND status = 'approved'
+  FOR UPDATE;
   IF NOT FOUND THEN RETURN 'not_owner_device'; END IF;
 
   UPDATE public.cloud_installation_credentials
