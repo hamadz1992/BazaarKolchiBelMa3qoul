@@ -109,10 +109,29 @@ DECLARE
   v_request public.cloud_installation_rekey_requests%ROWTYPE;
   v_attempt_count integer;
 BEGIN
-  IF p_approver_ip_hash IS NULL OR p_approver_ip_hash !~ '^[0-9a-f]{64} '^[0-9a-f]{64}$' OR p_store_id IS NULL
-     OR p_owner_source_user_id IS NULL OR length(coalesce(p_device_id, '')) NOT BETWEEN 8 AND 120 THEN
+  IF p_approver_ip_hash IS NULL OR p_approver_ip_hash !~ '^[0-9a-f]{64}$'
+     OR p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$'
+     OR p_store_id IS NULL OR p_owner_source_user_id IS NULL
+     OR length(coalesce(p_device_id, '')) NOT BETWEEN 8 AND 120 THEN
     RETURN 'invalid';
   END IF;
+
+  INSERT INTO public.cloud_installation_rekey_approval_attempts AS attempts
+    (ip_hash, window_started_at, attempt_count, updated_at)
+  VALUES (p_approver_ip_hash, now(), 1, now())
+  ON CONFLICT (ip_hash) DO UPDATE
+  SET attempt_count = CASE
+        WHEN attempts.window_started_at <= now() - interval '1 hour' THEN 1
+        ELSE attempts.attempt_count + 1
+      END,
+      window_started_at = CASE
+        WHEN attempts.window_started_at <= now() - interval '1 hour' THEN now()
+        ELSE attempts.window_started_at
+      END,
+      updated_at = now()
+  RETURNING attempt_count INTO v_attempt_count;
+
+  IF v_attempt_count > 10 THEN RETURN 'rate_limited'; END IF;
 
   SELECT * INTO v_request
   FROM public.cloud_installation_rekey_requests
@@ -162,9 +181,9 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.create_cloud_installation_rekey_request(uuid, uuid, uuid, text, text, text, timestamptz) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.approve_cloud_installation_rekey(text, uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.approve_cloud_installation_rekey(text, uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_cloud_installation_rekey_request(uuid, uuid, uuid, text, text, text, timestamptz) TO service_role;
-GRANT EXECUTE ON FUNCTION public.approve_cloud_installation_rekey(text, uuid, uuid, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.approve_cloud_installation_rekey(text, uuid, uuid, text, text) TO service_role;
 
 COMMIT;
 ),
