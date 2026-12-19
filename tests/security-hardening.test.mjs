@@ -320,7 +320,7 @@ test('Windows HMAC requests bind a one-time nonce and reject replay at both Edge
     assert.match(edge, /x-bazaar-nonce/);
     assert.match(edge, /const nonce = req\.headers\.get\("x-bazaar-nonce"\)/);
     assert.ok(edge.includes('timestamp + "." + nonce + "." + rawBody'));
-    assert.match(edge, /if \(!safeEqualHex\(expected, signature\)\) return false/);
+    assert.match(edge, /if \(!safeEqualHex\(expected, signature\)\) return (?:false|reject\()/);
     assert.match(edge, /db\.rpc\("consume_cloud_request_nonce"/);
     assert.match(edge, /return !error && data === true/);
   }

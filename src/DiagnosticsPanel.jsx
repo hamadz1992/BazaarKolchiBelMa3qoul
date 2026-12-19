@@ -7,6 +7,9 @@ export default function DiagnosticsPanel() {
   const [checks, setChecks] = useState(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
+  const [rekeying, setRekeying] = useState(false);
+  const [rekey, setRekey] = useState(null);
+  const [rekeyError, setRekeyError] = useState('');
 
   const run = async () => {
     setRunning(true);
@@ -23,6 +26,20 @@ export default function DiagnosticsPanel() {
     }
   };
 
+  const requestRekey = async () => {
+    setRekeying(true);
+    setRekeyError('');
+    setRekey(null);
+    try {
+      const result = await api('/cloud/installation-rekey', { method: 'POST', timeoutMs: 20000 });
+      setRekey(result?.data ?? result);
+    } catch (err) {
+      setRekeyError(err?.message || 'تعذر إنشاء طلب إعادة الاعتماد.');
+    } finally {
+      setRekeying(false);
+    }
+  };
+
   useEffect(() => { run(); }, []);
 
   return (
@@ -33,6 +50,21 @@ export default function DiagnosticsPanel() {
           {running ? 'جاري الفحص...' : 'ابدأ الفحص'}
         </button>
       </div>
+      <div className="settingsDiagnosticsHead" style={{ marginTop: 14 }}>
+        <strong>اعتماد تثبيت Windows</strong>
+        <button type="button" onClick={requestRekey} disabled={rekeying || !apiEnabled()}>
+          {rekeying ? 'جارٍ إنشاء الرمز...' : 'طلب إعادة الاعتماد'}
+        </button>
+      </div>
+      <p className="diagText">أنشئ رمزاً لمرة واحدة، ثم أدخله في الهاتف من الإعدادات. لا يتغير اعتماد السحابة إلا بعد موافقة هاتف مالك المتجر.</p>
+      {rekeyError && <p className="diagText">{rekeyError}</p>}
+      {rekey?.code && (
+        <div className="settingsDiagnosticsList">
+          <strong style={{ fontSize: 26, letterSpacing: 5, direction: 'ltr', display: 'block', textAlign: 'center' }}>{rekey.code}</strong>
+          <p className="diagText">صالح لمدة 5 دقائق. افتح إعدادات الهاتف ثم «إعادة اعتماد Windows» وأدخل الرمز.</p>
+          <button type="button" onClick={() => navigator.clipboard?.writeText(String(rekey.code))}>نسخ الرمز</button>
+        </div>
+      )}
       {error && <p className="diagText">{error}</p>}
       {checks && (
         <ul className="settingsDiagnosticsList">

@@ -1125,6 +1125,63 @@ async function appendSupplierOperation(req: Request, entityType: string, eventTy
   if (error) return json(409,{ok:false,error:"تعذر إرسال عملية المورد للمزامنة.",code:error.message.includes("BOOTSTRAP_BARRIER_ACTIVE")?"BOOTSTRAP_BARRIER_ACTIVE":"SYNC_REJECTED"});
   return json(202,{ok:true,data:{queued:true,event:Array.isArray(data)?data[0]:data}});
 }
+async function requestInstallationRekey(req: Request) {
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json(400, { ok: false, error: "بيانات طلب إعادة الاعتماد غير صالحة." }); }
+  const storeId = String(body.storeId || "");
+  const installationId = String(body.installationId || "");
+  const ownerId = String(body.ownerSourceUserId || "");
+  const installationSecret = String(body.installationSecret || "");
+  if (!isUuidV4(storeId) || !isUuidV4(installationId) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId) ||
+      !/^[A-Za-z0-9_-]{40,128}$/.test(installationSecret)) {
+    return json(400, { ok: false, error: "بيانات تثبيت Windows غير صالحة." });
+  }
+  const code = String(randomInt(0, 100000000)).padStart(8, "0");
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  const { data, error } = await db.rpc("create_cloud_installation_rekey_request", {
+    p_store_id: storeId,
+    p_installation_id: installationId,
+    p_owner_source_user_id: ownerId,
+    p_secret_ciphertext: encryptInstallationSecret(installationSecret),
+    p_code_hash: createHmac("sha256", serviceKey).update("rekey:" + code, "utf8").digest("hex"),
+    p_requester_ip_hash: digest(requestIp(req) + ":" + serviceKey),
+    p_expires_at: expiresAt
+  });
+  if (error) {
+    console.error("[cloud-sync] installation rekey request failed", { code: String(error.code || "").slice(0, 40) });
+    return json(503, { ok: false, error: "تعذر إنشاء طلب إعادة الاعتماد." });
+  }
+  if (data === "rate_limited") return json(429, { ok: false, error: "طلبات إعادة الاعتماد كثيرة. حاول لاحقاً." });
+  if (data !== "created") return json(409, { ok: false, error: "تعذر مطابقة تثبيت Windows مع المتجر المسجل." });
+  return json(200, { ok: true, data: { code, expiresAt, ttlSeconds: 300 } });
+}
+
+async function approveInstallationRekey(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة أو اعتماد الهاتف غير صالح." });
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json(400, { ok: false, error: "رمز الموافقة غير صالح." }); }
+  const code = String(body.code || "").replace(/\D/g, "");
+  if (!/^\d{8}$/.test(code)) return json(400, { ok: false, error: "أدخل الرمز المكوّن من 8 أرقام." });
+  const { data, error } = await db.rpc("approve_cloud_installation_rekey", {
+    p_code_hash: createHmac("sha256", serviceKey).update("rekey:" + code, "utf8").digest("hex"),
+    p_store_id: String(session.store_id),
+    p_owner_source_user_id: String(session.accountId),
+    p_device_id: String(session.device_id),
+    p_approver_ip_hash: digest(requestIp(req) + ":" + serviceKey)
+  });
+  if (error) {
+    console.error("[cloud-sync] installation rekey approval failed", { code: String(error.code || "").slice(0, 40) });
+    return json(503, { ok: false, error: "تعذر اعتماد تثبيت Windows." });
+  }
+  if (data === "rate_limited") return json(429, { ok: false, error: "محاولات الموافقة كثيرة. حاول لاحقاً." });
+  if (data === "not_owner_device") return json(403, { ok: false, error: "الموافقة متاحة من هاتف مالك المتجر المعتمد فقط." });
+  if (data === "credential_missing") return json(409, { ok: false, error: "اعتماد تثبيت Windows غير موجود أو ملغى." });
+  if (data !== "approved") return json(409, { ok: false, error: "الرمز غير صالح أو منتهي أو لا يخص هذا المتجر." });
+  return json(200, { ok: true, data: { approved: true } });
+}
+
 async function mobileHeartbeat(req: Request) {
   const session = await authenticatedSession(req);
   if (!session) return json(401, { ok: false, error: "الجلسة أو اعتماد الجهاز غير صالح." });
@@ -1288,6 +1345,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const requestUrl = new URL(req.url);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, service: "bazaar-cloud", data: { service: "bazaar-cloud", database: "supabase" } });
+  if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/installation-rekey/request")) return await requestInstallationRekey(req);
+  if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/installation-rekey/approve")) return await approveInstallationRekey(req);
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/heartbeat")) return await mobileHeartbeat(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/settings")) return await mobileSettings(req);

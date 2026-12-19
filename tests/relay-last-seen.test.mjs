@@ -44,3 +44,55 @@ test('mobile heartbeat endpoint requires an approved authenticated session and u
   assert.match(auth, /last_seen_at:new Date\(\)\.toISOString\(\)/);
   assert.match(auth, /device\?\.status!=="approved"[\s\S]*?last_seen_at/);
 });
+
+
+test('Windows installation rekey is approved by the owner device and changes only its encrypted credential', () => {
+  const migration = readFileSync(new URL('../supabase/migrations/20261219170000_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
+  const start = migration.indexOf('CREATE OR REPLACE FUNCTION public.approve_cloud_installation_rekey(');
+  const end = migration.indexOf('\n$$;', start);
+  const approval = migration.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(approval, /cloud_stores[\s\S]*owner_source_user_id = p_owner_source_user_id[\s\S]*status = 'active'/);
+  assert.match(approval, /cloud_devices[\s\S]*source_user_id = p_owner_source_user_id[\s\S]*status = 'approved'/);
+  assert.match(approval, /UPDATE public\.cloud_installation_credentials\s+SET secret_ciphertext = v_request\.secret_ciphertext/);
+  assert.doesNotMatch(approval, /UPDATE public\.cloud_sessions|UPDATE public\.cloud_devices|UPDATE public\.cloud_stores|UPDATE public\.cloud_store_snapshots|UPDATE public\.cloud_store_sync_state/);
+  assert.match(migration, /approve_cloud_installation_rekey\(text, uuid, uuid, text, text\) TO service_role/);
+  assert.match(relay, /async function approveInstallationRekey\(req: Request\)[\s\S]*?authenticatedSession\(req\)[\s\S]*?approve_cloud_installation_rekey/);
+  assert.match(relay, /installation-rekey\/request/);
+});
+
+test('desktop rekey request requires the local owner and installation credential', () => {
+  const desktop = readFileSync(new URL('../server/cloud-account-sync.mjs', import.meta.url), 'utf8');
+  const start = desktop.indexOf('export async function requestCloudInstallationRekey(');
+  const end = desktop.indexOf('\nexport async function getPhoneLastSeenAt(', start);
+  const fn = desktop.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(fn, /ownerUserId/);
+  assert.match(fn, /identity\.ownerSourceUserId/);
+  assert.match(fn, /config\.installationSecret/);
+  assert.match(fn, /installation-rekey\/request/);
+});
+
+
+test('rekey codes are server-keyed and request/approval locking uses a consistent order', () => {
+  const migration = readFileSync(new URL('../supabase/migrations/20261219170000_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
+  assert.equal((relay.match(/createHmac\("sha256", serviceKey\)\.update\("rekey:" \+ code/g) || []).length, 2);
+  const requestStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.create_cloud_installation_rekey_request(');
+  const approvalStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.approve_cloud_installation_rekey(');
+  const requestFn = migration.slice(requestStart, approvalStart);
+  const approvalFn = migration.slice(approvalStart);
+  assert.ok(requestStart >= 0 && approvalStart > requestStart);
+  assert.match(requestFn, /pg_advisory_xact_lock\(hashtextextended\(p_requester_ip_hash, 0\)\)/);
+  assert.ok(approvalFn.indexOf('FROM public.cloud_stores') < approvalFn.indexOf('FROM public.cloud_installation_rekey_requests\n  WHERE id = v_request.id'));
+  assert.match(approvalFn, /DELETE FROM public\.cloud_installation_rekey_approval_attempts WHERE updated_at < now\(\) - interval '7 days'/);
+});
+
+
+test('rekey approval locks the active owner account and approved phone row', () => {
+  const migration = readFileSync(new URL('../supabase/migrations/20261219170000_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
+  const start = migration.indexOf('CREATE OR REPLACE FUNCTION public.approve_cloud_installation_rekey(');
+  const end = migration.indexOf('\n$$;', start);
+  const approval = migration.slice(start, end);
+  assert.match(approval, /FROM public\.cloud_accounts[\s\S]*active = true[\s\S]*FOR UPDATE/);
+  assert.match(approval, /FROM public\.cloud_devices[\s\S]*status = 'approved'[\s\S]*FOR UPDATE/);
+});
