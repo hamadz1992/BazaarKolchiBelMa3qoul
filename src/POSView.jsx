@@ -1633,50 +1633,6 @@ const confirmClearCart = () => {
           <div className="posPayLine"><label>المدفوع</label><input type="number" min="0" value={paidValue} onChange={e => { setPaidEdited(true); setPaidValue(e.target.value); }} /></div>
           <div className="posPayLine"><span>{changeAmount > 0 ? "الباقي" : "المتبقي"}</span><strong>{dzd(changeAmount > 0 ? changeAmount : debtAmount)}</strong></div>
           <button className="posCompleteSale" onClick={() => complete()} disabled={!cart.length || completingSale}><CheckCircle2 size={22} />{completingSale ? "جاري الإتمام..." : "إتمام البيع"}</button>
-          <div className="posKeyboardShortcuts" dir="rtl">
-  <div className="posKeyboardShortcutsTitle">⌨ اختصارات</div>
-
-  <div className="posKeyboardShortcutsGrid">
-    <div className="posKeyboardShortcut">
-      <kbd>F2</kbd><span>إفراغ السلة</span>
-    </div>
-    <div className="posKeyboardShortcut">
-      <kbd>F3</kbd><span>إتمام البيع</span>
-    </div>
-
-    <div className="posKeyboardShortcut">
-      <kbd>F4</kbd><span>طباعة آخر فاتورة</span>
-    </div>
-    <div className="posKeyboardShortcut">
-      <kbd>F6</kbd><span>اختيار الزبون</span>
-    </div>
-
-    <div className="posKeyboardShortcut">
-      <kbd>F7</kbd><span>فواتير اليوم</span>
-    </div>
-    <div className="posKeyboardShortcut">
-      <kbd>F8</kbd><span>فتح نافذة الباركود</span>
-    </div>
-
-    <div className="posKeyboardShortcut">
-      <kbd>+</kbd><span>إضافة سعر مباشر</span>
-    </div>
-    <div className="posKeyboardShortcut">
-      <kbd>*</kbd><span>تعديل الكمية</span>
-    </div>
-
-    <div className="posKeyboardShortcut">
-      <kbd>↑ ↓</kbd><span>التنقل بين المنتجات</span>
-    </div>
-    <div className="posKeyboardShortcut">
-      <kbd>← →</kbd><span>التنقل بين السلات</span>
-    </div>
-
-    <div className="posKeyboardShortcut">
-      <kbd>Delete</kbd><span>حذف منتج محدد</span>
-    </div>
-  </div>
-</div>
         </section>
 
 {notification &&
