@@ -2761,3 +2761,28 @@ height: 700px !important;
   direction: rtl !important;
   text-align: right !important;
 }
+
+
+/* POS search: shrink each result card to its content and keep it beside the scrollbar */
+.posView .posSalesArea > .posProductResults {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  gap: 6px !important;
+  direction: ltr !important;
+}
+.posView .posSalesArea > .posProductResults > .posSearchResult {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  align-self: flex-end !important;
+  direction: rtl !important;
+  justify-content: flex-start !important;
+}
+.posView .posSalesArea > .posProductResults .posSearchResultName {
+  flex: 0 1 auto !important;
+  width: auto !important;
+  max-width: min(32ch, 60vw) !important;
+}
