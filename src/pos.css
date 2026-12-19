@@ -2767,8 +2767,8 @@ height: 700px !important;
 .posView .posSalesArea > .posProductResults {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) !important;
-  width: 65% !important;
-  max-width: 65% !important;
+  width: 50% !important;
+  max-width: 50% !important;
   right: 0 !important;
   left: auto !important;
   direction: ltr !important;
