@@ -1162,8 +1162,8 @@ async function approveInstallationRekey(req: Request) {
   if (!session) return json(401, { ok: false, error: "الجلسة أو اعتماد الهاتف غير صالح." });
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json(400, { ok: false, error: "رمز الموافقة غير صالح." }); }
-  const code = String(body.code || "").replace(/\\D/g, "");
-  if (!/^\\d{8}$/.test(code)) return json(400, { ok: false, error: "أدخل الرمز المكوّن من 8 أرقام." });
+  const code = String(body.code || "").replace(/\D/g, "");
+  if (!/^\d{8}$/.test(code)) return json(400, { ok: false, error: "أدخل الرمز المكوّن من 8 أرقام." });
   const { data, error } = await db.rpc("approve_cloud_installation_rekey", {
     p_code_hash: digest("rekey:" + code),
     p_store_id: String(session.store_id),
