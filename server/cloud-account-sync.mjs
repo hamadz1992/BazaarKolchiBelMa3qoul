@@ -611,6 +611,40 @@ export async function createCloudPairing(ownerUserId, { sourceUserId } = {}) {
 
 // Last time an approved Android phone made an authenticated request to the cloud relay.
 // Returns null when the cloud is not registered or unreachable, so the watchdog stays silent.
+export async function requestCloudInstallationRekey(ownerUserId) {
+  const identity = await readLocalStoreIdentity();
+  if (String(ownerUserId || '') !== identity.ownerSourceUserId) {
+    throw Object.assign(new Error('طلب إعادة اعتماد Windows متاح لحساب admin المالك فقط.'), { statusCode: 403 });
+  }
+  if (!identity.storeId || identity.registrationState !== 'registered') {
+    throw Object.assign(new Error('يجب أن يكون المتجر مسجلاً سحابياً قبل طلب إعادة الاعتماد.'), { statusCode: 409 });
+  }
+  const config = cloudConfig();
+  if (!config?.installationSecret) {
+    throw Object.assign(new Error('مفتاح تثبيت Windows المحلي غير متاح في التخزين الآمن.'), { statusCode: 503 });
+  }
+  const response = await fetch(config.baseUrl + CLOUD_FUNCTION + '/api/mobile/installation-rekey/request', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify({
+      storeId: identity.storeId,
+      installationId: identity.installationId,
+      ownerSourceUserId: identity.ownerSourceUserId,
+      installationSecret: config.installationSecret
+    }),
+    signal: AbortSignal.timeout(20000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload?.ok !== true || !payload?.data?.code) {
+    throw Object.assign(new Error(payload?.error || 'تعذر إنشاء طلب إعادة اعتماد Windows.'), { statusCode: response.status || 503 });
+  }
+  return {
+    code: String(payload.data.code),
+    expiresAt: String(payload.data.expiresAt || ''),
+    ttlSeconds: Number(payload.data.ttlSeconds || 300)
+  };
+}
+
 export async function getPhoneLastSeenAt() {
   const identity = await readLocalStoreIdentity();
   if (identity.registrationState !== 'registered') return null;
