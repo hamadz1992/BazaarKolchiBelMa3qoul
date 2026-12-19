@@ -72,3 +72,17 @@ test('desktop rekey request requires the local owner and installation credential
   assert.match(fn, /config\.installationSecret/);
   assert.match(fn, /installation-rekey\/request/);
 });
+
+
+test('rekey codes are server-keyed and request/approval locking uses a consistent order', () => {
+  const migration = readFileSync(new URL('../supabase/migrations/20261219170000_owner_approved_cloud_installation_rekey.sql', import.meta.url), 'utf8');
+  assert.equal((relay.match(/createHmac\("sha256", serviceKey\)\.update\("rekey:" \+ code/g) || []).length, 2);
+  const requestStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.create_cloud_installation_rekey_request(');
+  const approvalStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.approve_cloud_installation_rekey(');
+  const requestFn = migration.slice(requestStart, approvalStart);
+  const approvalFn = migration.slice(approvalStart);
+  assert.ok(requestStart >= 0 && approvalStart > requestStart);
+  assert.match(requestFn, /pg_advisory_xact_lock\(hashtextextended\(p_requester_ip_hash, 0\)\)/);
+  assert.ok(approvalFn.indexOf('FROM public.cloud_stores') < approvalFn.indexOf('FROM public.cloud_installation_rekey_requests\n  WHERE id = v_request.id'));
+  assert.match(approvalFn, /DELETE FROM public\.cloud_installation_rekey_approval_attempts WHERE updated_at < now\(\) - interval '7 days'/);
+});
