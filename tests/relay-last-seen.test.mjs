@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { latestPhoneSeenAt } from '../server/watchdog-core.mjs';
 
-const relay = readFileSync(new URL('../supabase/functions/mobile-sync-relay/index.ts', import.meta.url), 'utf8');
+const relay = readFileSync(new URL('../supabase/functions/payzina-sync-relay/index.ts', import.meta.url), 'utf8');
 
 test('phone seen time uses only approved android devices and the newest timestamp', () => {
   const devices = [
