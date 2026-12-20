@@ -14,6 +14,17 @@ const telegramChatId = Deno.env.get("PAYZINA_TELEGRAM_CHAT_ID") ?? "";
 function telegramSafe(value: unknown) {
   return String(value ?? "—").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").slice(0, 220);
 }
+const telegramAlertCooldown = new Map<string, number>();
+async function notifyTelegramThrottled(key: string, title: string, fields: Record<string, unknown>, cooldownMs = 15 * 60 * 1000) {
+  const now = Date.now();
+  const previous = telegramAlertCooldown.get(key) || 0;
+  if (now - previous < cooldownMs) return;
+  telegramAlertCooldown.set(key, now);
+  if (telegramAlertCooldown.size > 500) {
+    for (const [entry, at] of telegramAlertCooldown) if (now - at > cooldownMs) telegramAlertCooldown.delete(entry);
+  }
+  await notifyTelegram(title, fields);
+}
 async function notifyTelegram(title: string, fields: Record<string, unknown>) {
   if (!telegramBotToken || !telegramChatId) return;
   const lines = ["<b>PayZina | " + telegramSafe(title) + "</b>"];
@@ -82,6 +93,9 @@ async function verifyWindowsSignature(req: Request, rawBody: string) {
     // Diagnostic metadata only: never log installation IDs, secrets, signatures,
     // request bodies, nonces, store names, or account identifiers.
     console.warn("[cloud-sync] Windows signature rejected", { reason, action });
+    void notifyTelegramThrottled("windows-signature:" + reason + ":" + action, "تنبيه فشل توقيع Windows", {
+      "السبب": reason, "العملية": action, "IP": requestIp(req), "الوقت": new Date().toISOString()
+    });
     return false;
   };
   const timestamp = req.headers.get("x-bazaar-timestamp") || "";
