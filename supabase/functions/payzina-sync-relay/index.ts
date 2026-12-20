@@ -25,10 +25,22 @@ async function notifyTelegramThrottled(key: string, title: string, fields: Recor
   }
   await notifyTelegram(title, fields);
 }
+// Telegram alerts must not carry network addresses, device details or full
+// identifiers. Identifiers are shortened to their last 4 characters.
+const telegramDroppedFields = new Set(["IP", "معلومات الجهاز"]);
+const telegramMaskedFields = new Set(["Store ID", "Installation ID", "Owner ID", "User ID", "Device ID", "البصمة"]);
+function telegramMask(value: unknown) {
+  const text = String(value ?? "");
+  return text.length <= 4 ? "****" : "…" + text.slice(-4);
+}
 async function notifyTelegram(title: string, fields: Record<string, unknown>) {
   if (!telegramBotToken || !telegramChatId) return;
   const lines = ["<b>PayZina | " + telegramSafe(title) + "</b>"];
-  for (const [key, value] of Object.entries(fields)) lines.push("<b>" + telegramSafe(key) + ":</b> " + telegramSafe(value));
+  for (const [key, value] of Object.entries(fields)) {
+    if (telegramDroppedFields.has(key)) continue;
+    const shown = telegramMaskedFields.has(key) ? telegramMask(value) : value;
+    lines.push("<b>" + telegramSafe(key) + ":</b> " + telegramSafe(shown));
+  }
   try {
     const response = await fetch("https://api.telegram.org/bot" + telegramBotToken + "/sendMessage", {
       method: "POST", headers: { "Content-Type": "application/json" },
