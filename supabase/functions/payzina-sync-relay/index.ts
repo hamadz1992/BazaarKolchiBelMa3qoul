@@ -12,7 +12,7 @@ const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false
 const telegramBotToken = Deno.env.get("PAYZINA_TELEGRAM_BOT_TOKEN") ?? "";
 const telegramChatId = Deno.env.get("PAYZINA_TELEGRAM_CHAT_ID") ?? "";
 function telegramSafe(value: unknown) {
-  return String(value ?? "—").replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").slice(0, 220);
+  return String(value ?? "—").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").slice(0, 220);
 }
 async function notifyTelegram(title: string, fields: Record<string, unknown>) {
   if (!telegramBotToken || !telegramChatId) return;
@@ -361,6 +361,8 @@ async function createPairing(body: Record<string, unknown>, req: Request, rawBod
   return json(503,{ok:false,error:"تعذر إنشاء رمز فريد. أعد المحاولة."});
 }
 async function redeemPairing(body: Record<string, unknown>, req: Request) {
+  const deviceInfo = (body.deviceInfo && typeof body.deviceInfo === "object" && !Array.isArray(body.deviceInfo)) ? body.deviceInfo as Record<string, unknown> : {};
+  const mobileFingerprint = digest([deviceId, deviceInfo.manufacturer, deviceInfo.model, deviceInfo.androidVersion, deviceInfo.buildFingerprint].map(value => String(value || "")).join("|"));
   const code = normalizePasswordDigits(String(body.code || "")).replace(/\D/g, ""), deviceId = String(body.deviceId || "").trim().slice(0, 120);
   if (!/^\d{8}$/.test(code)) return json(400,{ok:false,error:"الرمز يتكوّن من 8 أرقام."});
   if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400,{ok:false,error:"معرّف الجهاز غير صالح."});
@@ -394,6 +396,13 @@ async function redeemPairing(body: Record<string, unknown>, req: Request) {
   const accessToken = makeToken(), refreshToken = makeToken(), expiresAt = new Date(Date.now() + 900000).toISOString(), refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
   const { error: insertError } = await db.from("cloud_sessions").insert({ source_user_id: account.source_user_id, store_id: store.store_id, device_id: deviceId, access_token_hash: digest(accessToken), refresh_token_hash: digest(refreshToken), expires_at: expiresAt, refresh_expires_at: refreshExpiresAt });
   if (insertError) return json(503,{ok:false,error:"تعذر إنشاء جلسة الدخول."});
+  await notifyTelegram("ربط هاتف عبر رمز الاقتران", {
+    "النظام": "Android", "المتجر": store.display_name, "Store ID": store.store_id,
+    "الحساب": account.username, "User ID": account.source_user_id, "Device ID": deviceId,
+    "بصمة الجهاز": mobileFingerprint, "إصدار التطبيق": body.appVersion,
+    "معلومات الجهاز": JSON.stringify(deviceInfo), "IP": requestIp(req),
+    "الحالة": "تم الاقتران والاعتماد", "الوقت": now
+  });
   return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken,expiresAt,relayUrl,storeId:store.store_id,storeName:store.display_name,deviceId,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
 }
 async function login(body: Record<string, unknown>, req: Request) {
@@ -433,6 +442,12 @@ async function login(body: Record<string, unknown>, req: Request) {
     const {error}=await db.from("cloud_devices").update({source_user_id:account.source_user_id,status:"pending",requested_at:now,decided_at:null,decided_by:null,decision_note:null,app_version:String(body.appVersion||"").slice(0,40),last_seen_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
     if(error)return json(503,{ok:false,error:"تعذر تحديث طلب تفعيل الهاتف."});
     deviceStatus="pending";
+    const {error:sessionRevokeError}=await db.from("cloud_sessions").update({revoked_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId).is("revoked_at",null);
+    const {error:pushDisableError}=await db.from("cloud_mobile_push_tokens").update({active:false,updated_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
+    if(sessionRevokeError||pushDisableError){
+      console.error("[mobile-sync-relay] Device rebind cleanup failed:",sessionRevokeError?.message||"",pushDisableError?.message||"");
+      return json(503,{ok:false,error:"تم تعليق اعتماد الجهاز، لكن تعذر إكمال إبطال الجلسات أو رموز الإشعارات. أعد المحاولة."});
+    }
     await notifyTelegram("إعادة ربط هاتف بحساب آخر", {
       "النظام": "Android", "المتجر": store.display_name, "Store ID": store.store_id,
       "الحساب": account.username, "User ID": account.source_user_id, "Device ID": deviceId,
@@ -440,12 +455,6 @@ async function login(body: Record<string, unknown>, req: Request) {
       "معلومات الجهاز": JSON.stringify(deviceInfo), "IP": requestIp(req),
       "الحالة": "أعيد إلى انتظار الموافقة", "الوقت": now
     });
-    const {error:sessionRevokeError}=await db.from("cloud_sessions").update({revoked_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId).is("revoked_at",null);
-    const {error:pushDisableError}=await db.from("cloud_mobile_push_tokens").update({active:false,updated_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
-    if(sessionRevokeError||pushDisableError){
-      console.error("[mobile-sync-relay] Device rebind cleanup failed:",sessionRevokeError?.message||"",pushDisableError?.message||"");
-      return json(503,{ok:false,error:"تم تعليق اعتماد الجهاز، لكن تعذر إكمال إبطال الجلسات أو رموز الإشعارات. أعد المحاولة."});
-    }
   }else await db.from("cloud_devices").update({last_seen_at:now,app_version:String(body.appVersion||"").slice(0,40)}).eq("store_id",store.store_id).eq("device_id",deviceId);
   if(deviceStatus==="pending")return json(403,{ok:false,code:"DEVICE_PENDING",error:"طلب تفعيل الهاتف ينتظر موافقة مالك المحل."});
   if(deviceStatus!=="approved")return json(403,{ok:false,code:"DEVICE_REJECTED",error:"هذا الهاتف غير معتمد من مالك المحل."});
