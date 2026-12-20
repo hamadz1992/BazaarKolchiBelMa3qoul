@@ -305,6 +305,12 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
   });
   if (error) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "هذا التثبيت مسجل مسبقاً أو تعذر تسجيله." });
   await db.from("cloud_store_sync_state").upsert({store_id:storeId,last_applied_sequence:0,updated_at:now},{onConflict:"store_id"});
+  await notifyTelegram("تسجيل تثبيت Windows جديد", {
+    "النظام": "Windows", "المتجر": displayName, "Store ID": storeId,
+    "Installation ID": installationId, "البصمة": digest(installationId + "|" + String(body.deviceFingerprint || "")),
+    "Owner ID": ownerId, "معلومات الجهاز": JSON.stringify(body.deviceInfo || {}),
+    "IP": requestIp(req), "الوقت": now
+  });
   return json(200,{ok:true,data:{storeId,storeName:displayName}});
 }
 async function ownerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
