@@ -1,13 +1,32 @@
 const path = require('path');
+const fs = require('fs');
 
-// The folder that holds this installation's data (settings, .env, cloud keys, layouts).
-// It must stay the same name forever: it used to be derived from the product name,
-// so renaming the product would silently make existing data look missing.
-// Keep this constant equal to the productName the existing customers installed with.
+const PRODUCT_DATA_FOLDER_NAME = 'PayZina';
 const LEGACY_DATA_FOLDER_NAME = 'بازار كل شيء بالمعقول';
 
-function pinnedUserDataPath(appDataDir) {
-  return path.join(appDataDir, LEGACY_DATA_FOLDER_NAME);
+function pinnedUserDataPath(appDataDir, fileSystem = fs) {
+  const target = path.join(appDataDir, PRODUCT_DATA_FOLDER_NAME);
+  const legacy = path.join(appDataDir, LEGACY_DATA_FOLDER_NAME);
+
+  if (fileSystem.existsSync(legacy)) {
+    if (!fileSystem.existsSync(target)) {
+      fileSystem.renameSync(legacy, target);
+    } else {
+      // Merge only files that do not already exist in the new folder.
+      // Existing PayZina files win; the legacy folder is retained as a backup.
+      fileSystem.cpSync(legacy, target, {
+        recursive: true,
+        force: false,
+        errorOnExist: false
+      });
+    }
+  }
+
+  return target;
 }
 
-module.exports = { LEGACY_DATA_FOLDER_NAME, pinnedUserDataPath };
+module.exports = {
+  PRODUCT_DATA_FOLDER_NAME,
+  LEGACY_DATA_FOLDER_NAME,
+  pinnedUserDataPath
+};
