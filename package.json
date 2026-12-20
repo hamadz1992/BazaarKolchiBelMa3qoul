@@ -28,7 +28,8 @@
         "test:all": "npm run test && npm run test:security && npm run test:financial && npm run test:sync",
         "audit:security": "node scripts/security-audit.cjs",
         "db:audit": "node scripts/db-production-audit.mjs",
-        "lint": "eslint ."
+        "lint": "eslint .",
+        "cloud:rekey": "node scripts/request-cloud-installation-rekey.mjs"
     },
     "dependencies": {
         "@vitejs/plugin-react": "^4.4.1",
