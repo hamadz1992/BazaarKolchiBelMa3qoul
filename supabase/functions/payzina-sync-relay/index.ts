@@ -153,7 +153,7 @@ function normalizeStoreKey(value: unknown) {
 async function findStoreByName(value: unknown) {
   const key = normalizeStoreKey(value);
   if (key.length < 2 || key.length > 160) return { store: null, key };
-  const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("store_key", key).maybeSingle();
+  const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("store_key", key).eq("status", "active").maybeSingle();
   return { store: error ? null : data, key, error };
 }
 async function findLegacySingleStore() {
