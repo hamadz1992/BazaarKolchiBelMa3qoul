@@ -132,6 +132,11 @@ process.on('uncaughtExceptionMonitor', (error, origin) => {
   reportDesktopError('uncaught_exception_' + String(origin || 'unknown'), error);
 });
 const isDev = !app.isPackaged;
+// Keep existing installations' data where it already is, even if the product name changes.
+if (app.isPackaged) {
+  const { pinnedUserDataPath } = require('./data-folder.cjs');
+  app.setPath('userData', pinnedUserDataPath(app.getPath('appData')));
+}
 let appCloseApproved = false;
 let mainWindow = null;
 let authToken = '';
