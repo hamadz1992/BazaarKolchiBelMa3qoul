@@ -1,5 +1,6 @@
 import { dzd } from "./pos/pos-utils.js";
 import React, { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
+import { computeCartTotals } from './pos/cart-totals.js';
 import { createPortal } from "react-dom";
 import { CheckCircle2, XCircle, AlertTriangle, Bell, Minus, Plus, Search, ShoppingCart, Trash2, X, UserRound, UserPlus, Printer, Barcode, Clock, Banknote, ChevronDown, ArrowLeft, ArrowRight, Edit3, Package, Save, Star, FileText, LogOut } from "lucide-react";
 import { api, apiEnabled } from "./api-client.js";
@@ -446,12 +447,7 @@ const submitProductReturn = async () => {
       return false;
     });
   }, [products, query]);
-  const total = cart.reduce((s, i) => s + Number(i.price) * i.quantity, 0);
-  const discount = Math.max(0, Math.min(Number(discountValue) || 0, total));
-  const netTotal = Math.max(0, total - discount);
-  const paid = Math.max(0, Number(paidValue) || 0);
-  const changeAmount = Math.max(0, paid - netTotal);
-  const debtAmount = Math.max(0, netTotal - paid);
+  const { total, discount, netTotal, paid, changeAmount, debtAmount } = computeCartTotals({ cart, discountValue, paidValue });
 
   // النقدي الافتراضي: عند بدء فاتورة جديدة يكون المدفوع مساويًا للصافي،
   // مع السماح للمستخدم بتغييره يدويًا إلى دفع جزئي أو صفر.
