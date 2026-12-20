@@ -7,9 +7,13 @@ import fs from 'node:fs';
 const require = createRequire(import.meta.url);
 const { LEGACY_DATA_FOLDER_NAME, pinnedUserDataPath } = require('../electron/data-folder.cjs');
 
-test('data folder name matches the product name customers installed with', () => {
+test('data folder stays on the name existing customers installed with', () => {
+  assert.equal(LEGACY_DATA_FOLDER_NAME, 'بازار كل شيء بالمعقول');
+});
+
+test('appId is unchanged, so updates still target the same installation', () => {
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(LEGACY_DATA_FOLDER_NAME, pkg.build.productName);
+  assert.equal(pkg.build.appId, 'com.belma3qoul.bazaar');
 });
 
 test('pinned data path sits under appData and keeps the legacy name', () => {
