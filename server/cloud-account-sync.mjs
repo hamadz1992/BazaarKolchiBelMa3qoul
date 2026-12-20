@@ -1,6 +1,7 @@
 import { latestPhoneSeenAt } from './watchdog-core.mjs';
 import { pairingUserProblem } from './pairing-guard.mjs';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { query, withTransaction } from './db.mjs';
 import { listProducts } from './products.mjs';
 import { listCustomers, listDebtors } from './customers.mjs';
@@ -79,9 +80,17 @@ async function ensureCloudStoreRegistered() {
     return { skipped:true, reason:'Cloud store enrollment is temporarily rate-limited' };
   }
   const config = cloudConfig();
+  const windowsDeviceInfo = {
+    hostname: os.hostname().slice(0, 120), platform: process.platform,
+    osRelease: os.release().slice(0, 80), architecture: os.arch(), runtime: process.version
+  };
   const registrationPayload = {
     storeName:identity.storeName, installationId:identity.installationId,
-    ownerSourceUserId:identity.ownerSourceUserId
+    ownerSourceUserId:identity.ownerSourceUserId,
+    deviceInfo: windowsDeviceInfo,
+    deviceFingerprint: crypto.createHash('sha256')
+      .update([identity.installationId, windowsDeviceInfo.platform, windowsDeviceInfo.osRelease, windowsDeviceInfo.architecture].join('|'))
+      .digest('hex')
   };
   // Enroll the per-installation credential even when the legacy shared secret
   // is still configured. The relay accepts the legacy signature for enrollment,

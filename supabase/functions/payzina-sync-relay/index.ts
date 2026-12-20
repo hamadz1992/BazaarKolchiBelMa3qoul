@@ -9,6 +9,25 @@ const syncSecret = Deno.env.get("PAYZINA_CLOUD_SYNC_SECRET") ?? Deno.env.get("BA
 const relayUrl = supabaseUrl.replace(/\/+$/, "") + "/functions/v1/payzina-sync-relay";
 const DUMMY_PASSWORD_HASH = "scrypt:00000000000000000000000000000000:" + "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+const telegramBotToken = Deno.env.get("PAYZINA_TELEGRAM_BOT_TOKEN") ?? "";
+const telegramChatId = Deno.env.get("PAYZINA_TELEGRAM_CHAT_ID") ?? "";
+function telegramSafe(value: unknown) {
+  return String(value ?? "—").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").slice(0, 220);
+}
+async function notifyTelegram(title: string, fields: Record<string, unknown>) {
+  if (!telegramBotToken || !telegramChatId) return;
+  const lines = ["<b>PayZina | " + telegramSafe(title) + "</b>"];
+  for (const [key, value] of Object.entries(fields)) lines.push("<b>" + telegramSafe(key) + ":</b> " + telegramSafe(value));
+  try {
+    const response = await fetch("https://api.telegram.org/bot" + telegramBotToken + "/sendMessage", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: telegramChatId, text: lines.join("\n"), parse_mode: "HTML", disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) console.warn("[telegram-audit] delivery failed", { status: response.status });
+  } catch { console.warn("[telegram-audit] delivery unavailable"); }
+}
+
 const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
 function digest(value: string) { return createHash("sha256").update(value, "utf8").digest("hex"); }
@@ -167,6 +186,11 @@ async function bindExistingCloudStore(args: {
     return json(429, { ok: false, error: "تم تجاوز عدد محاولات التفعيل من هذا الاتصال. أعد المحاولة لاحقاً." });
   if (row?.out_status !== "linked" || String(row?.out_store_id || "") !== args.storeId)
     return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "تعذر إثبات أن هذا التثبيت تابع للمتجر الموجود. لم يتم تغيير بيانات المتجر." });
+  await notifyTelegram("ربط تثبيت Windows", {
+    "النظام": "Windows", "المتجر": row.out_display_name, "Store ID": args.storeId,
+    "Installation ID": args.installationId, "البصمة": digest(args.installationId + "|" + args.storeId),
+    "Owner ID": args.ownerId, "IP": requestIp(args.req), "الوقت": new Date().toISOString()
+  });
   return json(200, { ok: true, data: { storeId: row.out_store_id, storeName: row.out_display_name } });
 }
 async function registerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
@@ -220,6 +244,12 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
       .eq("store_id", legacy.store_id).is("installation_id", null)
       .select("store_id,display_name").maybeSingle();
     if (error || !bound) return json(409, { ok: false, code: "STORE_IDENTITY_CONFLICT", error: "تعذر ربط التثبيت بالمتجر السابق." });
+    await notifyTelegram("ربط تثبيت Windows بالمتجر السابق", {
+      "النظام": "Windows", "المتجر": bound.display_name, "Store ID": bound.store_id,
+      "Installation ID": installationId, "البصمة": digest(installationId + "|" + String(body.deviceFingerprint || "")),
+      "Owner ID": ownerId, "معلومات الجهاز": JSON.stringify(body.deviceInfo || {}),
+      "IP": requestIp(req), "الوقت": new Date().toISOString()
+    });
     return json(200, { ok: true, data: { storeId: bound.store_id, storeName: bound.display_name } });
   }
 
@@ -258,6 +288,12 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
       return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "اسم المحل أو هذا التثبيت مسجل مسبقاً." });
     if (!row?.out_store_id)
       return json(503, { ok: false, error: "تعذر تأكيد تسجيل التثبيت." });
+    await notifyTelegram("تسجيل تثبيت Windows جديد", {
+      "النظام": "Windows", "المتجر": row.out_display_name || displayName, "Store ID": row.out_store_id,
+      "Installation ID": installationId, "البصمة": digest(installationId + "|" + String(body.deviceFingerprint || "")),
+      "Owner ID": ownerId, "معلومات الجهاز": JSON.stringify(body.deviceInfo || {}),
+      "IP": requestIp(req), "الوقت": new Date().toISOString()
+    });
     return json(200, { ok: true, data: { storeId: row.out_store_id, storeName: row.out_display_name || displayName } });
   }
 
@@ -269,6 +305,12 @@ async function registerStore(body: Record<string, unknown>, req: Request, rawBod
   });
   if (error) return json(409, { ok: false, code: "STORE_NAME_CONFLICT", error: "هذا التثبيت مسجل مسبقاً أو تعذر تسجيله." });
   await db.from("cloud_store_sync_state").upsert({store_id:storeId,last_applied_sequence:0,updated_at:now},{onConflict:"store_id"});
+  await notifyTelegram("تسجيل تثبيت Windows جديد", {
+    "النظام": "Windows", "المتجر": displayName, "Store ID": storeId,
+    "Installation ID": installationId, "البصمة": digest(installationId + "|" + String(body.deviceFingerprint || "")),
+    "Owner ID": ownerId, "معلومات الجهاز": JSON.stringify(body.deviceInfo || {}),
+    "IP": requestIp(req), "الوقت": now
+  });
   return json(200,{ok:true,data:{storeId,storeName:displayName}});
 }
 async function ownerStore(body: Record<string, unknown>, req: Request, rawBody: string) {
@@ -326,6 +368,8 @@ async function createPairing(body: Record<string, unknown>, req: Request, rawBod
 }
 async function redeemPairing(body: Record<string, unknown>, req: Request) {
   const code = normalizePasswordDigits(String(body.code || "")).replace(/\D/g, ""), deviceId = String(body.deviceId || "").trim().slice(0, 120);
+  const deviceInfo = (body.deviceInfo && typeof body.deviceInfo === "object" && !Array.isArray(body.deviceInfo)) ? body.deviceInfo as Record<string, unknown> : {};
+  const mobileFingerprint = digest([deviceId, deviceInfo.manufacturer, deviceInfo.model, deviceInfo.androidVersion, deviceInfo.buildFingerprint].map(value => String(value || "")).join("|"));
   if (!/^\d{8}$/.test(code)) return json(400,{ok:false,error:"الرمز يتكوّن من 8 أرقام."});
   if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400,{ok:false,error:"معرّف الجهاز غير صالح."});
   const keys = ["pair:ip:" + requestIp(req)];
@@ -358,10 +402,20 @@ async function redeemPairing(body: Record<string, unknown>, req: Request) {
   const accessToken = makeToken(), refreshToken = makeToken(), expiresAt = new Date(Date.now() + 900000).toISOString(), refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
   const { error: insertError } = await db.from("cloud_sessions").insert({ source_user_id: account.source_user_id, store_id: store.store_id, device_id: deviceId, access_token_hash: digest(accessToken), refresh_token_hash: digest(refreshToken), expires_at: expiresAt, refresh_expires_at: refreshExpiresAt });
   if (insertError) return json(503,{ok:false,error:"تعذر إنشاء جلسة الدخول."});
+  await notifyTelegram("ربط هاتف عبر رمز الاقتران", {
+    "النظام": "Android", "المتجر": store.display_name, "Store ID": store.store_id,
+    "الحساب": account.username, "User ID": account.source_user_id, "Device ID": deviceId,
+    "بصمة الجهاز": mobileFingerprint, "إصدار التطبيق": body.appVersion,
+    "معلومات الجهاز": JSON.stringify(deviceInfo), "IP": requestIp(req),
+    "الحالة": "تم الاقتران والاعتماد", "الوقت": now
+  });
   return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken,expiresAt,relayUrl,storeId:store.store_id,storeName:store.display_name,deviceId,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
 }
 async function login(body: Record<string, unknown>, req: Request) {
   const username=String(body.username||"").trim().slice(0,80),password=normalizePasswordDigits(String(body.password||"")),deviceId=String(body.deviceId||"").trim().slice(0,120);
+  const deviceInfo = (body.deviceInfo && typeof body.deviceInfo === "object" && !Array.isArray(body.deviceInfo))
+    ? body.deviceInfo as Record<string, unknown> : {};
+  const mobileFingerprint = digest([deviceId, deviceInfo.manufacturer, deviceInfo.model, deviceInfo.androidVersion, deviceInfo.buildFingerprint].map(value => String(value || "")).join("|"));
   const legacyLogin = !String(body.storeName || "").trim();
   const resolvedStore = legacyLogin ? await findLegacySingleStore() : await findStoreByName(body.storeName);
   const store = resolvedStore.store, storeKey = resolvedStore.key, storeError = resolvedStore.error;
@@ -383,6 +437,13 @@ async function login(body: Record<string, unknown>, req: Request) {
   if(!device){
     const {error}=await db.from("cloud_devices").insert({store_id:store.store_id,device_id:deviceId,source_user_id:account.source_user_id,platform:"android",app_version:String(body.appVersion||"").slice(0,40),status:"pending",first_seen_at:now,last_seen_at:now,requested_at:now});
     if(error)return json(503,{ok:false,error:"تعذر تسجيل طلب تفعيل الهاتف."}); deviceStatus="pending";
+    await notifyTelegram("طلب تسجيل هاتف جديد", {
+      "النظام": "Android", "المتجر": store.display_name, "Store ID": store.store_id,
+      "الحساب": account.username, "User ID": account.source_user_id, "Device ID": deviceId,
+      "بصمة الجهاز": mobileFingerprint, "إصدار التطبيق": body.appVersion,
+      "معلومات الجهاز": JSON.stringify(deviceInfo), "IP": requestIp(req),
+      "الحالة": "بانتظار موافقة المالك", "الوقت": now
+    });
   }else if(String(device.source_user_id)!==String(account.source_user_id)){
     const {error}=await db.from("cloud_devices").update({source_user_id:account.source_user_id,status:"pending",requested_at:now,decided_at:null,decided_by:null,decision_note:null,app_version:String(body.appVersion||"").slice(0,40),last_seen_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
     if(error)return json(503,{ok:false,error:"تعذر تحديث طلب تفعيل الهاتف."});
@@ -393,6 +454,13 @@ async function login(body: Record<string, unknown>, req: Request) {
       console.error("[mobile-sync-relay] Device rebind cleanup failed:",sessionRevokeError?.message||"",pushDisableError?.message||"");
       return json(503,{ok:false,error:"تم تعليق اعتماد الجهاز، لكن تعذر إكمال إبطال الجلسات أو رموز الإشعارات. أعد المحاولة."});
     }
+    await notifyTelegram("إعادة ربط هاتف بحساب آخر", {
+      "النظام": "Android", "المتجر": store.display_name, "Store ID": store.store_id,
+      "الحساب": account.username, "User ID": account.source_user_id, "Device ID": deviceId,
+      "بصمة الجهاز": mobileFingerprint, "إصدار التطبيق": body.appVersion,
+      "معلومات الجهاز": JSON.stringify(deviceInfo), "IP": requestIp(req),
+      "الحالة": "أعيد إلى انتظار الموافقة", "الوقت": now
+    });
   }else await db.from("cloud_devices").update({last_seen_at:now,app_version:String(body.appVersion||"").slice(0,40)}).eq("store_id",store.store_id).eq("device_id",deviceId);
   if(deviceStatus==="pending")return json(403,{ok:false,code:"DEVICE_PENDING",error:"طلب تفعيل الهاتف ينتظر موافقة مالك المحل."});
   if(deviceStatus!=="approved")return json(403,{ok:false,code:"DEVICE_REJECTED",error:"هذا الهاتف غير معتمد من مالك المحل."});
@@ -1212,6 +1280,10 @@ async function requestInstallationRekey(req: Request) {
   }
   if (data === "rate_limited") return json(429, { ok: false, error: "طلبات إعادة الاعتماد كثيرة. حاول لاحقاً." });
   if (data !== "created") return json(409, { ok: false, error: "تعذر مطابقة تثبيت Windows مع المتجر المسجل." });
+  await notifyTelegram("طلب إعادة اعتماد Windows", {
+    "Store ID": storeId, "Installation ID": installationId, "Owner ID": ownerId,
+    "الرمز": "محجوب لأسباب أمنية", "ينتهي": expiresAt, "IP": requestIp(req), "الوقت": new Date().toISOString()
+  });
   return json(200, { ok: true, data: { code, expiresAt, ttlSeconds: 300 } });
 }
 
@@ -1237,6 +1309,10 @@ async function approveInstallationRekey(req: Request) {
   if (data === "not_owner_device") return json(403, { ok: false, error: "الموافقة متاحة من هاتف مالك المتجر المعتمد فقط." });
   if (data === "credential_missing") return json(409, { ok: false, error: "اعتماد تثبيت Windows غير موجود أو ملغى." });
   if (data !== "approved") return json(409, { ok: false, error: "الرمز غير صالح أو منتهي أو لا يخص هذا المتجر." });
+  await notifyTelegram("اعتماد إعادة ربط Windows", {
+    "Store ID": session.store_id, "Owner ID": session.accountId, "Device ID": session.device_id,
+    "الوقت": new Date().toISOString()
+  });
   return json(200, { ok: true, data: { approved: true } });
 }
 
