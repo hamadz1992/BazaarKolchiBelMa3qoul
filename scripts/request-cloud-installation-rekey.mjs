@@ -6,24 +6,24 @@ import { query, pool } from '../server/db.mjs';
 function setEnvValue(filePath, key, value) {
   const current = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
   const line = key + '=' + value;
-  const pattern = new RegExp('^' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=.*$', 'm');
+  const pattern = new RegExp('^' + key + '=.*$', 'm');
   const next = pattern.test(current)
     ? current.replace(pattern, line)
-    : current.replace(/\\s*$/, '') + (current.trim() ? '\\n' : '') + line + '\\n';
+    : current.replace(/\s*$/, '') + (current.trim() ? '\n' : '') + line + '\n';
   fs.writeFileSync(filePath, next, { encoding: 'utf8', mode: 0o600 });
 }
 
 async function main() {
-  const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\\/+$/, '');
+  const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
   if (!baseUrl) throw new Error('SUPABASE_URL غير مضبوط في ملف .env.');
 
-  const { rows } = await query(`
+  const { rows } = await query(\`
     SELECT i.installation_id, i.store_id,
       COALESCE(i.owner_user_id, (SELECT u.id FROM users u WHERE u.username='admin' LIMIT 1)) AS owner_source_user_id
     FROM cloud_store_identity i
     WHERE i.singleton=true
     LIMIT 1
-  `);
+  \`);
   const identity = rows[0];
   if (!identity?.installation_id || !identity?.store_id || !identity?.owner_source_user_id) {
     throw new Error('هوية تثبيت Windows أو معرّف المتجر أو حساب admin غير مكتمل محلياً.');
