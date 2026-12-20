@@ -8,6 +8,7 @@
 //
 // Usage (from the project folder, DATABASE_URL set in .env or the shell):
 //   node scripts/reset-business-data.mjs --confirm
+//   node scripts/reset-business-data.mjs --confirm --skip-backup   (no pg_dump; test data only)
 //
 // Before running: stop cloud sync on this PC, so an empty state is not pushed to the phone.
 import 'dotenv/config';
@@ -38,14 +39,18 @@ const backupDir = path.resolve('backups');
 fs.mkdirSync(backupDir, { recursive: true });
 const backupFile = path.join(backupDir, `before-reset-${stamp}.dump`);
 
-try {
-  execFileSync('pg_dump', ['--format=custom', '--file', backupFile, url], { stdio: 'inherit' });
-  if (!fs.existsSync(backupFile) || fs.statSync(backupFile).size === 0) throw new Error('empty backup');
-} catch (error) {
-  console.error('Backup failed. Nothing was deleted.', error.message);
-  process.exit(1);
+if (process.argv.includes('--skip-backup')) {
+  console.log('Skipping pg_dump backup (--skip-backup given). Data will be deleted without a database dump.');
+} else {
+  try {
+    execFileSync('pg_dump', ['--format=custom', '--file', backupFile, url], { stdio: 'inherit' });
+    if (!fs.existsSync(backupFile) || fs.statSync(backupFile).size === 0) throw new Error('empty backup');
+  } catch (error) {
+    console.error('Backup failed. Nothing was deleted.', error.message);
+    process.exit(1);
+  }
+  console.log('Backup saved:', backupFile);
 }
-console.log('Backup saved:', backupFile);
 
 const client = new pg.Client({ connectionString: url });
 await client.connect();
