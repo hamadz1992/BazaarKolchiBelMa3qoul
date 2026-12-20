@@ -1,4 +1,5 @@
 import { latestPhoneSeenAt } from './watchdog-core.mjs';
+import { pairingUserProblem } from './pairing-guard.mjs';
 import crypto from 'node:crypto';
 import { query, withTransaction } from './db.mjs';
 import { listProducts } from './products.mjs';
@@ -615,6 +616,10 @@ export async function createCloudPairing(ownerUserId, { sourceUserId } = {}) {
   if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('ربط الهواتف متاح لحساب admin المالك فقط.'), { statusCode: 403 });
   if (identity.registrationState !== 'registered') throw Object.assign(new Error('يجب تسجيل المتجر سحابياً أولاً.'), { statusCode: 409 });
   if (!/^[0-9a-f-]{36}$/i.test(String(sourceUserId || ''))) throw Object.assign(new Error('اختر مستخدماً للربط.'), { statusCode: 400 });
+  // Check the chosen user locally first, so the error names the real problem.
+  const localUser = (await query('SELECT id,active,password_hash IS NOT NULL AS has_password FROM users WHERE id=$1', [String(sourceUserId)])).rows[0];
+  const problem = pairingUserProblem(localUser);
+  if (problem) throw Object.assign(new Error(problem), { statusCode: 409 });
   // Pairing must not race the startup/background account sync on a fresh installation.
   // Push the current local users first; the relay validates the selected user against this store.
   const accountSync = await syncCloudAccounts();
