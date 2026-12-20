@@ -3,8 +3,8 @@ const { app, BrowserWindow, ipcMain, shell, dialog, session, safeStorage } = req
 // Keep existing data where it already is, even if the product name changes.
 // Applies to both the installed app and `npm run desktop:dev`.
 {
-  const { pinnedUserDataPath } = require('./data-folder.cjs');
-  app.setPath('userData', pinnedUserDataPath(app.getPath('appData')));
+  const { resolveUserDataPath } = require('./data-folder.cjs');
+  app.setPath('userData', resolveUserDataPath(app.getPath('appData')));
 }
 const { spawn, execFileSync } = require('child_process');
 const http = require('http');
