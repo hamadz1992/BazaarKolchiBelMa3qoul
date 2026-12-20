@@ -161,13 +161,17 @@ async function performUpdateCheck(options = {}) {
     }
 
     // Snapshot the current installer and matching database before updating.
+    const tBackup = Date.now();
+    log('INFO', 'Timing: backup started');
     await prepareCurrentVersionBackup(token);
+    log('INFO', `Timing: backup finished in ${Math.round((Date.now() - tBackup) / 1000)}s`);
     log('INFO', `Starting official electron-updater download: ${remoteVersion}`);
 
+    const tDownload = Date.now();
     const downloadedPromise = waitForDownloadedUpdate();
     await autoUpdater.downloadUpdate();
     const info = await downloadedPromise;
-    log('INFO', `Update downloaded: ${info?.version || remoteVersion}`);
+    log('INFO', `Update downloaded: ${info?.version || remoteVersion} in ${Math.round((Date.now() - tDownload) / 1000)}s`);
 
     // electron-updater 6.x: silent NSIS install + force relaunch after installation.
     // This replaces the custom PowerShell installer that previously failed to relaunch.
