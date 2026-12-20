@@ -367,9 +367,9 @@ async function createPairing(body: Record<string, unknown>, req: Request, rawBod
   return json(503,{ok:false,error:"تعذر إنشاء رمز فريد. أعد المحاولة."});
 }
 async function redeemPairing(body: Record<string, unknown>, req: Request) {
+  const code = normalizePasswordDigits(String(body.code || "")).replace(/\D/g, ""), deviceId = String(body.deviceId || "").trim().slice(0, 120);
   const deviceInfo = (body.deviceInfo && typeof body.deviceInfo === "object" && !Array.isArray(body.deviceInfo)) ? body.deviceInfo as Record<string, unknown> : {};
   const mobileFingerprint = digest([deviceId, deviceInfo.manufacturer, deviceInfo.model, deviceInfo.androidVersion, deviceInfo.buildFingerprint].map(value => String(value || "")).join("|"));
-  const code = normalizePasswordDigits(String(body.code || "")).replace(/\D/g, ""), deviceId = String(body.deviceId || "").trim().slice(0, 120);
   if (!/^\d{8}$/.test(code)) return json(400,{ok:false,error:"الرمز يتكوّن من 8 أرقام."});
   if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400,{ok:false,error:"معرّف الجهاز غير صالح."});
   const keys = ["pair:ip:" + requestIp(req)];
