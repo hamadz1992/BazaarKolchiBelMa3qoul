@@ -53,7 +53,7 @@
     },
     "build": {
         "appId": "com.belma3qoul.bazaar",
-        "productName": "بازار كل شيء بالمعقول",
+        "productName": "PayZina",
         "directories": {
             "output": "release"
         },

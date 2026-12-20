@@ -1,4 +1,10 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, session, safeStorage } = require('electron');
+// Must run before any module reads app.getPath('userData'), e.g. auto-updater.cjs.
+// Keep existing installations' data where it already is, even if the product name changes.
+if (app.isPackaged) {
+  const { pinnedUserDataPath } = require('./data-folder.cjs');
+  app.setPath('userData', pinnedUserDataPath(app.getPath('appData')));
+}
 const { spawn, execFileSync } = require('child_process');
 const http = require('http');
 const { checkForUpdates } = require('./auto-updater.cjs');
@@ -132,11 +138,6 @@ process.on('uncaughtExceptionMonitor', (error, origin) => {
   reportDesktopError('uncaught_exception_' + String(origin || 'unknown'), error);
 });
 const isDev = !app.isPackaged;
-// Keep existing installations' data where it already is, even if the product name changes.
-if (app.isPackaged) {
-  const { pinnedUserDataPath } = require('./data-folder.cjs');
-  app.setPath('userData', pinnedUserDataPath(app.getPath('appData')));
-}
 let appCloseApproved = false;
 let mainWindow = null;
 let authToken = '';
