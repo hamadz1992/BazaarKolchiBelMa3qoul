@@ -46,7 +46,7 @@
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\repair-bazaar-db-ownership.ps1"'
   Pop $0
   ${if} $0 != 0
-    DetailPrint "ERROR: Bazaar database ownership repair failed."
+    DetailPrint "ERROR: PayZina database ownership repair failed."
     DetailPrint "Exit code: $0"
     MessageBox MB_ICONSTOP "PayZina could not prepare the database for this update.$\r$\nYour database was not deleted or reset. Review the installation log and contact support."
     Abort
