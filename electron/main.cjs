@@ -1,7 +1,8 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, session, safeStorage } = require('electron');
 // Must run before any module reads app.getPath('userData'), e.g. auto-updater.cjs.
-// Keep existing installations' data where it already is, even if the product name changes.
-if (app.isPackaged) {
+// Keep existing data where it already is, even if the product name changes.
+// Applies to both the installed app and `npm run desktop:dev`.
+{
   const { pinnedUserDataPath } = require('./data-folder.cjs');
   app.setPath('userData', pinnedUserDataPath(app.getPath('appData')));
 }
