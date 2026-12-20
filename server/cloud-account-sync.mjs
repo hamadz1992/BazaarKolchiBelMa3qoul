@@ -82,9 +82,10 @@ async function ensureCloudStoreRegistered() {
     storeName:identity.storeName, installationId:identity.installationId,
     ownerSourceUserId:identity.ownerSourceUserId
   };
-  // Every installation using its private credential sends it during registration.
-  // Existing stores also send their already-known storeId as proof of the legacy binding.
-  if (config?.installationSecret && !config.legacySecret) {
+  // Enroll the per-installation credential even when the legacy shared secret
+  // is still configured. The relay accepts the legacy signature for enrollment,
+  // then uses this private credential for subsequent requests.
+  if (config?.installationSecret) {
     registrationPayload.installationSecret = config.installationSecret;
     if (identity.storeId) registrationPayload.legacyStoreId = identity.storeId;
   }
@@ -118,16 +119,24 @@ async function signedCloudRequest(action, extra = {}) {
   }), ...extra });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const nonce = crypto.randomBytes(24).toString('base64url');
-  // Legacy installations retain the old shared HMAC until migrated. New
-  // installations sign with SHA-256(secret), whose hash is stored server-side.
-  const signingKey = config.legacySecret || config.installationSecret;
-  const signature = crypto.createHmac('sha256', signingKey).update(timestamp + '.' + nonce + '.' + body, 'utf8').digest('hex');
-  const response = await fetch(config.baseUrl + CLOUD_FUNCTION, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Bazaar-Timestamp': timestamp, 'X-Bazaar-Nonce': nonce, 'X-Bazaar-Signature': signature },
-    body,
-    signal: AbortSignal.timeout(45000)
-  });
+  // Prefer the installation-bound credential. If this installation has not
+  // enrolled it yet, retry a 401 once with the legacy shared secret. Each
+  // attempt gets a fresh nonce so a rejected signature cannot poison a retry.
+  const signingKeys = [...new Set([config.installationSecret, config.legacySecret].filter(Boolean))];
+  let response;
+  for (let index = 0; index < signingKeys.length; index += 1) {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = crypto.randomBytes(24).toString('base64url');
+    const signature = crypto.createHmac('sha256', signingKeys[index])
+      .update(timestamp + '.' + nonce + '.' + body, 'utf8').digest('hex');
+    response = await fetch(config.baseUrl + CLOUD_FUNCTION, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Bazaar-Timestamp': timestamp, 'X-Bazaar-Nonce': nonce, 'X-Bazaar-Signature': signature },
+      body,
+      signal: AbortSignal.timeout(45000)
+    });
+    if (response.status !== 401 || index === signingKeys.length - 1) break;
+  }
   const responseText = await response.text();
   if (!response.ok) throw new Error('Cloud ' + action + ' failed (' + response.status + '): ' + responseText.slice(0, 300));
   const envelope = JSON.parse(responseText || '{}');
