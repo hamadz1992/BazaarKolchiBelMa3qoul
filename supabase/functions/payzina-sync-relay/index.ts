@@ -9,8 +9,8 @@ const syncSecret = Deno.env.get("PAYZINA_CLOUD_SYNC_SECRET") ?? Deno.env.get("BA
 const relayUrl = supabaseUrl.replace(/\/+$/, "") + "/functions/v1/payzina-sync-relay";
 const DUMMY_PASSWORD_HASH = "scrypt:00000000000000000000000000000000:" + "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-const telegramBotToken = Deno.env.get("PAYZINA_TELEGRAM_BOT_TOKEN") ?? "";
-const telegramChatId = Deno.env.get("PAYZINA_TELEGRAM_CHAT_ID") ?? "";
+const telegramBotToken = Deno.env.get("PAYZINA_TELEGRAM_BOT_TOKEN") || Deno.env.get("TELEGRAM_BOT_TOKEN") || "";
+const telegramChatId = Deno.env.get("PAYZINA_TELEGRAM_CHAT_ID") || Deno.env.get("TELEGRAM_CHAT_ID") || "";
 function telegramSafe(value: unknown) {
   return String(value ?? "—").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").slice(0, 220);
 }
