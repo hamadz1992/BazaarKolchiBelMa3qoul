@@ -1,5 +1,5 @@
 {
-    "name": "bazaar-kolchi-belma3qoul",
+    "name": "payzina-desktop",
     "private": true,
     "version": "0.6.0",
     "type": "module",
@@ -106,12 +106,12 @@
         "win": {
             "target": "nsis",
             "icon": "build/BazaarKolchiBelMa3qoul.ico",
-            "artifactName": "BazaarKolchiBelMa3qoul-Setup-${version}.${ext}"
+            "artifactName": "PayZina-Setup-${version}.${ext}"
         },
         "publish": {
             "provider": "github",
             "owner": "hamadz1992",
-            "repo": "BazaarKolchiBelMa3qoul",
+            "repo": "PayZina.Desktop",
             "releaseType": "release"
         },
         "nsis": {
