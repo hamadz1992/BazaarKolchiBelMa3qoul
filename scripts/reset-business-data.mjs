@@ -1,4 +1,4 @@
-// Deletes business data (customers, products, sales, invoices, debts, expenses, stock)
+// Deletes business data (customers, suppliers, products, sales, invoices, debts, expenses, stock)
 // and KEEPS the store, users, roles, permissions, settings and cloud identity.
 //
 // Safety:
@@ -31,7 +31,7 @@ if (!url) {
 const DELETE_ORDER = [
   'sale_revisions', 'return_items', 'returns', 'customer_payment_allocations', 'customer_payments',
   'payments', 'sale_items', 'sales', 'stock_movements', 'product_barcodes', 'favorite_products',
-  'supplier_payments', 'supplier_debts', 'expenses', 'products', 'customers'
+  'supplier_payments', 'supplier_debts', 'suppliers', 'expenses', 'products', 'customers'
 ];
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
