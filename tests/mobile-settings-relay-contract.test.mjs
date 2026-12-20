@@ -6,7 +6,7 @@ const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 
 test('mobile settings are queued as permission-checked relay events', async () => {
   const [edge, sync, cloud] = await Promise.all([
-    read('../supabase/functions/mobile-sync-relay/index.ts'),
+    read('../supabase/functions/payzina-sync-relay/index.ts'),
     read('../server/sync.mjs'),
     read('../server/cloud-account-sync.mjs')
   ]);
@@ -17,4 +17,18 @@ test('mobile settings are queued as permission-checked relay events', async () =
   assert.match(sync, /entityType === 'settings_update'[\s\S]*?UPDATE store_settings[\s\S]*?stagnant_days/);
   assert.match(cloud, /entityType === 'settings'[\s\S]*?settings\.store\.updated[\s\S]*?settings\.stagnant\.updated/);
   assert.match(cloud, /entityType === 'settings' \? 'settings\.manage'/);
+});
+
+
+test('PayZina function names and secret aliases preserve legacy compatibility', async () => {
+  const [cloud, notifications, relay, fcm] = await Promise.all([
+    read('../server/cloud-account-sync.mjs'), read('../server/firebase-notifications.mjs'),
+    read('../supabase/functions/payzina-sync-relay/index.ts'), read('../supabase/functions/payzina-fcm/index.ts')
+  ]);
+  assert.ok(cloud.includes('/functions/v1/payzina-sync-relay'));
+  assert.ok(cloud.includes('PAYZINA_CLOUD_SYNC_SECRET || process.env.BAZAAR_CLOUD_SYNC_SECRET'));
+  assert.ok(notifications.includes("const FUNCTION_NAME = 'payzina-fcm'"));
+  assert.ok(notifications.includes('PAYZINA_CLOUD_SYNC_SECRET || process.env.BAZAAR_CLOUD_SYNC_SECRET'));
+  assert.ok(relay.includes('PAYZINA_CLOUD_SYNC_SECRET') && relay.includes('BAZAAR_CLOUD_SYNC_SECRET'));
+  assert.ok(fcm.includes('PAYZINA_FIREBASE_SERVICE_ACCOUNT_JSON') && fcm.includes('FIREBASE_SERVICE_ACCOUNT_JSON'));
 });

@@ -4,8 +4,8 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const syncSecret = Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
-const serviceAccountJson = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON") ?? "";
+const syncSecret = Deno.env.get("PAYZINA_CLOUD_SYNC_SECRET") ?? Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
+const serviceAccountJson = Deno.env.get("PAYZINA_FIREBASE_SERVICE_ACCOUNT_JSON") ?? Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON") ?? "";
 const db = createClient(supabaseUrl, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false }
 });
@@ -140,7 +140,7 @@ let cachedGoogleTokenExpiry = 0;
 
 async function googleAccessToken() {
   if (cachedGoogleToken && cachedGoogleTokenExpiry > Date.now() + 60000) return cachedGoogleToken;
-  if (!serviceAccountJson) throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON secret is missing.");
+  if (!serviceAccountJson) throw new Error("PAYZINA_FIREBASE_SERVICE_ACCOUNT_JSON (or legacy FIREBASE_SERVICE_ACCOUNT_JSON) secret is missing.");
 
   const account = JSON.parse(serviceAccountJson);
   const email = String(account.client_email || "");

@@ -18,7 +18,7 @@ import { createCloudCopyCache } from './cloud-copy-cache.mjs';
 function isUuidV4(value) {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
-const CLOUD_FUNCTION = '/functions/v1/mobile-sync-relay';
+const CLOUD_FUNCTION = '/functions/v1/payzina-sync-relay';
 // Registration is an enrollment operation, not a periodic sync operation.
 let registrationRetryAfter = 0;
 const uploads = createUploadTracker();
@@ -40,7 +40,7 @@ async function persistCloudCopy(copy) {
 }
 function cloudConfig() {
   const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const legacySecret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
+  const legacySecret = String(process.env.PAYZINA_CLOUD_SYNC_SECRET || process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
   const installationSecret = String(process.env.BAZAAR_CLOUD_INSTALLATION_SECRET || '');
   return baseUrl && (legacySecret || installationSecret)
     ? { baseUrl, legacySecret, installationSecret }
@@ -600,7 +600,7 @@ export async function decideCloudDevice(ownerUserId, { deviceId, decision, note 
 
 export async function createCloudPairing(ownerUserId, { sourceUserId } = {}) {
   if (!cloudConfig()) {
-    throw Object.assign(new Error('إعداد المزامنة السحابية ناقص. أضف SUPABASE_URL وBAZAAR_CLOUD_SYNC_SECRET إلى ملف إعدادات التطبيق ثم أعد تشغيله.'), { statusCode: 503 });
+    throw Object.assign(new Error('إعداد المزامنة السحابية ناقص. أضف SUPABASE_URL وPAYZINA_CLOUD_SYNC_SECRET إلى ملف إعدادات التطبيق ثم أعد تشغيله.'), { statusCode: 503 });
   }
   const identity = await readLocalStoreIdentity();
   if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('ربط الهواتف متاح لحساب admin المالك فقط.'), { statusCode: 403 });

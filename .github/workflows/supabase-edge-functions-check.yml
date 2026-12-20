@@ -28,6 +28,6 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check mobile sync relay
-        run: deno check --node-modules-dir=auto supabase/functions/mobile-sync-relay/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/payzina-sync-relay/index.ts
       - name: Type-check FCM function
-        run: deno check --node-modules-dir=auto supabase/functions/bazaar-fcm/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/payzina-fcm/index.ts

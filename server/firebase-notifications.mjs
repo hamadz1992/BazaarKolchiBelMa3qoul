@@ -1,11 +1,11 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
-const FUNCTION_NAME = 'bazaar-fcm';
+const FUNCTION_NAME = 'payzina-fcm';
 
 export async function sendSalePush({ saleId, invoiceNumber, total }) {
   try {
     const baseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-    const secret = String(process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
+    const secret = String(process.env.PAYZINA_CLOUD_SYNC_SECRET || process.env.BAZAAR_CLOUD_SYNC_SECRET || '');
 
     if (!baseUrl || !secret) {
       console.warn('[FCM] Supabase FCM is not configured; notification skipped.');
