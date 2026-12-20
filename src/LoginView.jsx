@@ -26,7 +26,7 @@ export default function LoginView({ onSuccess }) {
         <div className="loginLogo"><Store size={28}/></div>
         <span className="loginBrandCaption">نظام إدارة المتجر</span>
       </div>
-      <h1>بزار كل شيء بالمعقول</h1>
+      <h1>PayZina</h1>
 
       <p className="loginSubtitle">مرحبًا بك، سجّل الدخول للمتابعة</p>
       <div className="loginFields">

@@ -686,7 +686,7 @@ function installWindowSecurityPolicy(contents) {
           height: 850,
           minWidth: 900,
           minHeight: 600,
-          title: 'نقطة البيع — كل شيء بالمعقول',
+          title: 'نقطة البيع — PayZina',
           backgroundColor: '#061426',
           autoHideMenuBar: true,
           resizable: true,

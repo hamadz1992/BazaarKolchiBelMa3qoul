@@ -1,5 +1,5 @@
 export const appConfig = {
-  name: "كل شيء بالمعقول",
+  name: "PayZina",
   direction: "rtl",
   currency: "دج",
   locale: "ar-DZ",
