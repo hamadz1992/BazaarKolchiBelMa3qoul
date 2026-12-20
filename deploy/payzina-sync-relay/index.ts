@@ -28,7 +28,7 @@ async function notifyTelegramThrottled(key: string, title: string, fields: Recor
 // Telegram alerts must not carry network addresses, device details or full
 // identifiers. Identifiers are shortened to their last 4 characters.
 const telegramDroppedFields = new Set(["IP", "معلومات الجهاز"]);
-const telegramMaskedFields = new Set(["Store ID", "Installation ID", "Owner ID", "User ID", "Device ID", "البصمة"]);
+const telegramMaskedFields = new Set(["Store ID", "Installation ID", "Owner ID", "User ID", "Device ID", "البصمة", "بصمة الجهاز"]);
 function telegramMask(value: unknown) {
   const text = String(value ?? "");
   return text.length <= 4 ? "****" : "…" + text.slice(-4);
@@ -165,8 +165,12 @@ function normalizeStoreKey(value: unknown) {
 async function findStoreByName(value: unknown) {
   const key = normalizeStoreKey(value);
   if (key.length < 2 || key.length > 160) return { store: null, key };
-  const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("store_key", key).eq("status", "active").maybeSingle();
-  return { store: error ? null : data, key, error };
+  const { data, error } = await db.from("cloud_stores")
+    .select("store_id,store_key,display_name,installation_id,owner_source_user_id,status")
+    .eq("store_key", key).eq("status", "active").limit(2);
+  if (error) return { store: null, key, error };
+  if ((data || []).length > 1) return { store: null, key, error: new Error("ACTIVE_STORE_KEY_CONFLICT") };
+  return { store: data?.[0] || null, key, error: null };
 }
 async function findLegacySingleStore() {
   const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("status", "active").limit(2);
@@ -1561,4 +1565,5 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === "logout") return await logout(req);
   return json(400, { ok: false, error: "Unknown action." });
 });
+
 
