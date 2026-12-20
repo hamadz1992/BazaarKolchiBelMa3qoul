@@ -16,7 +16,7 @@ const financialMigration = fs.readFileSync(path.join(root, 'database', 'migratio
 const expenses = fs.readFileSync(path.join(root, 'server', 'expenses.mjs'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(root, 'server', 'cloud-account-sync.mjs'), 'utf8');
 const sync = fs.readFileSync(path.join(root, 'server', 'sync.mjs'), 'utf8');
-const relayFunction = fs.readFileSync(path.join(root, 'supabase', 'functions', 'mobile-sync-relay', 'index.ts'), 'utf8');
+const relayFunction = fs.readFileSync(path.join(root, 'supabase', 'functions', 'payzina-sync-relay', 'index.ts'), 'utf8');
 
 test('Electron main and POS windows are sandboxed', () => {
   assert.match(main, /contextIsolation:\s*true/);
@@ -265,14 +265,14 @@ test('a product edit with untouched stock keeps the PC stock figure', () => {
 
 test('phone expenses are relayed and applied once under the phone id', () => {
   const read = file => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
-  assert.match(read('../supabase/functions/mobile-sync-relay/index.ts'), /expense: \["expense\.created"\]/);
+  assert.match(read('../supabase/functions/payzina-sync-relay/index.ts'), /expense: \["expense\.created"\]/);
   assert.match(read('../server/cloud-account-sync.mjs'), /expenseId: expense\.id/);
   assert.match(read('../server/expenses.mjs'), /ON CONFLICT\(id\) DO NOTHING/);
 });
 
 test('only changed rows travel: PC diff, cloud merge and versions agree', async () => {
   const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-  assert.equal(read('server/snapshot-delta.mjs'), read('supabase/functions/mobile-sync-relay/snapshot-delta.js'));
+  assert.equal(read('server/snapshot-delta.mjs'), read('supabase/functions/payzina-sync-relay/snapshot-delta.js'));
   const { applyChanges, canonical, changesSince, diffSnapshot, trackVersions } = await import('../server/snapshot-delta.mjs');
   const first = { products: [{ id: 'a', current_stock: 5 }, { id: 'b', current_stock: 1 }], sales: [] };
   // The cloud database returns keys in another order; that is not a change.
@@ -305,8 +305,8 @@ test('Windows HMAC requests bind a one-time nonce and reject replay at both Edge
   const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
   const desktop = read('server/cloud-account-sync.mjs');
   const fcmSender = read('server/firebase-notifications.mjs');
-  const relay = read('supabase/functions/mobile-sync-relay/index.ts');
-  const fcm = read('supabase/functions/bazaar-fcm/index.ts');
+  const relay = read('supabase/functions/payzina-sync-relay/index.ts');
+  const fcm = read('supabase/functions/payzina-fcm/index.ts');
   const migration = read('supabase/migrations/20261217140728_cloud_request_nonces.sql');
 
   assert.match(desktop, /randomBytes\(24\)\.toString\('base64url'\)/);
