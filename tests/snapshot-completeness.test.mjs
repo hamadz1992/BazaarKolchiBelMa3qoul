@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cloudSync = fs.readFileSync(path.join(root, 'server', 'cloud-account-sync.mjs'), 'utf8');
-const relay = fs.readFileSync(path.join(root, 'supabase', 'functions', 'mobile-sync-relay', 'index.ts'), 'utf8');
+const relay = fs.readFileSync(path.join(root, 'supabase', 'functions', 'payzina-sync-relay', 'index.ts'), 'utf8');
 
 test('snapshot completeness counts are queried independently inside one repeatable-read transaction', () => {
   assert.match(cloudSync, /SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY/);
