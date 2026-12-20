@@ -153,8 +153,13 @@ function normalizeStoreKey(value: unknown) {
 async function findStoreByName(value: unknown) {
   const key = normalizeStoreKey(value);
   if (key.length < 2 || key.length > 160) return { store: null, key };
-  const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("store_key", key).eq("status", "active").maybeSingle();
-  return { store: error ? null : data, key, error };
+  // Active store keys are protected by a partial unique index. Keep a bounded
+  // multi-row read as a defensive check so legacy/corrupt data fails closed
+  // with an explicit identity-conflict error instead of maybeSingle() 500.
+  const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("store_key", key).eq("status", "active").limit(2);
+  if (error) return { store: null, key, error };
+  if ((data || []).length > 1) return { store: null, key, error: new Error("ACTIVE_STORE_KEY_CONFLICT") };
+  return { store: data?.[0] || null, key, error: null };
 }
 async function findLegacySingleStore() {
   const { data, error } = await db.from("cloud_stores").select("store_id,store_key,display_name,installation_id,owner_source_user_id,status").eq("status", "active").limit(2);
