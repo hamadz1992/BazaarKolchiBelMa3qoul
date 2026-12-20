@@ -1,5 +1,5 @@
 import { dzd } from "./pos/pos-utils.js";
-import React, { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
+import React, { useMemo, useRef, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, XCircle, AlertTriangle, Bell, Minus, Plus, Search, ShoppingCart, Trash2, X, UserRound, UserPlus, Printer, Barcode, Clock, Banknote, ChevronDown, ArrowLeft, ArrowRight, Edit3, Package, Save, Star, FileText, LogOut } from "lucide-react";
 import { api, apiEnabled } from "./api-client.js";
@@ -17,6 +17,7 @@ import successSound from "./sounds/success.wav";
 import errorSound from "./sounds/error.wav";
 import warningSound from "./sounds/warning.wav";
 import InvoiceReceiptPreview from "./pos/components/InvoiceReceiptPreview.jsx";
+import DebtTicker from "./pos/components/DebtTicker.jsx";
 
 export default function POSView() {
   const remote = apiEnabled();
@@ -65,34 +66,6 @@ export default function POSView() {
   const setPaidEdited = value => updateActiveCartMeta({ paidEdited: value });
   const setEditingInvoice = value => updateActiveCartMeta({ editingInvoice: value });
   const [customerDebts, setCustomerDebts] = useState([]);
-  // One ticker copy must be wider than the visible bar, otherwise a gap appears at the loop point.
-  // The copy is repeated until it holds enough items for the measured width (150px is a safe lower bound per item).
-  const debtTickerViewportRef = useRef(null);
-  const debtTickerTrackRef = useRef(null);
-  const [debtTickerWidth, setDebtTickerWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = debtTickerViewportRef.current;
-    if (!el) return undefined;
-    const update = () => setDebtTickerWidth(el.clientWidth);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  const debtTickerCopy = useMemo(() => {
-    if (customerDebts.length === 0) return [];
-    const needed = Math.max(8, Math.ceil((debtTickerWidth || 1600) / 150) + 1);
-    const repeat = Math.ceil(needed / customerDebts.length);
-    return Array.from({ length: repeat }, () => customerDebts).flat();
-  }, [customerDebts, debtTickerWidth]);
-  // Constant speed (about 70px per second): the loop length follows the rendered copy width.
-  useLayoutEffect(() => {
-    const track = debtTickerTrackRef.current;
-    if (!track) return;
-    const copyWidth = track.scrollWidth / 2;
-    const seconds = Math.min(120, Math.max(20, copyWidth / 70));
-    track.style.setProperty("--ticker-duration", seconds + "s");
-  }, [debtTickerCopy]);
   const [customerDebtLoading, setCustomerDebtLoading] = useState(false);
   const [debtModalOpen, setDebtModalOpen] = useState(false);
   const [debtPaymentCustomer, setDebtPaymentCustomer] = useState(null);
@@ -1680,39 +1653,7 @@ const confirmClearCart = () => {
       </aside>
     </main>
     {/* شريط ديون العملاء المتحرك */}
-<section className="posDebtTicker" dir="rtl">
-  <div className="posDebtTickerLabel">
-    ديون العملاء
-  </div>
-
-  <div className="posDebtTickerViewport" ref={debtTickerViewportRef}>
-    {customerDebts.length > 0 ? (
-      <div className="posDebtTickerTrack" ref={debtTickerTrackRef}>
-        {debtTickerCopy.concat(debtTickerCopy).map((c, index) => (
-          <button
-            type="button"
-            className="posDebtTickerItem"
-            key={`${c.id || c.name}-${index}`}
-            onClick={() => {
-              setDebtPaymentCustomer(c);
-              setDebtPaymentValue("");
-              setDebtModalOpen(true);
-            }}
-          >
-            <span className="posDebtTickerName">{c.name}</span>
-            <strong className="posDebtTickerAmount">
-              {dzd(c.balance)}
-            </strong>
-          </button>
-        ))}
-      </div>
-    ) : (
-      <div className="posDebtTickerEmpty">
-        لا توجد حسابات دين حاليًا
-      </div>
-    )}
-  </div>
-</section>
+        <DebtTicker customers={customerDebts} onSelect={c => { setDebtPaymentCustomer(c); setDebtPaymentValue(""); setDebtModalOpen(true); }} />
           {pendingCancelInvoice && (
   <div
     className="cancelConfirmOverlay"
