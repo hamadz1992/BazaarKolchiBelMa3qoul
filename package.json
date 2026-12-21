@@ -29,7 +29,8 @@
         "audit:security": "node scripts/security-audit.cjs",
         "db:audit": "node scripts/db-production-audit.mjs",
         "lint": "eslint .",
-        "cloud:rekey": "node scripts/request-cloud-installation-rekey.mjs"
+        "cloud:rekey": "node scripts/request-cloud-installation-rekey.mjs",
+        "test:first-install": "node scripts/run-first-install-tests.mjs"
     },
     "dependencies": {
         "@vitejs/plugin-react": "^4.4.1",
