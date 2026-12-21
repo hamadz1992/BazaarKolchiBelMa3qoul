@@ -94,10 +94,14 @@ test('fresh install initializes schema, legacy identity is preserved, and partia
     assert.equal(restored.registration_state, 'unregistered');
 
     await partial.query('CREATE TABLE public.installation_sentinel(id integer PRIMARY KEY)');
-    assert.throws(
-      () => runIdentityRunner(partialDatabaseUrl),
-      /قاعدة البيانات ليست فارغة بالكامل/
-    );
+    let partialError;
+    try {
+      runIdentityRunner(partialDatabaseUrl);
+    } catch (error) {
+      partialError = error;
+    }
+    assert.ok(partialError, 'partially initialized databases must be rejected');
+    assert.match(String(partialError.stderr || partialError.message), /قاعدة البيانات ليست فارغة بالكامل/);
     const untouched = await partial.query(`
       SELECT
         to_regclass('public.installation_sentinel') IS NOT NULL AS sentinel_exists,
