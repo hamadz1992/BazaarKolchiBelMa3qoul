@@ -5,7 +5,7 @@ import BackupView from './BackupView.jsx';
 import {api,apiEnabled} from './api-client.js';
 
 const defaults={
-  shopName:'كل شيء بالمعقول',phone:'',address:'',currency:'دج',
+  shopName:'',phone:'',address:'',currency:'دج',
   stagnant:{days:30,minProfitPercent:5,discountFirst:10,discountSecond:15,discountThird:20},
   zakat:{nisab:1800000,rate:2.5,hawlDays:354,startDate:''}
 };

@@ -134,7 +134,9 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
     user:u,permissions:[...permissions],fullSyncRequired:false,appliedOperationIds
   }});
 }
-if(req.method==='GET'&&path==='/api/discovery'){return sendJson(res,200,{ok:true,service:'bazaar-pos',name:'بازار كل شيء بالمعقول',port,version:'1'});}
+// The shop name shown to other devices comes from the store settings, never a fixed string.
+async function currentShopName(){try{const r=await query('SELECT store_name FROM store_settings WHERE id=1');return String(r.rows?.[0]?.store_name||'').trim();}catch{return '';}}
+if(req.method==='GET'&&path==='/api/discovery'){return sendJson(res,200,{ok:true,service:'bazaar-pos',name:await currentShopName(),port,version:'1'});}
 if(req.method==='GET'&&path==='/api/diagnostics'){await requireAuth(req);return sendJson(res,200,{ok:true,data:await runDiagnostics()});}
 if(req.method==='GET'&&path==='/api/health'){await query('SELECT 1');return sendJson(res,200,{ok:true,service:'bazaar-api',database:'postgresql'});}
 if(req.method==='GET'&&path==='/api/cloud/devices'){const u=await requireAuth(req);return sendJson(res,200,{ok:true,data:await listCloudDevices(u.id)});}
@@ -329,7 +331,7 @@ const stagnant=
     )
     VALUES(
       1,
-      'كل شيء بالمعقول',
+      '',
       '',
       '',
       'DZD',
@@ -403,9 +405,9 @@ server.requestTimeout=120_000;
 const discoveryPort=Number(process.env.DISCOVERY_PORT||8788);
 const discoverySocket=dgram.createSocket('udp4');
 const discoveryPayload='BAZAAR_POS_DISCOVER_V1';
-discoverySocket.on('message',(msg,rinfo)=>{
+discoverySocket.on('message',async (msg,rinfo)=>{
   if(String(msg).trim()!==discoveryPayload)return;
-  const body=Buffer.from(JSON.stringify({service:'bazaar-pos',name:'بازار كل شيء بالمعقول',port,version:'1'}),'utf8');
+  const body=Buffer.from(JSON.stringify({service:'bazaar-pos',name:await currentShopName(),port,version:'1'}),'utf8');
   discoverySocket.send(body,0,body.length,rinfo.port,rinfo.address);
 });
 discoverySocket.on('error',err=>console.error(`[api] LAN discovery error: ${err.message}`));
