@@ -29,3 +29,9 @@ test('installer lookup never falls back to an arbitrary .exe asset', () => {
   assert.match(updater, /\(PayZina\|BazaarKolchiBelMa3qoul\)-Setup-/);
   assert.doesNotMatch(updater, /assets\.find\(\(a\) => \/\\\.exe\$\/i/);
 });
+
+test('no screen or printout carries a fixed shop name', () => {
+  for (const file of ['src/BarcodeView.jsx', 'src/CustomersView.jsx', 'src/PrinterManager.jsx', 'mobile/mobile.js', 'mobile/index.html', 'mobile/manifest.webmanifest']) {
+    assert.doesNotMatch(fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), /كل شيء بالمعقول/, file);
+  }
+});

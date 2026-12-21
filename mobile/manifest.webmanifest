@@ -1,6 +1,6 @@
 {
-  "name": "بزار كل شيء بالمعقول",
-  "short_name": "بزار",
+  "name": "PayZina",
+  "short_name": "PayZina",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f3f5f8",

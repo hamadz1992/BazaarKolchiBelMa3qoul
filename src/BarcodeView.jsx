@@ -16,6 +16,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import "./barcode.css";
+import { useShopName } from "./useShopName.js";
 import { api, apiEnabled } from "./api-client.js";
 import { normalizeBarcode, isLikelyScannerBarcode, matchesBarcodeOrText } from "./barcode-utils.js";
 import { handleBarcodeInput } from "./barcode-scanner.js";
@@ -158,6 +159,7 @@ function normalizeProductRows(rows) {
 
 export default function BarcodeView() {
   const remote = apiEnabled();
+  const shopName = useShopName();
   const [products, setProducts] = useState([]);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(null);
@@ -420,7 +422,7 @@ export default function BarcodeView() {
     </>
   ) : (
     <>
-      <strong className="barcodeShopName">بزار كل شيء بالمعقول</strong>
+      {shopName && <strong className="barcodeShopName">{shopName}</strong>}
       {showName && <strong className="printProductName">{product?.name || "اسم السلعة"}</strong>}
       {product?.barcode ? <BarcodeSvg value={product.barcode} /> : <div className="barcodeInvalid">لا يوجد باركود</div>}
       {showBarcodeNumber && product?.barcode && <div className="barcodeNumberPreview">{normalizeBarcode(product.barcode)}</div>}

@@ -296,6 +296,11 @@ async function exportHeldQueue(){
 
 let statusTimer=null;
 function setStatus(msg,kind='info',options={}){const el=$('status');if(!el)return;clearTimeout(statusTimer);el.textContent=msg;el.dataset.kind=kind;el.classList.toggle('actionStatus',!!options.action || kind==='ok');if(options.autoHide!==false && (options.action || kind==='ok')) statusTimer=setTimeout(()=>{el.textContent='';el.dataset.kind='';el.classList.remove('actionStatus')},1800)}
+// Shop name from the store settings, cached so it is still shown while offline.
+let shopName=localStorage.getItem('shopName')||'';
+function applyShopName(){const title=shopName||'PayZina';document.title=title;const h=document.querySelector('#loginView .brand h1');if(h)h.textContent=title;}
+async function loadShopName(){try{const x=await api('/settings');shopName=String(x?.store?.store_name||'').trim();localStorage.setItem('shopName',shopName);applyShopName();}catch{}}
+applyShopName();
 async function api(path,options={}){
   const headers={'Content-Type':'application/json',...(options.headers||{})};
   if(token()) headers.Authorization=`Bearer ${token()}`;
@@ -351,6 +356,7 @@ let bootstrapInFlight=null;
 let syncQueueInFlight=null;
 
 async function bootstrap(force=false,silent=false){
+  void loadShopName();
   if(bootstrapInFlight)return bootstrapInFlight;
   bootstrapInFlight=(async()=>{
   if(!token())return;
@@ -852,7 +858,7 @@ async function openInvoiceDetail(id){
     : `<div class="invoiceTotalRow"><span>المجموع</span><strong>${money(total)} دج</strong></div>
        <div class="invoiceTotalRow"><span>المدفوع</span><strong>${money(paid)} دج</strong></div>
        <div class="invoiceTotalRow"><span>المتبقي من الفاتورة</span><strong>${money(remaining)} دج</strong></div>`;
-  card.innerHTML=`<div class="invoiceBrand"><h1>بزار كل شيء بالمعقول</h1><p>${esc(invoiceType)}</p></div>
+  card.innerHTML=`<div class="invoiceBrand"><h1>${esc(shopName||'PayZina')}</h1><p>${esc(invoiceType)}</p></div>
     <div class="invoiceInfo">
       <div class="invoiceInfoRow"><span>رقم الفاتورة</span><b>${esc(invoiceNo)}</b></div>
       <div class="invoiceInfoRow"><span>التاريخ</span><b>${esc(dateOnly)}</b></div>

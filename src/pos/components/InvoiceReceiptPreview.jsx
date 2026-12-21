@@ -10,11 +10,13 @@ import {
 
 import "./invoice-receipt-preview.css";
 
+import { useShopName } from "../../useShopName.js";
 export default function InvoiceReceiptPreview({
   sale = {},
   printSettings = {},
   storeSettings = {}
 }) {
+  const savedShopName = useShopName();
   const s = normalizeInvoiceForDisplay(sale);
 
   const ps = {
@@ -33,7 +35,7 @@ export default function InvoiceReceiptPreview({
   };
 
   const shopName =
-    storeSettings.store_name || ps.shopName || "";
+    storeSettings.store_name || savedShopName || ps.shopName || "";
 
   const address = storeSettings.address || ps.address || "";
   const phone = storeSettings.phone || ps.phone || "";
