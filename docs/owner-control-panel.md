@@ -29,9 +29,19 @@
 ## 4. تسجيل الدخول والحماية
 
 - الدخول بحساب المالك السحابي فقط، وليس بحساب المتجر.
+- **حماية مزدوجة** (القرار): كلمة مرور المالك، ثم رمز تحقق يصل إلى هاتف المالك عبر إشعار الدفع (FCM) الموجود في المشروع، وليس عبر Telegram.
 - مفتاح جلسة قصير، والجلسة لا تتجاوز المدة المعتمدة (30 يوماً حسب التعليمات الثابتة).
 - كل عملية تكتب سجلاً في `audit` يتضمن: من فعلها، ومتى، وعلى أي حساب.
 - لا تُستعمل `service_role` في الواجهة مباشرة. كل عملية تمر عبر دالة سحابية تتحقق بنفسها من هوية المالك ومن أن الحساب المستهدف يخص متجره.
+
+## 4.1 الجداول الموجودة فعلاً (تحقق للقراءة فقط)
+
+- `cloud_accounts`: `source_user_id, username, display_name, password_hash, active, roles, permissions, source_updated_at, synced_at, store_id`.
+- `cloud_devices`: `store_id, device_id, source_user_id, platform, app_version, status, first_seen_at, last_seen_at, requested_at, decided_at, decided_by, decision_note`.
+- `cloud_installation_credentials`: `installation_id, store_id, secret_ciphertext, created_at, revoked_at` (لا تُعرض أبداً).
+- `cloud_stores`: `store_id, store_key, display_name, installation_id, owner_source_user_id, status, created_at, updated_at, registered_at`.
+
+**ما ينقص:** لا يوجد جدول لسجل العمليات (`audit`)، ولا جدول لرموز التحقق. إضافتهما تحتاج موافقتك في خطوة منفصلة.
 
 ## 5. التنفيذ المقترح (كل خطوة تحتاج موافقتك منفصلة)
 
