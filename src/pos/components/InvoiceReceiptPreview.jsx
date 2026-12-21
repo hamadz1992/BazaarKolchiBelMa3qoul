@@ -22,7 +22,7 @@ export default function InvoiceReceiptPreview({
     showInvoice: true,
     showDate: true,
     showItems: true,
-    shopName: "كل شيء بالمعقول",
+    shopName: "",
     shopSubtitle: "نقطة بيع",
     address: "",
     phone: "",
@@ -33,7 +33,7 @@ export default function InvoiceReceiptPreview({
   };
 
   const shopName =
-    storeSettings.store_name || ps.shopName || "كل شيء بالمعقول";
+    storeSettings.store_name || ps.shopName || "";
 
   const address = storeSettings.address || ps.address || "";
   const phone = storeSettings.phone || ps.phone || "";

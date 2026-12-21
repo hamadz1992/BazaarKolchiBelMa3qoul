@@ -10,11 +10,11 @@ export function buildInvoiceHtml(sale, printSettings = {}, storeSettings = {}) {
   const ps = {
     showLogo: true, showInvoice: true, showDate: true, showEmployee: true, showItems: true,
     showDiscount: true, showPaid: true, showChange: true,
-    shopName: "كل شيء بالمعقول", shopSubtitle: "للتجارة العامة", address: "", phone: "",
+    shopName: "", shopSubtitle: "للتجارة العامة", address: "", phone: "",
     footer: "شكراً على زيارتكم", logo: "", barcodeEnabled: true, barcodeText: "رقم الفاتورة",
     ...printSettings, paper: "80mm"
   };
-  const ss = { store_name: ps.shopName || "كل شيء بالمعقول", address: ps.address || "", phone: ps.phone || "", ...storeSettings };
+  const ss = { store_name: ps.shopName || "", address: ps.address || "", phone: ps.phone || "", ...storeSettings };
   const invoiceNumber = formatInvoiceNumber(sale.invoice);
   const d = new Date(sale.createdAt);
   const dateText = Number.isNaN(d.getTime()) ? "" : `${d.toLocaleDateString("ar-DZ")} ${d.toLocaleTimeString("ar-DZ", {hour:"2-digit", minute:"2-digit"})}`;

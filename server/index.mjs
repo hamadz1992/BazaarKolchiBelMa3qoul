@@ -1,4 +1,5 @@
 import http from 'node:http';import https from 'node:https';import fs from 'node:fs';import path from 'node:path';import dgram from 'node:dgram';import {URL} from 'node:url';import 'dotenv/config';import {query,withTransaction,pool} from './db.mjs';import {sendJson,sendError,readJson,routeMatch,ensureRequestId,runWithRequestContext} from './http.mjs';import {listProducts,getProduct,createProduct,updateProduct,deleteProduct,applySuggestedPrice} from './products.mjs';import {listCustomers,createCustomer,updateCustomer,setCustomerActive,listDebtors,customerDetails,addCustomerPayment,updateCustomerPayment,deleteCustomerPayment} from './customers.mjs';import {createSale,cancelSale,listSales,updateSale} from './sales.mjs';import {createReturn, listReturnableProducts, createProductReturn} from './returns.mjs';import {listMovements,adjustStock,listStocktake} from './inventory.mjs';import {listExpenses,createExpense,deleteExpense} from './expenses.mjs';
+import { discoveryInfo } from './discovery.mjs';
 import {listSuppliers,createSupplier,addSupplierDebt,addSupplierPayment,supplierLedger,supplierDebtSummary} from './suppliers.mjs';import {dashboard,topProducts,dailySales,expenseSummary,debtorSummary,stagnantProducts} from './reports.mjs';import {ensureAdmin,login,requireAuth,requirePermission,logout,getUserPermissions} from './auth.mjs';import {listUsers,upsertUser,setUserRoles,setRolePermissions} from './users.mjs';import {importXlsx, previewXlsx} from './excel.mjs';import {getSettings,saveStoreSettings,saveZakatSettings} from './settings.mjs';import {getZakatOverview} from './zakat.mjs';import {getBackupInfo,createBackup,restoreBackup,verifyBackupRestore,getBackupSchedule,saveBackupSchedule,startBackupScheduler,stopBackupScheduler} from './backup.mjs';import {listCategories,createCategory,updateCategory,deleteCategory,listUnits,createUnit,updateUnit,deleteUnit} from './catalog.mjs';import {listFavorites,toggleFavorite} from './favorites.mjs';import {applySyncOperation,SYNC_PERMISSIONS,SUPPORTED_SYNC_TYPES} from './sync.mjs';
 import {getMobileChanges,getAppliedMobileOperationIds} from './mobile-sync.mjs';
 import {syncCloudAccounts,syncCloudEventsFromRelay,syncCloudStoreSnapshot,listCloudDevices,decideCloudDevice,createCloudPairing,requestCloudInstallationRekey} from './cloud-account-sync.mjs';
@@ -134,7 +135,7 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
     user:u,permissions:[...permissions],fullSyncRequired:false,appliedOperationIds
   }});
 }
-if(req.method==='GET'&&path==='/api/discovery'){return sendJson(res,200,{ok:true,service:'bazaar-pos',name:'بازار كل شيء بالمعقول',port,version:'1'});}
+if(req.method==='GET'&&path==='/api/discovery'){return sendJson(res,200,{ok:true,...await discoveryInfo(query,port)});}
 if(req.method==='GET'&&path==='/api/diagnostics'){await requireAuth(req);return sendJson(res,200,{ok:true,data:await runDiagnostics()});}
 if(req.method==='GET'&&path==='/api/health'){await query('SELECT 1');return sendJson(res,200,{ok:true,service:'bazaar-api',database:'postgresql'});}
 if(req.method==='GET'&&path==='/api/cloud/devices'){const u=await requireAuth(req);return sendJson(res,200,{ok:true,data:await listCloudDevices(u.id)});}
@@ -329,7 +330,7 @@ const stagnant=
     )
     VALUES(
       1,
-      'كل شيء بالمعقول',
+      '',
       '',
       '',
       'DZD',
@@ -403,9 +404,9 @@ server.requestTimeout=120_000;
 const discoveryPort=Number(process.env.DISCOVERY_PORT||8788);
 const discoverySocket=dgram.createSocket('udp4');
 const discoveryPayload='BAZAAR_POS_DISCOVER_V1';
-discoverySocket.on('message',(msg,rinfo)=>{
+discoverySocket.on('message',async (msg,rinfo)=>{
   if(String(msg).trim()!==discoveryPayload)return;
-  const body=Buffer.from(JSON.stringify({service:'bazaar-pos',name:'بازار كل شيء بالمعقول',port,version:'1'}),'utf8');
+  const body=Buffer.from(JSON.stringify(await discoveryInfo(query,port)),'utf8');
   discoverySocket.send(body,0,body.length,rinfo.port,rinfo.address);
 });
 discoverySocket.on('error',err=>console.error(`[api] LAN discovery error: ${err.message}`));

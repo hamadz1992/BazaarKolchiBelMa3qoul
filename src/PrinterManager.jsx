@@ -5,7 +5,7 @@ import InvoiceReceiptPreview from "./pos/components/InvoiceReceiptPreview.jsx";
 import {Printer,RefreshCw,CheckCircle2,AlertCircle,Usb,Bluetooth,Wifi,FileText,Settings,Store,Upload,Eye,Save,Minus,Plus} from "lucide-react";
 import "./printer-manager.css";
 
-const DEFAULTS={paper:"80mm",thermalDirect:false,copies:1,showLogo:true,showInvoice:true,showDate:true,showEmployee:true,showItems:true,showDiscount:true,showPaid:true,showChange:true,autoPrint:true,shopName:"كل شيء بالمعقول",shopSubtitle:"نقطة بيع",address:"طريق التكوين المهني - بالزڨم\nحساني عبد الكريم - ولاية الوادي",phone:"07XX XXX XXX",barcodeEnabled:true,barcodeText:"رقم الفاتورة",footer:"شكراً لتسوقكم معنا\nنتمنى لكم يوماً سعيداً"};
+const DEFAULTS={paper:"80mm",thermalDirect:false,copies:1,showLogo:true,showInvoice:true,showDate:true,showEmployee:true,showItems:true,showDiscount:true,showPaid:true,showChange:true,autoPrint:true,shopName:"",shopSubtitle:"نقطة بيع",address:"",phone:"",barcodeEnabled:true,barcodeText:"رقم الفاتورة",footer:"شكراً لتسوقكم معنا\nنتمنى لكم يوماً سعيداً"};
 function connectionType(p){const s=`${p.name||""} ${p.displayName||""} ${p.description||""} ${p.portName||""}`.toLowerCase();if(s.includes("bluetooth"))return ["Bluetooth",Bluetooth];if(s.includes("wifi")||s.includes("network")||s.includes("\\\\"))return ["Wi‑Fi",Wifi];if(s.includes("usb"))return ["USB",Usb];return ["Windows",Printer]}
 function escapeHtml(value){return String(value??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
 
