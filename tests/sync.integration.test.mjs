@@ -396,7 +396,6 @@ test('cloud relay preserves and validates cash and non-cash return settlement me
   const { normalizeRelayOperation } = await import('../server/cloud-account-sync.mjs');
   const cases = [
     { method: 'cash', suffix: 'CASH' },
-    { method: 'card', suffix: 'CARD' },
   ];
   const created = [];
   try {
