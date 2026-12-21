@@ -105,7 +105,7 @@
         ],
         "win": {
             "target": "nsis",
-            "icon": "build/BazaarKolchiBelMa3qoul.ico",
+            "icon": "build/PayZina.ico",
             "artifactName": "PayZina-Setup-${version}.${ext}"
         },
         "publish": {
