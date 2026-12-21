@@ -33,3 +33,21 @@ test('the cloud identity forward runner includes migration 045', () => {
   assert.match(identityRunner, /045_preserve_existing_cloud_store_binding\.sql/);
   assert.match(identityRunner, /Forward database migrations 038-045 completed/);
 });
+
+const apiServer = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
+const appEntry = fs.readFileSync(path.join(root, 'src', 'main.jsx'), 'utf8');
+const settingsView = fs.readFileSync(path.join(root, 'src', 'SettingsView.jsx'), 'utf8');
+
+test('first-run setup is shown only to an authenticated unregistered store without a name', () => {
+  assert.match(apiServer, /path==='\/api\/setup\/status'/);
+  assert.match(apiServer, /await requireAuth\(req\)/);
+  assert.match(apiServer, /needsSetup:storeName\.length<2&&row\.registration_state!=='registered'/);
+  assert.match(appEntry, /api\('\/setup\/status'\)/);
+  assert.match(appEntry, /if\(setup\?\.needsSetup\)setView\('settings'\)/);
+});
+
+test('first-run store name is required and saved through the existing settings flow', () => {
+  assert.match(settingsView, /firstSetup&&String\(form\.shopName\|\|''\)\.trim\(\)\.length<2/);
+  assert.match(settingsView, /إعداد المحل لأول مرة/);
+  assert.match(settingsView, /setFirstSetup\(false\)/);
+});

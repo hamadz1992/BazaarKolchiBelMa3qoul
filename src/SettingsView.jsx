@@ -41,10 +41,13 @@ export default function SettingsView(){
   const[updateInfo,setUpdateInfo]=useState({version:'',checking:false,message:'',versions:[]});
   const[deviceInfo,setDeviceInfo]=useState({});
   const[activeSection,setActiveSection]=useState('shop');
+  const[firstSetup,setFirstSetup]=useState(false);
 
   const load=async()=>{
     if(!remote)return;
     try{
+      const setup=await api('/setup/status');
+      setFirstSetup(Boolean(setup?.needsSetup));
       const x=await api('/settings');
       setForm(prev=>normalizeSettings(x,prev));
     }catch(err){setMsg(err?.message||'تعذر تحميل الإعدادات من الخادم');}
@@ -58,6 +61,7 @@ export default function SettingsView(){
 
   const save=async()=>{
     if(saving)return;
+    if(firstSetup&&String(form.shopName||'').trim().length<2){setMsg('أدخل اسم المحل (حرفان على الأقل) لإكمال الإعداد الأولي.');return;}
     try{
       setSaving(true);setMsg('جاري حفظ الإعدادات...');
       if(!remote){setMsg('تم حفظ الإعدادات محليًا');return;}
@@ -67,6 +71,7 @@ export default function SettingsView(){
       })});
       const saved=await api('/settings');
       setForm(prev=>normalizeSettings(saved,prev));
+      setFirstSetup(false);
       setMsg('تم حفظ الإعدادات بنجاح');
     }catch(err){setMsg(err?.message||'تعذر حفظ الإعدادات');}
     finally{setSaving(false);}
@@ -166,7 +171,7 @@ export default function SettingsView(){
   };
 
   return <div className="settingsView" dir="rtl">
-    <div className="settingsHeader"><h1><Settings/> الإعدادات العامة</h1><p>إدارة معلومات المحل والإعدادات الأساسية للبرنامج.</p></div>
+    <div className="settingsHeader"><h1><Settings/> {firstSetup?'إعداد المحل لأول مرة':'الإعدادات العامة'}</h1><p>{firstSetup?'أدخل اسم المحل وبياناته الأساسية. سيُحفظ الإعداد محلياً، ويمكن ربط الهاتف بعد ذلك.':'إدارة معلومات المحل والإعدادات الأساسية للبرنامج.'}</p></div>
 
     <nav className="settingsSectionTabs" aria-label="أقسام الإعدادات">
       <button type="button" className={activeSection==='shop'?'active':''} aria-current={activeSection==='shop'?'page':undefined} onClick={()=>setActiveSection('shop')}>معلومات المحل والفواتير</button>
@@ -178,6 +183,7 @@ export default function SettingsView(){
     <div className="settingsGrid">
       <section className={"settingsCard settingsSectionCard " + (activeSection==="shop" ? "isActive" : "")}>
         <div className="settingsCardHead"><Store/><div><h2>معلومات المحل</h2><p>تُحفظ في PostgreSQL.</p></div></div>
+        {firstSetup&&<div className="settingsMessage">هذه قاعدة بيانات محل جديد. أكمل اسم المحل واحفظه مرة واحدة قبل ربط الهاتف. لا يؤثر هذا الإعداد على المحلات التي تستقبل تحديثاً.</div>}
         <div className="shopDetailsLayout">
           <div className="settingsForm shopDetailsForm">
             <label>اسم المحل<input value={form.shopName||''} onChange={e=>setForm(v=>({...v,shopName:e.target.value}))}/></label>
