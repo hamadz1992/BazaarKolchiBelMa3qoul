@@ -158,6 +158,8 @@ function normalizeProductRows(rows) {
 
 export default function BarcodeView() {
   const remote = apiEnabled();
+  // The shop name comes from the store settings, never from a fixed string.
+  const [shopName, setShopName] = useState("");
   const [products, setProducts] = useState([]);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(null);
@@ -182,6 +184,13 @@ export default function BarcodeView() {
     if (messageTimer.current) window.clearTimeout(messageTimer.current);
     messageTimer.current = window.setTimeout(() => setMessage(""), 2200);
   }, []);
+
+  useEffect(() => {
+    if (!remote) return;
+    api("/settings")
+      .then(data => setShopName(String(data?.store?.store_name || "").trim()))
+      .catch(() => setShopName(""));
+  }, [remote]);
 
   const loadProducts = useCallback(async (quiet = false) => {
     if (!remote) return;
@@ -420,7 +429,7 @@ export default function BarcodeView() {
     </>
   ) : (
     <>
-      <strong className="barcodeShopName">بزار كل شيء بالمعقول</strong>
+      {shopName && <strong className="barcodeShopName">{shopName}</strong>}
       {showName && <strong className="printProductName">{product?.name || "اسم السلعة"}</strong>}
       {product?.barcode ? <BarcodeSvg value={product.barcode} /> : <div className="barcodeInvalid">لا يوجد باركود</div>}
       {showBarcodeNumber && product?.barcode && <div className="barcodeNumberPreview">{normalizeBarcode(product.barcode)}</div>}
