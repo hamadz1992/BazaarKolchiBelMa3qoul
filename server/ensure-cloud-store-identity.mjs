@@ -1,11 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import pg from 'pg';
 import 'dotenv/config';
 
 const { Client } = pg;
 const migrationDir = fileURLToPath(new URL('../database/migrations/', import.meta.url));
+const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+const initialMigrationRunner = fileURLToPath(new URL('./migrate.mjs', import.meta.url));
 const requiredMigrations = [
   '038_sync_outbox.sql',
   '039_multi_device_push_tokens.sql',
@@ -13,7 +16,8 @@ const requiredMigrations = [
   '041_mobile_bootstrap_write_barrier.sql',
   '042_sync_outbox_relay_sequence.sql',
   '043_cloud_store_identity.sql',
-  '044_return_settlement_split.sql'
+  '044_return_settlement_split.sql',
+  '045_preserve_existing_cloud_store_binding.sql'
 ];
 
 if (!process.env.DATABASE_URL) {
@@ -36,17 +40,44 @@ function stripTransaction(sql) {
     .replace(/\s*COMMIT\s*;\s*$/i, '');
 }
 
-await client.connect();
-try {
-  const context = await client.query(`
+async function readDatabaseState() {
+  const result = await client.query(`
     SELECT current_schema() AS current_schema,
            to_regclass('public.schema_migrations') IS NOT NULL AS has_migrations,
            to_regclass('public.users') IS NOT NULL AS has_users,
-           to_regclass('public.returns') IS NOT NULL AS has_returns
+           to_regclass('public.returns') IS NOT NULL AS has_returns,
+           (SELECT count(*)::int FROM pg_tables WHERE schemaname='public') AS public_table_count
   `);
-  const state = context.rows[0];
+  return result.rows[0];
+}
+
+await client.connect();
+try {
+  let state = await readDatabaseState();
+
+  // A genuinely empty database is the only state in which the complete
+  // historical schema may be initialized automatically. Existing or
+  // partially initialized databases must never be replayed as fresh installs.
+  if (!state.has_migrations && Number(state.public_table_count) === 0) {
+    console.log('Empty PostgreSQL database detected; applying the complete initial schema once...');
+    try {
+      const output = execFileSync(process.execPath, [initialMigrationRunner], {
+        cwd: projectRoot,
+        env: process.env,
+        encoding: 'utf8',
+        timeout: 180000,
+        windowsHide: true
+      });
+      if (output?.trim()) console.log(output.trim());
+    } catch (error) {
+      const detail = [error?.message, error?.stdout, error?.stderr].filter(Boolean).join('\n').slice(0, 6000);
+      throw new Error('تعذر إنشاء مخطط قاعدة البيانات الجديدة. لم يتم تشغيل API. ' + detail, { cause: error });
+    }
+    state = await readDatabaseState();
+  }
+
   if (state.current_schema !== 'public' || !state.has_migrations || !state.has_users || !state.has_returns) {
-    throw new Error('قاعدة البيانات لا تطابق بنية Bazaar المتوقعة؛ أوقف التحديث دون تغيير.');
+    throw new Error('قاعدة البيانات ليست فارغة بالكامل ولا تطابق بنية PayZina المتوقعة؛ أوقف التحديث دون تغيير.');
   }
 
   const versionColumn = await client.query(`
@@ -117,7 +148,7 @@ try {
     throw new Error('سجل هوية تثبيت السحابة غير موجود بعد الترحيل.');
   }
 
-  console.log('Forward database migrations 038-044 completed and validated.');
+  console.log('Forward database migrations 038-045 completed and validated.');
 } finally {
   await client.end();
 }
