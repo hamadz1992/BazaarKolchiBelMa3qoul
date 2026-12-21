@@ -12,8 +12,16 @@ INSERT INTO cloud_store_identity (
 )
 SELECT
   TRUE,
-  NULLIF(lower(btrim(ss.store_name)), ''),
-  NULLIF(btrim(ss.store_name), ''),
+  CASE
+    WHEN length(btrim(ss.store_name)) BETWEEN 2 AND 120
+      THEN lower(btrim(ss.store_name))
+    ELSE NULL
+  END,
+  CASE
+    WHEN length(btrim(ss.store_name)) BETWEEN 2 AND 160
+      THEN btrim(ss.store_name)
+    ELSE NULL
+  END,
   ssi.store_id,
   (SELECT u.id FROM users u WHERE u.username='admin' ORDER BY u.created_at LIMIT 1)
 FROM store_sync_identity ssi
