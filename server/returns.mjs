@@ -4,7 +4,7 @@ import {logAuditTx} from './audit.mjs';
 import {recordCashMovement} from './cash.mjs';
 export async function createReturn(saleId,items,reason,userId,client=null,returnId=null,refundMethod=null){const work=async c=>{const sale=await c.query(`SELECT * FROM sales WHERE id=$1 FOR UPDATE`,[saleId]);if(!sale.rows[0]){const e=new Error('الفاتورة غير موجودة.');e.statusCode=404;throw e;}if(sale.rows[0].status==='cancelled'){const e=new Error('لا يمكن إرجاع فاتورة ملغاة.');e.statusCode=409;throw e;}const saleRow=sale.rows[0];
 const method=String(refundMethod||'').trim().toLowerCase();
-if(!['cash','card','transfer','customer_balance','legacy'].includes(method)) throw Object.assign(new Error('طريقة تسوية المرتجع غير صالحة.'),{statusCode:400});
+if(!['cash','customer_balance','legacy'].includes(method)) throw Object.assign(new Error('طريقة تسوية المرتجع غير صالحة.'),{statusCode:400});
 const saleSubtotal=Number(saleRow.subtotal||0);
 const saleTotal=Number(saleRow.total||0);
 const discountFactor=saleSubtotal>0?Math.max(0,Math.min(1,saleTotal/saleSubtotal)):0;
