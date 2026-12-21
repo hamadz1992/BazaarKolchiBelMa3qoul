@@ -40,6 +40,8 @@ function applyCors(req,res){
 }
 
 const json=async req=>await readJson(req);
+// The shop name shown to other devices comes from the store settings, never a fixed string.
+async function currentShopName(){try{const r=await query('SELECT store_name FROM store_settings WHERE id=1');return String(r.rows?.[0]?.store_name||'').trim();}catch{return '';}}
 async function handler(req,res){ensureRequestId(req);return runWithRequestContext({requestId:req.requestId},async()=>{applyCors(req,res);if(req.method==='OPTIONS')return sendJson(res,204,{});const url=new URL(req.url,`http://${req.headers.host||'localhost'}`),path=url.pathname;try{
 if(req.method==='POST'&&path==='/api/sync'){
   const u=await requireAuth(req);
@@ -134,8 +136,6 @@ if(req.method==='GET'&&path==='/api/mobile/bootstrap'){
     user:u,permissions:[...permissions],fullSyncRequired:false,appliedOperationIds
   }});
 }
-// The shop name shown to other devices comes from the store settings, never a fixed string.
-async function currentShopName(){try{const r=await query('SELECT store_name FROM store_settings WHERE id=1');return String(r.rows?.[0]?.store_name||'').trim();}catch{return '';}}
 if(req.method==='GET'&&path==='/api/discovery'){return sendJson(res,200,{ok:true,service:'bazaar-pos',name:await currentShopName(),port,version:'1'});}
 if(req.method==='GET'&&path==='/api/diagnostics'){await requireAuth(req);return sendJson(res,200,{ok:true,data:await runDiagnostics()});}
 if(req.method==='GET'&&path==='/api/health'){await query('SELECT 1');return sendJson(res,200,{ok:true,service:'bazaar-api',database:'postgresql'});}

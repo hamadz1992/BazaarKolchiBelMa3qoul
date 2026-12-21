@@ -148,8 +148,7 @@ function sha256(filePath) {
 
 function findInstallerAsset(release) {
   const assets = Array.isArray(release.assets) ? release.assets : [];
-  return assets.find((a) => /(PayZina|BazaarKolchiBelMa3qoul)-Setup-.*\.exe$/i.test(a.name))
-    || assets.find((a) => /\.exe$/i.test(a.name));
+  return assets.find((a) => /(PayZina|BazaarKolchiBelMa3qoul)-Setup-.*\.exe$/i.test(a.name));
 }
 
 function findChecksumAsset(release, installerAsset) {
