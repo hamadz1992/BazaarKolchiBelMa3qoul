@@ -62,10 +62,14 @@ test('fresh install initializes schema, legacy identity is preserved, and partia
       'UPDATE store_sync_identity SET store_id=$1 WHERE singleton=TRUE',
       [legacyStoreId]
     );
-    await fresh.query(
-      'INSERT INTO store_settings(id,store_name) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET store_name=EXCLUDED.store_name',
-      ['Integration Store']
-    );
+    await fresh.query(`
+      INSERT INTO store_settings(
+        id,store_name,phone,address,currency,opening_hours,is_open,
+        stagnant_days,stagnant_min_profit_percent,stagnant_discount_first,
+        stagnant_discount_second,stagnant_discount_third,invoice_footer,updated_at
+      ) VALUES(1,$1,NULL,NULL,'DZD',NULL,TRUE,30,5,10,15,20,NULL,now())
+      ON CONFLICT(id) DO UPDATE SET store_name=EXCLUDED.store_name,updated_at=now()
+    `, ['Integration Store']);
     const before = (await fresh.query(
       'SELECT installation_id FROM cloud_store_identity WHERE singleton=TRUE'
     )).rows[0];
