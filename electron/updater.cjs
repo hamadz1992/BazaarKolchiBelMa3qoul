@@ -147,11 +147,18 @@ function sha256(filePath) {
 }
 
 function findInstallerAsset(release) {
-  const assets = Array.isArray(release.assets) ? release.assets : [];
-  return assets.find((a) => /BazaarKolchiBelMa3qoul-Setup-.*\.exe$/i.test(a.name))
-    || assets.find((a) => /\.exe$/i.test(a.name));
-}
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const payZinaInstaller = assets.find((asset) => /^PayZina-Setup-.*\.exe$/i.test(String(asset.name || '')));
+  if (payZinaInstaller) return payZinaInstaller;
 
+  // Keep compatibility with releases published under the previous product name.
+  const legacyInstaller = assets.find((asset) => /^BazaarKolchiBelMa3qoul-Setup-.*\.exe$/i.test(String(asset.name || '')));
+  if (legacyInstaller) return legacyInstaller;
+
+  // Accept a generically named installer only when it is the sole EXE asset.
+  const installers = assets.filter((asset) => /\.exe$/i.test(String(asset.name || '')));
+  return installers.length === 1 ? installers[0] : null;
+}
 function findChecksumAsset(release, installerAsset) {
   const assets = Array.isArray(release?.assets) ? release.assets : [];
   const installerName = String(installerAsset?.name || '').toLowerCase();
