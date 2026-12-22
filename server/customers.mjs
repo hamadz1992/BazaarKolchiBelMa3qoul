@@ -112,9 +112,9 @@ async function customerLedgerSnapshot(id, clientLike = null) {
     WITH sale_base AS (
       SELECT s.id,s.invoice_number,s.created_at,s.total,s.paid,s.status,
         COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0) returned_total,
-        COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0) debt_reduction_total,
-        0::numeric refunded_total,
-        GREATEST(s.total-s.paid-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0),0) outstanding
+        COALESCE((SELECT SUM(CASE WHEN r.refund_method IS NULL THEN r.total ELSE COALESCE(r.debt_reduction,0) END) FROM returns r WHERE r.sale_id=s.id),0) debt_reduction_total,
+        COALESCE((SELECT SUM(COALESCE(r.refund_amount,0)) FROM returns r WHERE r.sale_id=s.id),0) refunded_total,
+        GREATEST(s.total-s.paid-COALESCE((SELECT SUM(CASE WHEN r.refund_method IS NULL THEN r.total ELSE COALESCE(r.debt_reduction,0) END) FROM returns r WHERE r.sale_id=s.id),0),0) outstanding
       FROM sales s
       WHERE s.customer_id=$1
     ),
