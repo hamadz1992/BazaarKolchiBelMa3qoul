@@ -158,7 +158,7 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
 
   const customer = (await query(
     'INSERT INTO customers(name,phone,is_default,active) VALUES($1,$2,false,true) RETURNING id',
-    [`${tag}-historical-return`, `${tag}-historical-return-phone`]
+    [`${tag}-hist`, `${tag}-hist-phone`]
   )).rows[0];
   customerIds.push(customer.id);
 
