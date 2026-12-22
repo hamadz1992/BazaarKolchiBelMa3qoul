@@ -676,6 +676,13 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
     const store = (payload.store && typeof payload.store === "object" ? payload.store : {}) as Record<string, unknown>;
     const fields = ["shopName", "phone", "address", "currency", "invoiceFooter"];
     validPayload = fields.every(field => typeof store[field] === "string" && String(store[field]).length <= (field === "address" || field === "invoiceFooter" ? 1000 : 200));
+  } else if (entityType === "settings" && entityId === "" && type === "settings.zakat.updated") {
+    const zakat = (payload.zakat && typeof payload.zakat === "object" ? payload.zakat : {}) as Record<string, unknown>;
+    const startDate = typeof zakat.startDate === "string" ? zakat.startDate : "";
+    const dateValid = !startDate || relayDateOnly(startDate) === startDate;
+    validPayload = Number.isFinite(Number(zakat.nisab)) && Number(zakat.nisab) > 0 && Number(zakat.nisab) <= 100000000000 &&
+      Number.isFinite(Number(zakat.rate)) && Number(zakat.rate) > 0 && Number(zakat.rate) <= 10 &&
+      Number.isInteger(Number(zakat.hawlDays)) && Number(zakat.hawlDays) >= 300 && Number(zakat.hawlDays) <= 400 && dateValid;
   } else if (entityType === "settings" && entityId === "" && type === "settings.stagnant.updated") {
     const stagnant = (payload.stagnant && typeof payload.stagnant === "object" ? payload.stagnant : {}) as Record<string, unknown>;
     const inRange = (value: unknown, min: number, max: number) => Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
@@ -1354,6 +1361,167 @@ async function mobileHeartbeat(req: Request) {
   return json(200, { ok: true, data: { receivedAt: new Date().toISOString() } });
 }
 
+
+function relayDateOnly(value: unknown): string {
+  const text = String(value ?? "").slice(0, 10);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(text)) return "";
+  const date = new Date(text + "T00:00:00.000Z");
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text ? "" : text;
+}
+function relayAddDays(date: string, days: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+function relayDayDifference(from: string, to: string): number {
+  return Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000);
+}
+function relayMoney(value: unknown): number {
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? Number(n.toFixed(2)) : 0;
+}
+async function mobileZakatOverview(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  const permissions = session.permissions as string[];
+  const required = ["products.view", "sales.view", "customers.view", "expenses.view"];
+  if (!required.every(permission => permissions.includes(permission)) ||
+      (!permissions.includes("settings.view") && !permissions.includes("settings.manage")))
+    return json(403, { ok: false, error: "لا تملك صلاحية عرض جميع بيانات حساب الزكاة." });
+  const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload")
+    .eq("store_id", session.store_id).maybeSingle();
+  if (error || !stored?.payload || stored.payload?.relaySnapshot?.complete !== true)
+    return json(503, { ok: false, error: "لم تكتمل مزامنة بيانات المتجر السحابية بعد." });
+  const snapshot = stored.payload as Record<string, any>;
+  const arrays = ["products", "sales", "customers", "returns", "customerPayments", "suppliers", "supplierDebts", "supplierPayments"];
+  if (arrays.some(key => !Array.isArray(snapshot[key])) || !snapshot.settings || typeof snapshot.settings !== "object")
+    return json(503, { ok: false, error: "بيانات حساب الزكاة غير مكتملة في النسخة السحابية. أعد مزامنة المتجر." });
+  const products = snapshot.products as Record<string, any>[];
+  const sales = snapshot.sales as Record<string, any>[];
+  const returns = snapshot.returns as Record<string, any>[];
+  const customerPayments = snapshot.customerPayments as Record<string, any>[];
+  const customers = snapshot.customers as Record<string, any>[];
+  const stockValue = relayMoney(products.filter(p => p.active === true)
+    .reduce((sum, p) => sum + Math.max(0, Number(p.current_stock || 0)) * Math.max(0, Number(p.sale_price || 0)), 0));
+  const returnedBySale = new Map<string, number>();
+  for (const row of returns) {
+    const id = String(row.sale_id ?? row.saleId ?? "");
+    if (id) returnedBySale.set(id, (returnedBySale.get(id) || 0) + Number(row.total || 0));
+  }
+  const receivableByCustomer = new Map<string, number>();
+  for (const sale of sales) {
+    const id = String(sale.customer_id ?? sale.customerId ?? "");
+    if (!id || sale.status === "cancelled") continue;
+    const outstanding = Math.max(0, Number(sale.total || 0) - Number(sale.paid || 0) - (returnedBySale.get(String(sale.id || "")) || 0));
+    receivableByCustomer.set(id, (receivableByCustomer.get(id) || 0) + outstanding);
+  }
+  const paidByCustomer = new Map<string, number>();
+  for (const payment of customerPayments) {
+    const id = String(payment.customer_id ?? payment.customerId ?? "");
+    if (id) paidByCustomer.set(id, (paidByCustomer.get(id) || 0) + Number(payment.amount || 0));
+  }
+  const customerReceivables = relayMoney(customers.reduce((sum, customer) => {
+    if (customer.is_default === true) return sum;
+    const id = String(customer.id);
+    return sum + Math.max(0, (receivableByCustomer.get(id) || 0) - (paidByCustomer.get(id) || 0));
+  }, 0));
+  const suppliers = snapshot.suppliers as Record<string, any>[];
+  const debts = snapshot.supplierDebts as Record<string, any>[];
+  const payments = snapshot.supplierPayments as Record<string, any>[];
+  const supplierPayables = relayMoney(suppliers.reduce((sum, supplier) => {
+    const id = String(supplier.id);
+    const debt = debts.filter(row => String(row.supplier_id ?? row.supplierId) === id && row.status === "active")
+      .reduce((n, row) => n + Number(row.amount || 0), 0);
+    const paid = payments.filter(row => String(row.supplier_id ?? row.supplierId) === id && row.status === "active")
+      .reduce((n, row) => n + Number(row.amount || 0), 0);
+    return sum + Math.max(0, debt - paid);
+  }, 0));
+  const netBase = relayMoney(Math.max(0, stockValue + customerReceivables - supplierPayables));
+  const settings = snapshot.settings.zakat || {};
+  const nisab = Number(settings.nisab ?? 1800000), rate = Number(settings.rate ?? 2.5);
+  const hawlDays = Number(settings.hawlDays ?? 354), startDate = relayDateOnly(settings.startDate);
+  const today = new Date().toISOString().slice(0, 10);
+  const dueDate = startDate ? relayAddDays(startDate, hawlDays) : "";
+  const daysRemaining = dueDate ? relayDayDifference(today, dueDate) : null;
+  const hawlComplete = Boolean(dueDate && daysRemaining !== null && daysRemaining <= 0);
+  const nisabReached = netBase >= nisab, canCalculate = hawlComplete && nisabReached;
+  const status = !startDate ? "not_started" : daysRemaining! > 30 ? "counting"
+    : daysRemaining! > 0 ? "approaching" : canCalculate ? "eligible" : "below_nisab";
+  return json(200, { ok: true, data: {
+    settings: { nisab, rate, hawlDays, startDate },
+    valuation: { stockValue, customerReceivables, supplierPayables, netBase },
+    schedule: { today, dueDate, daysRemaining, hawlComplete, nisabReached, status },
+    calculation: { canCalculate, zakatAmount: canCalculate ? relayMoney(netBase * rate / 100) : null },
+    reminderDays: 30
+  }});
+}
+async function mobileStocktake(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  if (!(session.permissions as string[]).includes("products.view"))
+    return json(403, { ok: false, error: "لا تملك صلاحية عرض المخزون." });
+  const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload")
+    .eq("store_id", session.store_id).maybeSingle();
+  if (error || !stored?.payload || stored.payload?.relaySnapshot?.complete !== true)
+    return json(503, { ok: false, error: "لم تكتمل مزامنة بيانات المتجر السحابية بعد." });
+  const snapshot = stored.payload as Record<string, any>;
+  if (!Array.isArray(snapshot.products) || !Array.isArray(snapshot.units) || !Array.isArray(snapshot.inventoryMovements))
+    return json(503, { ok: false, error: "بيانات الجرد غير مكتملة في النسخة السحابية. أعد مزامنة المتجر." });
+  const rawDate = new URL(req.url).searchParams.get("asOf") || "";
+  const asOf = relayDateOnly(rawDate);
+  if (!asOf || asOf !== rawDate) return json(400, { ok: false, error: "تاريخ الجرد غير صحيح." });
+  const products = snapshot.products as Record<string, any>[];
+  const units = snapshot.units as Record<string, any>[];
+  const movements = snapshot.inventoryMovements as Record<string, any>[];
+  const unitById = new Map(units.map(unit => [String(unit.id), String(unit.name || "")]));
+  const today = new Date().toISOString().slice(0, 10);
+  let rows: Record<string, unknown>[];
+  if (asOf === today) {
+    rows = products.filter(p => p.active === true && Number(p.current_stock || 0) > 0).map(p => ({
+      id: p.id, name: p.name, unit: unitById.get(String(p.unit_id ?? p.unitId ?? "")) || "",
+      quantity: Number(p.current_stock || 0), purchasePrice: Number(p.purchase_price || 0), salePrice: Number(p.sale_price || 0)
+    }));
+  } else {
+    const cutoff = Date.parse(relayAddDays(asOf, 1) + "T00:00:00Z");
+    const quantities = new Map<string, number>();
+    for (const movement of movements) {
+      const productId = String(movement.product_id ?? movement.productId ?? "");
+      const at = Date.parse(String(movement.created_at ?? movement.createdAt ?? ""));
+      if (!productId || !Number.isFinite(at) || at >= cutoff) continue;
+      quantities.set(productId, (quantities.get(productId) || 0) + Number(movement.quantity || 0));
+    }
+    rows = products.filter(p => p.active === true && Date.parse(String(p.created_at || "")) < cutoff)
+      .map(p => ({ product: p, quantity: quantities.get(String(p.id)) || 0 }))
+      .filter(row => row.quantity > 0)
+      .map(({ product: p, quantity }) => ({
+        id: p.id, name: p.name, unit: unitById.get(String(p.unit_id ?? p.unitId ?? "")) || "",
+        quantity, purchasePrice: Number(p.purchase_price || 0), salePrice: Number(p.sale_price || 0)
+      }));
+  }
+  rows.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  return json(200, { ok: true, data: rows });
+}
+async function saveMobileZakatSettings(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  if (!(session.permissions as string[]).includes("settings.manage"))
+    return json(403, { ok: false, error: "لا تملك صلاحية تعديل إعدادات الزكاة." });
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json(400, { ok: false, error: "بيانات إعدادات الزكاة غير صالحة." }); }
+  const nisab = Number(body.nisab), rate = Number(body.rate), hawlDays = Number(body.hawlDays);
+  const startDate = typeof body.startDate === "string" ? body.startDate.trim() : "";
+  const validDate = !startDate || relayDateOnly(startDate) === startDate;
+  if (!Number.isFinite(nisab) || nisab <= 0 || nisab > 100000000000 ||
+      !Number.isFinite(rate) || rate <= 0 || rate > 10 ||
+      !Number.isInteger(hawlDays) || hawlDays < 300 || hawlDays > 400 || !validDate)
+    return json(400, { ok: false, error: "قيم إعدادات الزكاة غير صالحة." });
+  return await appendEvent({ event: {
+    store_id: session.store_id, device_id: session.device_id, operation_id: crypto.randomUUID(),
+    entity_type: "settings", entity_id: "", event_type: "settings.zakat.updated", schema_version: 1,
+    aggregate_version: null, payload: { zakat: { nisab, rate, hawlDays, startDate: startDate || null } },
+    actor_user_id: session.accountId, created_at: new Date().toISOString()
+  }}, req);
+}
+
 async function mobileSettings(req: Request) {
   const session = await authenticatedSession(req);
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
@@ -1518,6 +1686,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const userPermissionsMatch=requestUrl.pathname.match(/\/api\/users\/([0-9a-f-]{36})\/permissions$/i);
   if (req.method === "POST" && userPermissionsMatch) return await saveMobileUserPermissions(req,userPermissionsMatch[1]);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/zakat/overview")) return await mobileZakatOverview(req);
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/inventory/stocktake")) return await mobileStocktake(req);
+  if (req.method === "PUT" && requestUrl.pathname.endsWith("/api/settings/zakat")) return await saveMobileZakatSettings(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/settings")) { const denied=await mobilePermissionDenied(req,"settings.manage"); if(denied)return denied; return await mobileSettings(req); }
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/suppliers")) { const denied=await mobilePermissionDenied(req,"expenses.view"); if(denied)return denied; return await mobileSuppliers(req); }
   const supplierLedgerMatch = requestUrl.pathname.match(/\/api\/suppliers\/([0-9a-f-]{36})\/ledger$/i);
