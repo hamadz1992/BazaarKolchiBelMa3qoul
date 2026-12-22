@@ -158,6 +158,30 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
         );
         if (!result.rows[0]) throw Object.assign(new Error('إعدادات المحل غير مهيأة محلياً.'), { statusCode: 503 });
         data = { section: 'store', store: result.rows[0] };
+      } else if (payload.section === 'zakat') {
+        const zakat = payload.zakat || {};
+        const nisab = Number(zakat.nisab), rate = Number(zakat.rate), hawlDays = Number(zakat.hawlDays);
+        const startDate = typeof zakat.startDate === 'string' ? zakat.startDate.trim() : '';
+        const validDate = !startDate || (/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate) &&
+          !Number.isNaN(Date.parse(startDate + 'T00:00:00Z')) &&
+          new Date(startDate + 'T00:00:00Z').toISOString().slice(0,10) === startDate);
+        if (!Number.isFinite(nisab) || nisab <= 0 || nisab > 100000000000 ||
+            !Number.isFinite(rate) || rate <= 0 || rate > 10 ||
+            !Number.isInteger(hawlDays) || hawlDays < 300 || hawlDays > 400 || !validDate) {
+          throw Object.assign(new Error('قيم إعدادات الزكاة غير صالحة.'), { statusCode: 400 });
+        }
+        const result = await client.query(
+          `UPDATE store_settings SET zakat_nisab=$1, zakat_rate=$2, zakat_hawl_days=$3,
+             zakat_start_date=$4, updated_at=now() WHERE id=1
+           RETURNING zakat_nisab,zakat_rate,zakat_hawl_days,zakat_start_date`,
+          [nisab, rate, hawlDays, startDate || null]
+        );
+        if (!result.rows[0]) throw Object.assign(new Error('إعدادات المحل غير مهيأة محلياً.'), { statusCode: 503 });
+        data = { section: 'zakat', zakat: {
+          nisab: Number(result.rows[0].zakat_nisab), rate: Number(result.rows[0].zakat_rate),
+          hawlDays: Number(result.rows[0].zakat_hawl_days),
+          startDate: result.rows[0].zakat_start_date ? String(result.rows[0].zakat_start_date).slice(0,10) : ''
+        }};
       } else if (payload.section === 'stagnant') {
         const stagnant = payload.stagnant || {};
         const bounded = (value, min, max) => {
