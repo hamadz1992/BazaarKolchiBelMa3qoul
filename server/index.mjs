@@ -287,7 +287,7 @@ if(req.method==='PUT'&&path==='/api/settings'){
 }
 
 if(req.method==='PUT'&&path==='/api/settings/zakat'){
-  await requireAuth(req);
+  await requirePermission(req,'settings.manage');
   return sendJson(res,200,{ok:true,data:await saveZakatSettings(await json(req))});
 }
 
