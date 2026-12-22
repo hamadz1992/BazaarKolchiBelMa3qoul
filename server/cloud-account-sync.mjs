@@ -247,7 +247,7 @@ export function normalizeRelayOperation(event) {
   if (entityType === 'return') {
     const ret = p.return || {};
     const refundMethod = String(p.refundMethod || ret.refund_method || '').trim().toLowerCase();
-    if (!['cash', 'card', 'transfer', 'customer_balance', 'legacy'].includes(refundMethod)) {
+    if (!['cash', 'customer_balance', 'legacy'].includes(refundMethod)) {
       throw Object.assign(new Error('Cloud relay return is missing a supported refund method.'), { statusCode: 400 });
     }
     return { entityType, payload: {
