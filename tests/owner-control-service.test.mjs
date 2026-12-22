@@ -18,7 +18,7 @@ function fakeStore({ active = true, codes = [], accounts = {}, devices = {} } = 
       return codes.filter(c => c.owner_source_user_id === owner && c.purpose === purpose && !c.used_at && c.expires_at > nowIso)
         .sort((a, b) => b.expires_at.localeCompare(a.expires_at))[0] ?? null;
     },
-    async bumpAttempts(id) { codes.find(c => c.id === id).attempts++; },
+    async bumpAttempts(id, current) { codes.find(c => c.id === id).attempts = current + 1; },
     async markCodeUsed(id, at) { codes.find(c => c.id === id).used_at = at; },
     async getUsedCode(id) { return codes.find(c => c.id === id) ?? null; },
     async consumeCode(id, at) { const c = codes.find(x => x.id === id); if (!c || c.consumed_at) return false; c.consumed_at = at; return true; },
@@ -57,6 +57,15 @@ test('wrong code counts attempts and locks after the limit', async () => {
     await assert.rejects(confirmApproval({ store, ownerId: OWNER, storeId: STORE, action: 'disable_user', code: '999999' }), (e) => e.statusCode === 400);
   }
   await assert.rejects(confirmApproval({ store, ownerId: OWNER, storeId: STORE, action: 'disable_user', code: '000001' }), (e) => e.statusCode === 429);
+});
+
+test('code is bound to its target', async () => {
+  const store = fakeStore({ accounts: { u1: { active: true }, u2: { active: true } } });
+  const n = fakeNotifier();
+  await requestApproval({ store, notifier: n, ownerId: OWNER, storeId: STORE, action: 'disable_user', targetId: 'u1', random: () => 123456 });
+  await assert.rejects(confirmApproval({ store, ownerId: OWNER, storeId: STORE, action: 'disable_user', targetId: 'u2', code: '123456' }), (e) => e.statusCode === 400);
+  const ok = await confirmApproval({ store, ownerId: OWNER, storeId: STORE, action: 'disable_user', targetId: 'u1', code: '123456' });
+  assert.ok(ok.verificationId);
 });
 
 test('expired code is rejected', async () => {

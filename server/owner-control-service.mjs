@@ -18,8 +18,9 @@ export function hashPassword(password) {
   return `scrypt:${salt}:${derived}`;
 }
 
-function digestCode(code, ownerId, action) {
-  return crypto.createHash('sha256').update(`${ownerId}|${action}|${code}`, 'utf8').digest('hex');
+// The code is bound to owner, action and target, so it cannot be used on another target.
+function digestCode(code, ownerId, action, targetId) {
+  return crypto.createHash('sha256').update(`${ownerId}|${action}|${targetId ?? ''}|${code}`, 'utf8').digest('hex');
 }
 
 function safeEqual(a, b) {
@@ -34,7 +35,7 @@ function fail(statusCode, message) {
 
 // Step 1: owner asks for an action. A 6-digit code is created and sent to the
 // owner's phone. The code itself is never returned.
-export async function requestApproval({ store, notifier, ownerId, storeId, action, now = new Date(), random = () => crypto.randomInt(0, 1_000_000) }) {
+export async function requestApproval({ store, notifier, ownerId, storeId, action, targetId, now = new Date(), random = () => crypto.randomInt(0, 1_000_000) }) {
   validateAction(action);
   const owner = await store.getOwner(ownerId, storeId);
   if (!canOwnerActOn({ ownerSourceUserId: ownerId, targetStoreOwnerId: owner?.ownerSourceUserId, isActiveOwner: !!owner?.active })) {
@@ -44,7 +45,7 @@ export async function requestApproval({ store, notifier, ownerId, storeId, actio
   await store.insertCode({
     owner_source_user_id: String(ownerId),
     purpose: action,
-    code_hash: digestCode(code, ownerId, action),
+    code_hash: digestCode(code, ownerId, action, targetId),
     expires_at: new Date(now.getTime() + CODE_TTL_MS).toISOString(),
   });
   await notifier.sendCode({ ownerId: String(ownerId), code, action });
@@ -52,7 +53,7 @@ export async function requestApproval({ store, notifier, ownerId, storeId, actio
 }
 
 // Step 2: owner enters the code. Each wrong try counts; after 5 tries the code is dead.
-export async function confirmApproval({ store, ownerId, storeId, action, code, now = new Date() }) {
+export async function confirmApproval({ store, ownerId, storeId, action, targetId, code, now = new Date() }) {
   validateAction(action);
   const owner = await store.getOwner(ownerId, storeId);
   if (!canOwnerActOn({ ownerSourceUserId: ownerId, targetStoreOwnerId: owner?.ownerSourceUserId, isActiveOwner: !!owner?.active })) {
@@ -61,8 +62,8 @@ export async function confirmApproval({ store, ownerId, storeId, action, code, n
   const row = await store.latestOpenCode(String(ownerId), action, now.toISOString());
   if (!row) throw fail(400, 'لا يوجد رمز صالح. اطلب رمزاً جديداً.');
   if (row.attempts >= MAX_CODE_ATTEMPTS) throw fail(429, 'تجاوزت عدد المحاولات. اطلب رمزاً جديداً.');
-  await store.bumpAttempts(row.id);
-  if (!safeEqual(digestCode(String(code || ''), ownerId, action), row.code_hash)) {
+  await store.bumpAttempts(row.id, row.attempts);
+  if (!safeEqual(digestCode(String(code || ''), ownerId, action, targetId), row.code_hash)) {
     throw fail(400, 'الرمز غير صحيح.');
   }
   await store.markCodeUsed(row.id, now.toISOString());
