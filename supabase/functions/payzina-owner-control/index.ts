@@ -92,19 +92,6 @@ async function authenticatedSession(req: Request) {
   return session;
 }
 
-// Web session from the owner web login (payzina-owner-web). Password was already checked there.
-async function webSession(req: Request) {
-  const authorization = req.headers.get("authorization") || "";
-  const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  if (token.length < 32 || token.length > 256) return null;
-  const { data } = await db.from("owner_web_sessions")
-    .select("owner_source_user_id,store_id,expires_at,revoked_at")
-    .eq("token_hash", sha256(token))
-    .maybeSingle();
-  if (!data || data.revoked_at || new Date(data.expires_at).getTime() <= Date.now()) return null;
-  return { source_user_id: data.owner_source_user_id, store_id: data.store_id, viaWeb: true };
-}
-
 async function ownerContext(ownerId: string, storeId: string) {
   const { data: store } = await db.from("cloud_stores")
     .select("owner_source_user_id,status")
@@ -414,7 +401,7 @@ Deno.serve(async (req: Request) => {
   catch { return json(400, { ok: false, error: "Invalid JSON." }); }
 
   try {
-    const session = (await authenticatedSession(req)) ?? (await webSession(req));
+    const session = await authenticatedSession(req);
     if (!session) return json(401, { ok: false, error: "جلسة الدخول غير صالحة." });
     const ownerId = String(session.source_user_id);
     const storeId = String(session.store_id);
@@ -423,14 +410,12 @@ Deno.serve(async (req: Request) => {
     if (!ctx.active) return json(403, { ok: false, error: "غير مسموح." });
     const limitKey = "owner:" + ownerId;
     if (await attemptBlocked(limitKey)) return json(429, { ok: false, error: "محاولات كثيرة. حاول بعد قليل." });
-    if (!session.viaWeb) {
-      const password = String(body.ownerPassword || "");
-      if (!password || !verifyPassword(password, ctx.passwordHash)) {
-        await db.rpc("cloud_record_login_failure", { p_key: limitKey });
-        return json(401, { ok: false, error: "كلمة مرور المالك غير صحيحة." });
-      }
-      await db.rpc("cloud_clear_login_failures", { p_key: limitKey });
+    const password = String(body.ownerPassword || "");
+    if (!password || !verifyPassword(password, ctx.passwordHash)) {
+      await db.rpc("cloud_record_login_failure", { p_key: limitKey });
+      return json(401, { ok: false, error: "كلمة مرور المالك غير صحيحة." });
     }
+    await db.rpc("cloud_clear_login_failures", { p_key: limitKey });
 
     const now = new Date();
     const action = String(body.action || "");
