@@ -38,8 +38,9 @@ test('mobile zakat and stocktake relay routes are permission checked and support
   assert.match(edge, /GET, POST, PUT, OPTIONS/);
   assert.match(edge, /\/api\/zakat\/overview/);
   assert.match(edge, /\/api\/inventory\/stocktake/);
+  assert.match(edge, /includes\\("inventory\\.view"\\)/);
   assert.match(edge, /\/api\/settings\/zakat/);
-  assert.match(edge, /products\.view[\s\S]*sales\.view[\s\S]*customers\.view[\s\S]*expenses\.view/);
+  assert.match(edge, /products\\.view[\\s\\S]*sales\\.view[\\s\\S]*customers\\.view[\\s\\S]*expenses\\.view/);
   assert.match(edge, /settings\.zakat\.updated/);
-  assert.match(edge, /relaySnapshot\.complete !== true/);
+  assert.match(edge, /relaySnapshot\\?\\.complete !== true/);
 });
