@@ -1,0 +1,20 @@
+name: Verify mobile relay fix
+on:
+  push:
+    branches:
+      - fix/mobile-zakat-stocktake-relay
+  pull_request:
+    branches:
+      - main
+jobs:
+  # Verify relay contracts and Edge Function typing before integration.
+  tests-and-types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test

@@ -218,6 +218,9 @@ export function normalizeRelayOperation(event) {
     if (event.event_type === 'settings.stagnant.updated') {
       return { entityType: 'settings_update', payload: { section: 'stagnant', stagnant: p.stagnant || {} } };
     }
+    if (event.event_type === 'settings.zakat.updated') {
+      return { entityType: 'settings_update', payload: { section: 'zakat', zakat: p.zakat || {} } };
+    }
     throw Object.assign(new Error('Unsupported cloud relay settings event.'), { statusCode: 400 });
   }
   if (entityType === 'expense') {

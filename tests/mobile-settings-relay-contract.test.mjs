@@ -11,12 +11,12 @@ test('mobile settings are queued as permission-checked relay events', async () =
     read('../server/cloud-account-sync.mjs')
   ]);
   assert.match(edge, /settings: "settings\.manage"/);
-  assert.match(edge, /"settings\.store\.updated", "settings\.stagnant\.updated"/);
+  assert.match(edge, /"settings\.store\.updated", "settings\.stagnant\.updated", "settings\.zakat\.updated"/);
   assert.match(edge, /entityType === "settings" && entityId === ""/);
   assert.match(sync, /settings_update: 'settings\.manage'/);
   assert.match(sync, /entityType === 'settings_update'[\s\S]*?UPDATE store_settings[\s\S]*?stagnant_days/);
-  assert.match(cloud, /entityType === 'settings'[\s\S]*?settings\.store\.updated[\s\S]*?settings\.stagnant\.updated/);
-  assert.match(cloud, /entityType === 'settings' \? 'settings\.manage'/);
+  assert.match(sync, /payload.section === 'zakat'[\s\S]*?zakat_nisab/);
+  assert.match(cloud, /entityType === 'settings'[\s\S]*?settings\.store\.updated[\s\S]*?settings\.stagnant\.updated[\s\S]*?settings\.zakat\.updated/);
 });
 
 
@@ -31,4 +31,16 @@ test('PayZina function names and secret aliases preserve legacy compatibility', 
   assert.ok(notifications.includes('PAYZINA_CLOUD_SYNC_SECRET || process.env.BAZAAR_CLOUD_SYNC_SECRET'));
   assert.ok(relay.includes('PAYZINA_CLOUD_SYNC_SECRET') && relay.includes('BAZAAR_CLOUD_SYNC_SECRET'));
   assert.ok(fcm.includes('PAYZINA_FIREBASE_SERVICE_ACCOUNT_JSON') && fcm.includes('FIREBASE_SERVICE_ACCOUNT_JSON'));
+});
+
+test('mobile zakat and stocktake relay routes are permission checked and support PUT', async () => {
+  const edge = await read('../supabase/functions/payzina-sync-relay/index.ts');
+  assert.match(edge, /GET, POST, PUT, OPTIONS/);
+  assert.match(edge, /\/api\/zakat\/overview/);
+  assert.match(edge, /\/api\/inventory\/stocktake/);
+  assert.match(edge, /includes\("inventory\.view"\)/);
+  assert.match(edge, /\/api\/settings\/zakat/);
+  assert.match(edge, /products\.view[\s\S]*sales\.view[\s\S]*customers\.view[\s\S]*expenses\.view/);
+  assert.match(edge, /settings\.zakat\.updated/);
+  assert.match(edge, /relaySnapshot\?\.complete !== true/);
 });
