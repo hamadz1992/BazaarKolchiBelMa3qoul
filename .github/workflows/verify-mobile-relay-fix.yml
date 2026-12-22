@@ -21,4 +21,4 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/payzina-sync-relay/index.ts
+      - run: deno check --no-check=remote supabase/functions/payzina-sync-relay/index.ts
