@@ -43,4 +43,6 @@ test('mobile zakat and stocktake relay routes are permission checked and support
   assert.match(edge, /products\.view[\s\S]*sales\.view[\s\S]*customers\.view[\s\S]*expenses\.view/);
   assert.match(edge, /settings\.zakat\.updated/);
   assert.match(edge, /relaySnapshot\?\.complete !== true/);
+  assert.ok(edge.includes('if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(text)) return "";'));
+  assert.match(edge, /asOf !== rawDate/);
 });
