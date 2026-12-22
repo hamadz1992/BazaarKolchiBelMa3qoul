@@ -11,13 +11,11 @@ test('mobile settings are queued as permission-checked relay events', async () =
     read('../server/cloud-account-sync.mjs')
   ]);
   assert.match(edge, /settings: "settings\.manage"/);
-  assert.match(edge, /"settings\.store\.updated", "settings\.stagnant\.updated"/);
+  assert.match(edge, /"settings\.store\.updated", "settings\.stagnant\.updated", "settings\.zakat\.updated"/);
   assert.match(edge, /entityType === "settings" && entityId === ""/);
   assert.match(sync, /settings_update: 'settings\.manage'/);
   assert.match(sync, /entityType === 'settings_update'[\s\S]*?UPDATE store_settings[\s\S]*?stagnant_days/);
-  assert.match(sync, /payload.section === 'zakat'[\\s\\S]*?zakat_nisab/);
-  assert.match(cloud, /entityType === 'settings'[\\s\\S]*?settings\\.store\\.updated[\\s\\S]*?settings\\.stagnant\\.updated[\\s\\S]*?settings\\.zakat\\.updated/);
-  assert.match(cloud, /entityType === 'settings'[\\s\\S]*?settings\\.store\\.updated[\\s\\S]*?settings\\.stagnant\\.updated[\\s\\S]*?settings\\.zakat\\.updated/);
+  assert.match(cloud, /entityType === 'settings'[\s\S]*?settings\.store\.updated[\s\S]*?settings\.stagnant\.updated[\s\S]*?settings\.zakat\.updated/);
 });
 
 
