@@ -438,7 +438,7 @@ test('mobile sale persistence waits for IndexedDB commit and always releases the
 
 test('Windows relay falls back to the legacy HMAC when a stored installation key does not match', () => {
   const start = relayFunction.indexOf('async function verifyWindowsSignature');
-  const end = relayFunction.indexOf('\\nasync function attemptBlocked', start);
+  const end = relayFunction.indexOf('\nasync function attemptBlocked', start);
   assert.ok(start >= 0 && end > start, 'Windows signature verifier boundaries must exist');
   const verifier = relayFunction.slice(start, end);
   assert.match(verifier, /if \(safeEqualHex\(expected, signature\)\) \{/);
