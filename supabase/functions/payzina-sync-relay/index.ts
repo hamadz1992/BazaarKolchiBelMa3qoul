@@ -1457,7 +1457,7 @@ async function mobileZakatOverview(req: Request) {
 async function mobileStocktake(req: Request) {
   const session = await authenticatedSession(req);
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
-  if (!(session.permissions as string[]).includes("products.view"))
+  if (!(session.permissions as string[]).includes("inventory.view"))
     return json(403, { ok: false, error: "لا تملك صلاحية عرض المخزون." });
   const { data: stored, error } = await db.from("cloud_store_snapshots").select("payload")
     .eq("store_id", session.store_id).maybeSingle();
