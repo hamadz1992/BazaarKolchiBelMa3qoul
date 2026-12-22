@@ -32,3 +32,14 @@ test('PayZina function names and secret aliases preserve legacy compatibility', 
   assert.ok(relay.includes('PAYZINA_CLOUD_SYNC_SECRET') && relay.includes('BAZAAR_CLOUD_SYNC_SECRET'));
   assert.ok(fcm.includes('PAYZINA_FIREBASE_SERVICE_ACCOUNT_JSON') && fcm.includes('FIREBASE_SERVICE_ACCOUNT_JSON'));
 });
+
+test('mobile zakat and stocktake relay routes are permission checked and support PUT', async () => {
+  const edge = await read('../supabase/functions/payzina-sync-relay/index.ts');
+  assert.match(edge, /GET, POST, PUT, OPTIONS/);
+  assert.match(edge, /\/api\/zakat\/overview/);
+  assert.match(edge, /\/api\/inventory\/stocktake/);
+  assert.match(edge, /\/api\/settings\/zakat/);
+  assert.match(edge, /products\.view[\s\S]*sales\.view[\s\S]*customers\.view[\s\S]*expenses\.view/);
+  assert.match(edge, /settings\.zakat\.updated/);
+  assert.match(edge, /relaySnapshot\.complete !== true/);
+});
