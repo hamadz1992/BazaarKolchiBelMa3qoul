@@ -14,6 +14,8 @@ const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false
 const CODE_TTL_MS = 5 * 60 * 1000;
 const CONSUME_WINDOW_MS = 10 * 60 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
+const MAX_CODE_REQUESTS = 5;
+const CODE_REQUEST_WINDOW_MS = 15 * 60 * 1000;
 const ACTIONS = ["reset_password", "disable_user", "enable_user", "revoke_device"];
 
 const corsHeaders = {
@@ -107,6 +109,13 @@ async function ownerContext(ownerId: string, storeId: string) {
 // ---- store adapter used by the logic below ----
 
 const store = {
+  async countRecentCodes(ownerId: string, sinceIso: string) {
+    const { count } = await db.from("owner_verification_codes")
+      .select("id", { count: "exact", head: true })
+      .eq("owner_source_user_id", ownerId)
+      .gt("created_at", sinceIso);
+    return count ?? 0;
+  },
   async getOwner(ownerId: string, storeId: string) {
     const ctx = await ownerContext(ownerId, storeId);
     return { ownerSourceUserId: ownerId, active: ctx.active };
@@ -194,6 +203,11 @@ const store = {
     if (error) throw new Error("audit insert failed");
   },
 };
+
+async function attemptBlocked(key: string) {
+  const { data } = await db.from("cloud_login_attempts").select("blocked_until").eq("username_key", key).maybeSingle();
+  return Boolean(data?.blocked_until && new Date(data.blocked_until).getTime() > Date.now());
+}
 
 // ---- FCM delivery of the code to the owner's phone ----
 
@@ -285,7 +299,19 @@ const notifier = {
 
 // ---- the four operations, same steps as server/owner-control-service.mjs ----
 
+// The owner cannot disable, reset or revoke his own account or device through the panel.
+function assertNotSelf(action: string, ownerId: string, targetId: string) {
+  if (action !== "revoke_device" && targetId === ownerId) {
+    throw new HttpError(400, "لا يمكن تنفيذ هذا الإجراء على حساب المالك نفسه.");
+  }
+}
+
 async function requestApproval(ownerId: string, storeId: string, action: string, targetId: string, now: Date) {
+  assertNotSelf(action, ownerId, targetId);
+  const since = new Date(now.getTime() - CODE_REQUEST_WINDOW_MS).toISOString();
+  if ((await store.countRecentCodes(ownerId, since)) >= MAX_CODE_REQUESTS) {
+    throw new HttpError(429, "طلبات كثيرة. حاول بعد قليل.");
+  }
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await store.insertCode({
     owner_source_user_id: ownerId,
@@ -310,6 +336,7 @@ async function confirmApproval(ownerId: string, action: string, targetId: string
 }
 
 async function executeAction(ownerId: string, storeId: string, action: string, targetId: string, verificationId: string, now: Date) {
+  assertNotSelf(action, ownerId, targetId);
   const verified = await store.getUsedCode(verificationId);
   if (!verified || verified.owner_source_user_id !== ownerId || verified.purpose !== action ||
       !verified.used_at || verified.consumed_at ||
@@ -342,12 +369,14 @@ async function executeAction(ownerId: string, storeId: string, action: string, t
 }
 
 async function listPanel(storeId: string) {
-  const [{ data: accounts }, { data: devices }, { data: audit }] = await Promise.all([
+  const [a, d, l, c] = await Promise.all([
     db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles").eq("store_id", storeId).limit(200),
     db.from("cloud_devices").select("device_id,platform,app_version,status,last_seen_at").eq("store_id", storeId).limit(200),
     db.from("owner_audit_log").select("action,target_id,created_at").eq("store_id", storeId).order("created_at", { ascending: false }).limit(50),
+    db.from("cloud_stores").select("display_name,installation_id").eq("store_id", storeId).maybeSingle(),
   ]);
-  const { data: cfg } = await db.from("cloud_stores").select("display_name,installation_id").eq("store_id", storeId).maybeSingle();
+  if (a.error || d.error || l.error || c.error) throw new Error("panel query failed");
+  const accounts = a.data, devices = d.data, audit = l.data, cfg = c.data;
   return {
     shopName: cfg?.display_name ?? "",
     installationId: cfg?.installation_id ?? "",
@@ -379,10 +408,14 @@ Deno.serve(async (req: Request) => {
 
     const ctx = await ownerContext(ownerId, storeId);
     if (!ctx.active) return json(403, { ok: false, error: "غير مسموح." });
+    const limitKey = "owner:" + ownerId;
+    if (await attemptBlocked(limitKey)) return json(429, { ok: false, error: "محاولات كثيرة. حاول بعد قليل." });
     const password = String(body.ownerPassword || "");
     if (!password || !verifyPassword(password, ctx.passwordHash)) {
+      await db.rpc("cloud_record_login_failure", { p_key: limitKey });
       return json(401, { ok: false, error: "كلمة مرور المالك غير صحيحة." });
     }
+    await db.rpc("cloud_clear_login_failures", { p_key: limitKey });
 
     const now = new Date();
     const action = String(body.action || "");

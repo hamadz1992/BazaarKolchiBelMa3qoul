@@ -13,7 +13,8 @@ function fakeStore({ active = true, codes = [], accounts = {}, devices = {} } = 
   const s = {
     audit, codes, accounts, devices,
     async getOwner(id, storeId) { return { ownerSourceUserId: OWNER, active }; },
-    async insertCode(row) { const r = { id: 'c' + (codes.length + 1), attempts: 0, used_at: null, consumed_at: null, ...row }; codes.push(r); return r; },
+    async countRecentCodes(owner, sinceIso) { return codes.filter(c => c.owner_source_user_id === owner && c.created_at_test >= sinceIso).length; },
+    async insertCode(row) { const r = { id: 'c' + (codes.length + 1), attempts: 0, used_at: null, consumed_at: null, created_at_test: new Date().toISOString(), ...row }; codes.push(r); return r; },
     async latestOpenCode(owner, purpose, nowIso) {
       return codes.filter(c => c.owner_source_user_id === owner && c.purpose === purpose && !c.used_at && c.expires_at > nowIso)
         .sort((a, b) => b.expires_at.localeCompare(a.expires_at))[0] ?? null;
@@ -66,6 +67,17 @@ test('code is bound to its target', async () => {
   await assert.rejects(confirmApproval({ store, ownerId: OWNER, storeId: STORE, action: 'disable_user', targetId: 'u2', code: '123456' }), (e) => e.statusCode === 400);
   const ok = await confirmApproval({ store, ownerId: OWNER, storeId: STORE, action: 'disable_user', targetId: 'u1', code: '123456' });
   assert.ok(ok.verificationId);
+});
+
+test('owner cannot act on own account', async () => {
+  const store = fakeStore({ accounts: { [OWNER]: { active: true } } });
+  await assert.rejects(requestApproval({ store, notifier: fakeNotifier(), ownerId: OWNER, storeId: STORE, action: 'disable_user', targetId: OWNER }), (e) => e.statusCode === 400);
+});
+
+test('code requests are limited per owner', async () => {
+  const store = fakeStore(); const n = fakeNotifier();
+  for (let i = 0; i < 5; i++) await requestApproval({ store, notifier: n, ownerId: OWNER, storeId: STORE, action: 'disable_user', targetId: 'u1', random: () => i });
+  await assert.rejects(requestApproval({ store, notifier: n, ownerId: OWNER, storeId: STORE, action: 'disable_user', targetId: 'u1' }), (e) => e.statusCode === 429);
 });
 
 test('expired code is rejected', async () => {

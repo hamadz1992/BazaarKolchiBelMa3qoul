@@ -10,6 +10,8 @@ import {
 export const CODE_TTL_MS = 5 * 60 * 1000;
 export const CONSUME_WINDOW_MS = 10 * 60 * 1000;
 export const MAX_CODE_ATTEMPTS = 5;
+export const MAX_CODE_REQUESTS = 5;
+export const CODE_REQUEST_WINDOW_MS = 15 * 60 * 1000;
 
 // Same format as the relay's verifyPassword: scrypt:<32 hex salt>:<128 hex key>.
 export function hashPassword(password) {
@@ -29,6 +31,11 @@ function safeEqual(a, b) {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
+// The owner cannot disable, reset or revoke his own account or device through the panel.
+function assertNotSelf(action, ownerId, targetId) {
+  if (action !== 'revoke_device' && String(targetId) === String(ownerId)) throw fail(400, 'لا يمكن تنفيذ هذا الإجراء على حساب المالك نفسه.');
+}
+
 function fail(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
 }
@@ -40,6 +47,11 @@ export async function requestApproval({ store, notifier, ownerId, storeId, actio
   const owner = await store.getOwner(ownerId, storeId);
   if (!canOwnerActOn({ ownerSourceUserId: ownerId, targetStoreOwnerId: owner?.ownerSourceUserId, isActiveOwner: !!owner?.active })) {
     throw fail(403, 'غير مسموح.');
+  }
+  assertNotSelf(action, ownerId, targetId);
+  const since = new Date(now.getTime() - CODE_REQUEST_WINDOW_MS).toISOString();
+  if ((await store.countRecentCodes(String(ownerId), since)) >= MAX_CODE_REQUESTS) {
+    throw fail(429, 'طلبات كثيرة. حاول بعد قليل.');
   }
   const code = String(random()).padStart(6, '0');
   await store.insertCode({
@@ -78,6 +90,7 @@ export async function executeOwnerAction({ store, ownerId, storeId, action, targ
   if (!canOwnerActOn({ ownerSourceUserId: ownerId, targetStoreOwnerId: owner?.ownerSourceUserId, isActiveOwner: !!owner?.active })) {
     throw fail(403, 'غير مسموح.');
   }
+  assertNotSelf(action, ownerId, targetId);
   const verified = await store.getUsedCode(verificationId);
   if (!verified || verified.owner_source_user_id !== String(ownerId) || verified.purpose !== action ||
       !verified.used_at || verified.consumed_at ||
