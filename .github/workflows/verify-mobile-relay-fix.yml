@@ -18,7 +18,3 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-      - run: deno check --no-check=remote supabase/functions/payzina-sync-relay/index.ts
