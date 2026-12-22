@@ -7,6 +7,7 @@ on:
     branches:
       - main
 jobs:
+  # Verify relay contracts and Edge Function typing before integration.
   tests-and-types:
     runs-on: ubuntu-latest
     steps:
