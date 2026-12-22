@@ -256,6 +256,25 @@ if(req.method==='GET'&&path==='/api/zakat/overview'){
   return sendJson(res,200,{ok:true,data:await getZakatOverview()});
 }
 
+if(req.method==='GET'&&path==='/api/setup/status'){
+  await requireAuth(req);
+  const result=await query(`
+    SELECT COALESCE(NULLIF(BTRIM(i.store_name),''),NULLIF(BTRIM(s.store_name),''),'') AS store_name,
+           i.registration_state
+      FROM cloud_store_identity i
+      LEFT JOIN store_settings s ON s.id=1
+     WHERE i.singleton=true
+     LIMIT 1
+  `);
+  const row=result.rows[0];
+  if(!row)throw Object.assign(new Error('هوية المحل غير مهيأة.'),{statusCode:503});
+  const storeName=String(row.store_name||'').trim();
+  return sendJson(res,200,{ok:true,data:{
+    needsSetup:storeName.length<2&&row.registration_state!=='registered',
+    storeName
+  }});
+}
+
 if(req.method==='GET'&&path==='/api/settings'){
   await requireAuth(req);
   return sendJson(res,200,{ok:true,data:await getSettings()});

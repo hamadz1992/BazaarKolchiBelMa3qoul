@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { latestPhoneSeenAt } from '../server/watchdog-core.mjs';
@@ -83,7 +83,10 @@ test('rekey codes are server-keyed and request/approval locking uses a consisten
   const approvalFn = migration.slice(approvalStart);
   assert.ok(requestStart >= 0 && approvalStart > requestStart);
   assert.match(requestFn, /pg_advisory_xact_lock\(hashtextextended\(p_requester_ip_hash, 0\)\)/);
-  assert.ok(approvalFn.indexOf('FROM public.cloud_stores') < approvalFn.indexOf('FROM public.cloud_installation_rekey_requests\n  WHERE id = v_request.id'));
+  const storeLockIndex = approvalFn.search(/FROM public\.cloud_stores[\s\S]*?FOR UPDATE;/);
+  const requestLockMatch = approvalFn.match(/FROM public\.cloud_installation_rekey_requests\s+WHERE id = v_request\.id[\s\S]*?FOR UPDATE;/);
+  assert.ok(storeLockIndex >= 0 && requestLockMatch);
+  assert.ok(requestLockMatch.index > storeLockIndex);
   assert.match(approvalFn, /DELETE FROM public\.cloud_installation_rekey_approval_attempts WHERE updated_at < now\(\) - interval '7 days'/);
 });
 

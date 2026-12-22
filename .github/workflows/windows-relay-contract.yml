@@ -16,6 +16,11 @@ on:
       - 'tests/mobile-bootstrap-safety.test.mjs'
       - 'tests/cloud-copy-cache.test.mjs'
       - 'tests/sync.integration.test.mjs'
+      - 'tests/cloud-first-install-identity.test.mjs'
+      - 'tests/first-install-postgres.integration.test.mjs'
+      - 'scripts/run-first-install-tests.mjs'
+      - 'src/main.jsx'
+      - 'src/SettingsView.jsx'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/windows-relay-contract.yml'
@@ -29,6 +34,11 @@ on:
       - 'tests/security-hardening.test.mjs'
       - 'tests/snapshot-completeness.test.mjs'
       - 'tests/sync.integration.test.mjs'
+      - 'tests/cloud-first-install-identity.test.mjs'
+      - 'tests/first-install-postgres.integration.test.mjs'
+      - 'scripts/run-first-install-tests.mjs'
+      - 'src/main.jsx'
+      - 'src/SettingsView.jsx'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/windows-relay-contract.yml'
@@ -65,6 +75,12 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --ignore-scripts
+      - name: Run application contract tests
+        run: npm test
+      - name: Run first-install PostgreSQL integration tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bazaar
+        run: npm run test:first-install
       - name: Run security and relay contract tests
         run: npm run test:security
       - name: Build Windows renderer bundle (no installer)
