@@ -8,7 +8,7 @@ export async function getCustomerBalanceTx(db,customerId){
   const r=await db.query(`
     SELECT GREATEST(
       COALESCE((SELECT SUM(GREATEST(
-        s.total-s.paid-COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0),0
+        s.total-s.paid-COALESCE((SELECT SUM(CASE WHEN r.refund_method IS NULL THEN r.total ELSE COALESCE(r.debt_reduction,0) END) FROM returns r WHERE r.sale_id=s.id),0),0
       )) FROM sales s WHERE s.customer_id=$1 AND s.status<>'cancelled'),0)
       -COALESCE((SELECT SUM(cp.amount) FROM customer_payments cp WHERE cp.customer_id=$1),0),0
     ) AS balance
@@ -38,7 +38,7 @@ export async function rebalanceCustomerPaymentsTx(client,customerId){
     SELECT s.id,
       GREATEST(
         s.total-s.paid-
-        COALESCE((SELECT SUM(r.total) FROM returns r WHERE r.sale_id=s.id),0),
+        COALESCE((SELECT SUM(CASE WHEN r.refund_method IS NULL THEN r.total ELSE COALESCE(r.debt_reduction,0) END) FROM returns r WHERE r.sale_id=s.id),0),
         0
       ) outstanding
     FROM sales s
