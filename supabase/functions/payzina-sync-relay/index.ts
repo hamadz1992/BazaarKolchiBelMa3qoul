@@ -51,7 +51,7 @@ async function notifyTelegram(title: string, fields: Record<string, unknown>) {
   } catch { console.warn("[telegram-audit] delivery unavailable"); }
 }
 
-const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" };
+const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature", "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
 function digest(value: string) { return createHash("sha256").update(value, "utf8").digest("hex"); }
 function credentialEncryptionKey() {
@@ -624,7 +624,7 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
   const allowedTypes: Record<string, string[]> = {
     product: ["product.created", "product.updated"], customer: ["customer.created", "customer.updated"], sale: ["sale.created"],
     customer_payment: ["customer_payment.created"], return: ["return.created"], supplier: ["supplier.created"], supplier_debt: ["supplier.debt.created"], supplier_payment: ["supplier.payment.created"], expense: ["expense.created"],
-    settings: ["settings.store.updated", "settings.stagnant.updated"]
+    settings: ["settings.store.updated", "settings.stagnant.updated", "settings.zakat.updated"]
   };
   const required = type === "product.updated" ? "products.update"
     : type === "customer.updated" ? "customers.update" : (requiredByEntity[entityType] || "");
