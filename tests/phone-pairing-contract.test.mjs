@@ -41,7 +41,7 @@ test('pairing redemption consumes the code, enrolls the device, and creates the 
   assert.match(redeem, /p_code_hash: codeHash/);
   assert.match(redeem, /p_request_hash: requestHash/);
   assert.match(redeem, /encryptPairingResponse\(accessToken, refreshToken\)/);
-  assert.match(redeem, /result\.outcome === "replayed"/);
+  assert.match(redeem, /result\?\.outcome !== "replayed"/);
   assert.doesNotMatch(redeem, /from\("cloud_pairing_codes"\)/);
   assert.doesNotMatch(redeem, /from\("cloud_devices"\)/);
   assert.doesNotMatch(redeem, /from\("cloud_sessions"\)/);
