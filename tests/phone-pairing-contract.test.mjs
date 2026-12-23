@@ -118,6 +118,8 @@ test('revoked installation identity cannot authenticate requests or refresh sess
   assert.match(edge, /async function verifyMobileSignatureUncached/);
   assert.match(edge, /device\?\.status !== \"approved\"/);
   assert.match(edge, /verifyMobileSignature\(req, String\(session.store_id\), String\(session.device_id\)\)/);
+  assert.match(edge, /mobileRequestBodyHashes\\.get\\(req\\)/);
+  assert.match(edge, /bodyHash/);
   assert.match(edge, /DEVICE_SIGNATURE_INVALID/);
 });
 
@@ -138,4 +140,5 @@ test('push-token registration is also bound to the phone installation signature'
   const fcm = fs.readFileSync('supabase/functions/payzina-fcm/index.ts', 'utf8');
   assert.match(fcm, /verifyMobileSignature\(req, session, String\(device\.signing_public_key\)\)/);
   assert.match(fcm, /consume_cloud_request_nonce/);
+  assert.match(fcm, /mobileRequestBodyHashes\\.get\\(req\\)/);
 });
