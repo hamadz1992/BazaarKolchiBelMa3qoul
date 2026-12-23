@@ -151,6 +151,11 @@ BEGIN
     RAISE EXCEPTION 'Initial redemption did not complete';
   END IF;
 
+  -- The original QR lifetime must not prevent recovery of a committed result.
+  UPDATE public.cloud_pairing_codes
+  SET expires_at = now() - interval '1 second'
+  WHERE code_hash = repeat('a', 64);
+
   retry_result := public.redeem_mobile_pairing_atomic(
     repeat('a', 64), repeat('b', 64), 'device-ci-0001', 'ci',
     repeat('e', 64), repeat('f', 64),
