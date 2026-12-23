@@ -45,7 +45,7 @@ async function verifyMobileSignature(req: Request, session: Record<string, unkno
   const timestamp = req.headers.get("x-bazaar-timestamp") || "";
   const nonce = req.headers.get("x-bazaar-nonce") || "";
   const signature = req.headers.get("x-bazaar-signature") || "";
-  if (!/^\\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
+  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
       !/^[A-Za-z0-9_-]{22,128}$/.test(nonce) ||
       req.headers.get("x-bazaar-device-id") !== String(session.device_id) ||
       req.headers.get("x-bazaar-store-id") !== String(session.store_id)) return false;
