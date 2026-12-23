@@ -711,7 +711,7 @@ export async function decideCloudDevice(ownerUserId, { deviceId, decision, note 
   return signedCloudRequest('decide_device', { ownerSourceUserId: identity.ownerSourceUserId, deviceId, decision, note });
 }
 
-export async function createCloudPairing(ownerUserId, { sourceUserId } = {}) {
+export async function createCloudPairing(ownerUserId, { sourceUserId, replaceMode, replaceDeviceId } = {}) {
   if (!cloudConfig()) {
     throw Object.assign(new Error('إعداد المزامنة السحابية ناقص. أضف SUPABASE_URL وPAYZINA_CLOUD_SYNC_SECRET إلى ملف إعدادات التطبيق ثم أعد تشغيله.'), { statusCode: 503 });
   }
@@ -719,6 +719,9 @@ export async function createCloudPairing(ownerUserId, { sourceUserId } = {}) {
   if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('ربط الهواتف متاح لحساب admin المالك فقط.'), { statusCode: 403 });
   if (identity.registrationState !== 'registered') throw Object.assign(new Error('يجب تسجيل المتجر سحابياً أولاً.'), { statusCode: 409 });
   if (!/^[0-9a-f-]{36}$/i.test(String(sourceUserId || ''))) throw Object.assign(new Error('اختر مستخدماً للربط.'), { statusCode: 400 });
+  if (!['none','replace'].includes(String(replaceMode || ''))) throw Object.assign(new Error('حدد جهازاً للاستبدال أو اختر جهازاً جديداً دون استبدال.'), { statusCode: 400 });
+  if (replaceMode === 'replace' && !/^[A-Za-z0-9_.:-]{8,120}$/.test(String(replaceDeviceId || ''))) throw Object.assign(new Error('اختر جهازاً قديماً صالحاً للاستبدال.'), { statusCode: 400 });
+  if (replaceMode === 'none' && replaceDeviceId) throw Object.assign(new Error('اختيار الاستبدال غير متوافق مع خيار جهاز جديد.'), { statusCode: 400 });
   // Check the chosen user locally first, so the error names the real problem.
   const localUser = (await query('SELECT id,active,password_hash IS NOT NULL AS has_password FROM users WHERE id=$1', [String(sourceUserId)])).rows[0];
   const problem = pairingUserProblem(localUser);
@@ -729,7 +732,7 @@ export async function createCloudPairing(ownerUserId, { sourceUserId } = {}) {
   if (accountSync?.skipped || !Number.isFinite(Number(accountSync?.synced)) || Number(accountSync.synced) < 1) {
     throw Object.assign(new Error('لم تكتمل مزامنة حسابات هذا التثبيت إلى السحابة. أعد المحاولة بعد نجاح مزامنة الحسابات.'), { statusCode: 503 });
   }
-  return signedCloudRequest('create_pairing', { ownerSourceUserId: identity.ownerSourceUserId, sourceUserId: String(sourceUserId) });
+  return signedCloudRequest('create_pairing', { ownerSourceUserId: identity.ownerSourceUserId, sourceUserId: String(sourceUserId), replaceMode, replaceDeviceId: replaceMode === 'replace' ? String(replaceDeviceId) : null });
 }
 
 // Last time an approved Android phone made an authenticated request to the cloud relay.
