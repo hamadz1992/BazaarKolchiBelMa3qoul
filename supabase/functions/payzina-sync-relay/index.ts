@@ -131,7 +131,15 @@ async function consumeWindowsNonce(nonce: string) {
   });
   return !error && data === true;
 }
-async function verifyMobileSignature(req: Request, storeId: string, deviceId: string) {
+const mobileSignatureCache = new WeakMap<Request, Promise<boolean>>();
+function verifyMobileSignature(req: Request, storeId: string, deviceId: string): Promise<boolean> {
+  const cached = mobileSignatureCache.get(req);
+  if (cached) return cached;
+  const check = verifyMobileSignatureUncached(req, storeId, deviceId);
+  mobileSignatureCache.set(req, check);
+  return check;
+}
+async function verifyMobileSignatureUncached(req: Request, storeId: string, deviceId: string) {
   const timestamp = req.headers.get("x-bazaar-timestamp") || "";
   const nonce = req.headers.get("x-bazaar-nonce") || "";
   const signature = req.headers.get("x-bazaar-signature") || "";
@@ -494,7 +502,6 @@ async function redeemPairing(body: Record<string, unknown>, req: Request) {
     p_device_id: deviceId,
     p_signing_public_key: signingPublicKey,
     p_app_version: String(body.appVersion || "").slice(0, 40),
-    p_replace_device_id: null,
     p_access_token_hash: digest(accessToken),
     p_refresh_token_hash: digest(refreshToken),
     p_expires_at: expiresAt,
