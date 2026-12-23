@@ -1,0 +1,273 @@
+{
+  "manifest_version": 1,
+  "purpose": "Historical provenance reconciliation only. Candidate SQL is archived and must never be applied from this directory.",
+  "generated_from_main": "b8d8b208a7fc58c13a0a0faf4fc57ab7feb6f88b",
+  "live_project": {
+    "name": "PayZina-Relay",
+    "project_id": "sfkexloenuyjkofkrktl",
+    "region": "eu-west-1",
+    "postgres_version": "17.12",
+    "migration_count": 38
+  },
+  "exact_restorations": [
+    {
+      "live_version": "202612080001",
+      "live_name": "sync_events",
+      "path": "supabase/migrations/202612080001_sync_events.sql",
+      "source_commit": "50bd801ae926161bceb669cfbc3383d5b3e5c41a",
+      "source_path": "supabase/migrations/202612080001_sync_events.sql",
+      "git_blob_sha": "e02a56d6e642790050cb7b3fa89e726c4024887c",
+      "sha256": "9fdddbf2388b8b4189e2dee1d9596ed386022274bee1c2f64f2e81a033648a07",
+      "status": "exact",
+      "reason": "Historical filename version and content source are exact."
+    },
+    {
+      "live_version": "202612080002",
+      "live_name": "relay_sequence_rpc",
+      "path": "supabase/migrations/202612080002_relay_sequence_rpc.sql",
+      "source_commit": "50bd801ae926161bceb669cfbc3383d5b3e5c41a",
+      "source_path": "supabase/migrations/202612080002_relay_sequence_rpc.sql",
+      "git_blob_sha": "4f8d32e6919cab3d808a9c5f765bc2589f0d173a",
+      "sha256": "2d0572f811d0e11d0b7ab7af1c932765ad7b64e3221f4b3f3faecc8745c690a0",
+      "status": "exact",
+      "reason": "Historical filename version and content source are exact."
+    },
+    {
+      "live_version": "202612080003",
+      "live_name": "mobile_bootstrap_barrier",
+      "path": "supabase/migrations/202612080003_mobile_bootstrap_barrier.sql",
+      "source_commit": "50bd801ae926161bceb669cfbc3383d5b3e5c41a",
+      "source_path": "supabase/migrations/202612080003_mobile_bootstrap_barrier.sql",
+      "git_blob_sha": "3e7ab70c8f237db68c75d459637f01c0e75b5e5e",
+      "sha256": "37e71c66b03231bf7d1080dfcc62e50c6a29651b1b4952bb313229556aeafb21",
+      "status": "exact",
+      "reason": "Historical filename version and content source are exact."
+    },
+    {
+      "live_version": "20261209000100",
+      "live_name": "mobile_sync_relay",
+      "path": "supabase/migrations/20261209000100_mobile_sync_relay.sql",
+      "source_commit": "50bd801ae926161bceb669cfbc3383d5b3e5c41a",
+      "source_path": "supabase/migrations/20261209000100_mobile_sync_relay.sql",
+      "git_blob_sha": "8f5065e13e7bf378e82e79a93359107df89af7ec",
+      "sha256": "900d2ee3fa0a1a064ec049da53ba6cb95e7310076777909dcc924acdddf2c231",
+      "status": "exact",
+      "reason": "Historical filename version and content source are exact."
+    }
+  ],
+  "candidates": [
+    {
+      "live_versions": [
+        "20261210142459",
+        "20261210142819"
+      ],
+      "live_name": "cloud_auth_rate_limit_rpcs",
+      "archive_path": "supabase/migration-archive/candidates/20261210142015_cloud_auth_rate_limit_rpcs.sql",
+      "source_commit": "8dceb89ebf283a5b2293f7c3d16f58fbed14c1c2",
+      "source_path": "supabase/migrations/20261210142015_cloud_auth_rate_limit_rpcs.sql",
+      "git_blob_sha": "3bd59c47ca169eb23ba67b5bea15b1d6afe21eaa",
+      "sha256": "ea35cceb44c7df65ac091802a4731a9c35eeee47538cd2b5812ca7e5f7df87c9",
+      "status": "candidate",
+      "observed_live_effect": "cloud_login_attempts table and cloud_record_login_failure/cloud_clear_login_failures functions exist. Two live rows share the name; this file cannot be mapped to either version."
+    },
+    {
+      "live_versions": [
+        "20261210143030"
+      ],
+      "live_name": "cloud_session_store_device_binding",
+      "archive_path": "supabase/migration-archive/candidates/20261210142016_cloud_session_store_device_binding.sql",
+      "source_commit": "8dceb89ebf283a5b2293f7c3d16f58fbed14c1c2",
+      "source_path": "supabase/migrations/20261210142016_cloud_session_store_device_binding.sql",
+      "git_blob_sha": "7edb12685022d6c1989485ae66a1ce1fa5eb0ced",
+      "sha256": "7ff74a288740dd371eb7f86c68fc55b04681537ad6f301fb061fee7ec2ddbe40",
+      "status": "candidate",
+      "observed_live_effect": "cloud_sessions.store_id/device_id columns and cloud_sessions_store_device_idx exist; version provenance remains unproven."
+    },
+    {
+      "live_versions": [
+        "20261212160224"
+      ],
+      "live_name": "cloud_mobile_push_tokens",
+      "archive_path": "supabase/migration-archive/candidates/20261212180000_cloud_mobile_push_tokens.sql",
+      "source_commit": "8dceb89ebf283a5b2293f7c3d16f58fbed14c1c2",
+      "source_path": "supabase/migrations/20261212180000_cloud_mobile_push_tokens.sql",
+      "git_blob_sha": "e38f063c1747cc5536c7956e17f8c0355e7edfbd",
+      "sha256": "a477c1ead191060d59a4a252c2403dc092d1db79f3c0b3401e86e1663594d6ae",
+      "status": "candidate",
+      "observed_live_effect": "cloud_mobile_push_tokens table and idx_cloud_mobile_push_tokens_active exist; version provenance remains unproven."
+    },
+    {
+      "live_versions": [
+        "20261212201045"
+      ],
+      "live_name": "multi_store_relay",
+      "archive_path": "supabase/migration-archive/candidates/202612120001_multi_store_relay.sql",
+      "source_commit": "8dceb89ebf283a5b2293f7c3d16f58fbed14c1c2",
+      "source_path": "supabase/migrations/202612120001_multi_store_relay.sql",
+      "git_blob_sha": "40e061229d3e09d38432a396c05fb5d05771554f",
+      "sha256": "fe638cbd319c6f8b40fc69f3f3ef296cf6608fcea66cd5ea37208b4809577982",
+      "status": "candidate",
+      "observed_live_effect": "cloud_stores, cloud_devices, cloud_store_sync_state and normalize_cloud_store_key exist. Candidate contains data-moving SQL; it is archived only."
+    },
+    {
+      "live_versions": [
+        "20261212201725"
+      ],
+      "live_name": "security_hardening",
+      "archive_path": "supabase/migration-archive/candidates/202612120002_security_hardening.sql",
+      "source_commit": "8dceb89ebf283a5b2293f7c3d16f58fbed14c1c2",
+      "source_path": "supabase/migrations/202612120002_security_hardening.sql",
+      "git_blob_sha": "e3cdfebd7767a5af93239a4056e00b5553343c10",
+      "sha256": "2b436f191ada5081d9753a5d41cc3b36f595a3f6eefbe76027e990546aea3543",
+      "status": "candidate",
+      "observed_live_effect": "normalize_cloud_store_key and rls_auto_enable functions exist; function configuration/privilege state does not establish version mapping."
+    },
+    {
+      "live_versions": [
+        "20261213073527"
+      ],
+      "live_name": "cloud_devices_service_role_grants",
+      "archive_path": "supabase/migration-archive/candidates/202612130001_cloud_devices_service_role_grants.sql",
+      "source_commit": "8dceb89ebf283a5b2293f7c3d16f58fbed14c1c2",
+      "source_path": "supabase/migrations/202612130001_cloud_devices_service_role_grants.sql",
+      "git_blob_sha": "d096f736d8ff38c393edac8f885a8a9f5b8321e2",
+      "sha256": "bdd3fbbbfdcc74549d78d24a5c73be72c0ee489ab18a037bac3396141c165760",
+      "status": "candidate",
+      "observed_live_effect": "cloud_devices exists and service_role SELECT/INSERT/UPDATE grants are visible; provenance remains unproven."
+    },
+    {
+      "live_versions": [
+        "20261216081647"
+      ],
+      "live_name": "atomic_mobile_snapshot_commit",
+      "archive_path": "supabase/migration-archive/candidates/202612140001_atomic_mobile_snapshot_commit.sql",
+      "source_commit": "7f1618fe407242580c1afcf3d976336091f9afa5",
+      "source_path": "supabase/migrations/202612140001_atomic_mobile_snapshot_commit.sql",
+      "git_blob_sha": "0a958f91c281882c546b98c688541f46c4fcfe60",
+      "sha256": "169346efb71f018f9579e51f6afeae748f0d421f6b9889452be5e228d154e43b",
+      "status": "candidate",
+      "observed_live_effect": "expected_snapshot_version and begin_mobile_bootstrap_v2/commit_mobile_bootstrap_snapshot/ack_cloud_store_sync_sequence exist; version mapping remains unproven."
+    },
+    {
+      "live_versions": [
+        "20261216074040"
+      ],
+      "live_name": "mobile_pairing_codes",
+      "archive_path": "supabase/migration-archive/candidates/202612150001_mobile_pairing_codes.sql",
+      "source_commit": "7f1618fe407242580c1afcf3d976336091f9afa5",
+      "source_path": "supabase/migrations/202612150001_mobile_pairing_codes.sql",
+      "git_blob_sha": "9df0af23c60522f8c26934b1beecbc5ca6a95e96",
+      "sha256": "afae5f2f516f2299cef845dc328d4482b64a7ac6f3f627b7c0d733c4955b6a7a",
+      "status": "candidate",
+      "observed_live_effect": "cloud_pairing_codes table and its two named indexes exist; version provenance remains unproven."
+    },
+    {
+      "live_versions": [
+        "20261219223052"
+      ],
+      "live_name": "allow_duplicate_cloud_store_display_names",
+      "archive_path": "supabase/migration-archive/candidates/20261219200000_allow_duplicate_cloud_store_display_names.sql",
+      "source_commit": "8ff05070341c171279e4a9a23335e76062f50930",
+      "source_path": "supabase/migrations/20261219200000_allow_duplicate_cloud_store_display_names.sql",
+      "git_blob_sha": "00a2f65cad3c8e7c232530feb660e713122e7f99",
+      "sha256": "bff2c49487dc63ecc212143537712d4ce043d7a810a383a7ba9459fc4a549e74",
+      "status": "candidate",
+      "observed_live_effect": "cloud_stores_active_store_key_unique exists while cloud_stores_store_key_unique does not; enroll_cloud_installation exists. This is consistent with part of the candidate's intent, not proof of provenance."
+    }
+  ],
+  "unresolved": [
+    {
+      "live_version": "20261212221946",
+      "live_name": "grant_cloud_store_installation_binding_update",
+      "status": "unresolved",
+      "observed_effect": "cloud_installation_credentials table and service_role grants exist. The specific historical grant statement/source cannot be identified."
+    },
+    {
+      "live_version": "20261212222225",
+      "live_name": "grant_cloud_store_sync_state_service_access",
+      "status": "unresolved",
+      "observed_effect": "cloud_store_sync_state exists and service_role SELECT/INSERT/UPDATE privileges are visible; anon/authenticated REFERENCES and TRIGGER privileges are also visible. Exact original grant set cannot be attributed."
+    },
+    {
+      "live_version": "20261213101047",
+      "live_name": "tighten_cloud_store_privileges",
+      "status": "unresolved",
+      "observed_effect": "cloud_stores currently shows service_role DML privileges and anon/authenticated REFERENCES/TRIGGER only in the inspected table grants; no historical SQL source found."
+    },
+    {
+      "live_version": "20261213101106",
+      "live_name": "index_cloud_sync_foreign_keys",
+      "status": "unresolved",
+      "observed_effect": "Current catalog includes sync_events and cloud tenant indexes, including idx_sync_events_store_sequence and idx_sync_events_store_entity. Intended FK index set cannot be inferred reliably."
+    },
+    {
+      "live_version": "20261213200549",
+      "live_name": "operational_schema_core_v1",
+      "status": "unresolved",
+      "observed_effect": "Core cloud/relay tables such as cloud_stores, cloud_devices, cloud_sessions, cloud_store_config and sync_events exist; no source SQL or exact object inventory attributable to this version."
+    },
+    {
+      "live_version": "20261213200557",
+      "live_name": "operational_schema_integrity_v1",
+      "status": "unresolved",
+      "observed_effect": "Current catalog contains primary/foreign/unique constraints across cloud and relay objects; no historical definition set found for this version."
+    },
+    {
+      "live_version": "20261213200603",
+      "live_name": "operational_schema_sync_reporting_v1",
+      "status": "unresolved",
+      "observed_effect": "sync_events and reporting-oriented indexes idx_sync_events_created/idx_sync_events_user_created exist; no specific view/function set can be tied to this version."
+    },
+    {
+      "live_version": "20261213200610",
+      "live_name": "operational_schema_catalog_cloud_v1",
+      "status": "unresolved",
+      "observed_effect": "Cloud catalog tables cloud_stores, cloud_devices, cloud_store_config and cloud_store_sync_state exist; exact migration source remains unknown."
+    },
+    {
+      "live_version": "20261213200626",
+      "live_name": "operational_schema_security_cleanup",
+      "status": "unresolved",
+      "observed_effect": "RLS-enabled relay/cloud objects and rls_auto_enable helper exist; exact policies/grants/functions introduced or changed by this version are unknown."
+    },
+    {
+      "live_version": "20261222145220",
+      "live_name": "admin_activation",
+      "status": "unresolved",
+      "observed_effect": "No public table/column/function with an admin_activation or activation identifier appeared in the targeted catalog inspection. This does not prove the historical migration had no effect."
+    },
+    {
+      "live_version": "20261222150008",
+      "live_name": "remove_owner_platform_admin_tables",
+      "status": "unresolved",
+      "observed_effect": "No public tables or functions with owner/platform identifiers appeared in the targeted catalog inspection. Absence is consistent with removal but does not prove the exact historical SQL."
+    }
+  ],
+  "safety": {
+    "candidate_sql_is_non_executable_archive": true,
+    "unresolved_have_no_synthetic_sql": true,
+    "no_production_writes": true,
+    "no_migration_repair": true,
+    "no_db_push": true,
+    "no_db_pull": true,
+    "no_migration_up": true,
+    "no_edge_function_deploy": true
+  },
+  "production_immutability_verification": {
+    "method": "Read-only canonical SHA-256 over catalog definitions in public/extensions (columns, indexes, functions, policies, constraints, triggers) and ordered version|name rows from supabase_migrations.schema_migrations.",
+    "before_git_change": {
+      "catalog_objects": 908,
+      "schema_sha256": "3f8008bd396ad48f763b4897885bdb74b1dc53522b6dc4b1e11bb5a1b6c35bd2",
+      "migration_rows": 38,
+      "migration_history_sha256": "7141fbe8390ca393d0c48af0d9b8ed73556980d6e5e391e5e64396bb42fc8a8f"
+    },
+    "after_git_change": {
+      "catalog_objects": 908,
+      "schema_sha256": "3f8008bd396ad48f763b4897885bdb74b1dc53522b6dc4b1e11bb5a1b6c35bd2",
+      "migration_rows": 38,
+      "migration_history_sha256": "7141fbe8390ca393d0c48af0d9b8ed73556980d6e5e391e5e64396bb42fc8a8f"
+    },
+    "result": "identical",
+    "limitation": "Scoped catalog fingerprint, not a full physical pg_dump. The Git-only PR did not execute production SQL."
+  }
+}
