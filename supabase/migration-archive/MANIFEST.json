@@ -252,5 +252,22 @@
     "no_db_pull": true,
     "no_migration_up": true,
     "no_edge_function_deploy": true
+  },
+  "production_immutability_verification": {
+    "method": "Read-only canonical SHA-256 over catalog definitions in public/extensions (columns, indexes, functions, policies, constraints, triggers) and ordered version|name rows from supabase_migrations.schema_migrations.",
+    "before_git_change": {
+      "catalog_objects": 908,
+      "schema_sha256": "3f8008bd396ad48f763b4897885bdb74b1dc53522b6dc4b1e11bb5a1b6c35bd2",
+      "migration_rows": 38,
+      "migration_history_sha256": "7141fbe8390ca393d0c48af0d9b8ed73556980d6e5e391e5e64396bb42fc8a8f"
+    },
+    "after_git_change": {
+      "catalog_objects": 908,
+      "schema_sha256": "3f8008bd396ad48f763b4897885bdb74b1dc53522b6dc4b1e11bb5a1b6c35bd2",
+      "migration_rows": 38,
+      "migration_history_sha256": "7141fbe8390ca393d0c48af0d9b8ed73556980d6e5e391e5e64396bb42fc8a8f"
+    },
+    "result": "identical",
+    "limitation": "Scoped catalog fingerprint, not a full physical pg_dump. The Git-only PR did not execute production SQL."
   }
 }
