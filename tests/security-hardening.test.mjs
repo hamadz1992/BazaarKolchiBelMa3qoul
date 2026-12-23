@@ -293,12 +293,16 @@ test('only changed rows travel: PC diff, cloud merge and versions agree', async 
 
 test('Windows relay consumer validates the local store and event sequence before applying or acknowledging', () => {
   const cloudSync = fs.readFileSync(new URL('../server/cloud-account-sync.mjs', import.meta.url), 'utf8');
+  const eventProcessor = fs.readFileSync(new URL('../server/relay-event-processing.mjs', import.meta.url), 'utf8');
   assert.match(cloudSync, /if \(!cloudConfig\(\)\) return \{ skipped: true/);
   assert.match(cloudSync, /const identity = await readLocalStoreIdentity\(\);[\s\S]*?if \(!identity\.storeId\) throw new Error/);
-  assert.match(cloudSync, /String\(event\.store_id \|\| ''\) !== identity\.storeId[\s\S]*?refusing to apply or acknowledge it/);
-  assert.match(cloudSync, /const sequence = Number\(event\.sequence\);[\s\S]*?Number\.isSafeInteger\(sequence\)/);
-  assert.match(cloudSync, /await applySyncOperation\([\s\S]*?const ack = await signedCloudRequest\('ack_windows_events', \{ sequence \}\)/);
-});
+  assert.match(cloudSync, /processRelayEventBatch\(\{/);
+  assert.match(eventProcessor, /String\(event\?\.store_id \|\| ''\) !== String\(storeId\)/);
+  assert.match(eventProcessor, /Number\.isSafeInteger\(sequence\)[\s\S]*?await applyEvent\(event\)/);
+  assert.match(eventProcessor, /await recordFailure\(event, error\)/);
+  assert.match(cloudSync, /await applySyncOperation\([\s\S]*?acknowledgeEvent: sequence => signedCloudRequest\('ack_windows_events', \{ sequence \}\)/);
+  assert.match(cloudSync, /INSERT INTO sync_inbox[\s\S]*?status='failed'/);
+});;
 
 
 test('Windows HMAC requests bind a one-time nonce and reject replay at both Edge Functions', async () => {
