@@ -577,10 +577,16 @@ async function refresh(body: Record<string, unknown>, req: Request) {
   if(device?.status!=="approved"||String(device.source_user_id)!==String(session.source_user_id)){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(403,{ok:false,code:device?.status==="pending"?"DEVICE_PENDING":"DEVICE_REJECTED",error:"الجهاز غير معتمد لهذا الحساب."});}
   const {data:account}=await db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();
   if(!account?.active){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(401,{ok:false,error:"الحساب غير نشط."});}
-  const accessToken=makeToken(),nextRefresh=makeToken(),expiresAt=new Date(Date.now()+900000).toISOString(),refreshExpiresAt=new Date(Date.now()+2592000000).toISOString();
-  const {error}=await db.from("cloud_sessions").update({access_token_hash:digest(accessToken),refresh_token_hash:digest(nextRefresh),expires_at:expiresAt,refresh_expires_at:refreshExpiresAt,last_seen_at:new Date().toISOString()}).eq("id",session.id);
-  if(error)return json(503,{ok:false,error:"تعذر تجديد الجلسة."});
-  return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken:nextRefresh,expiresAt,relayUrl,storeId:session.store_id,deviceId:session.device_id,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
+  const accessToken=makeToken(),nextRefresh=makeToken();
+  const {data:rotated,error:rotationError}=await db.rpc("rotate_mobile_session_tokens",{
+    p_session_id:session.id,
+    p_old_refresh_token_hash:digest(token),
+    p_access_token_hash:digest(accessToken),
+    p_refresh_token_hash:digest(nextRefresh)
+  });
+  if(rotationError)return json(503,{ok:false,error:"تعذر تجديد الجلسة."});
+  if(!rotated?.ok)return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken:nextRefresh,expiresAt:rotated.expiresAt,relayUrl,storeId:session.store_id,deviceId:session.device_id,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
 }
 async function me(req: Request) {
   const session=await authenticatedSession(req);
