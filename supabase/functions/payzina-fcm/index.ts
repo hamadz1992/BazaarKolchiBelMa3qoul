@@ -95,8 +95,16 @@ async function authenticatedSession(req: Request) {
     .maybeSingle();
 
   if (deviceError || device?.status !== "approved" ||
-      String(device.source_user_id) !== String(session.source_user_id) || !device.signing_public_key ||
-      !await verifyMobileSignature(req, session, String(device.signing_public_key))) return null;
+      String(device.source_user_id) !== String(session.source_user_id)) return null;
+  const hasAnySignatureHeader = ["x-bazaar-timestamp", "x-bazaar-nonce", "x-bazaar-signature", "x-bazaar-device-id", "x-bazaar-store-id"]
+    .some(name => Boolean(req.headers.get(name)));
+  const enforceMobileSignatures = Deno.env.get("PAYZINA_MOBILE_SIGNATURE_ENFORCED") === "true";
+  // Match the relay's staged rollout: legacy is allowed only for keyless,
+  // already-approved installations and only while enforcement is disabled.
+  if (hasAnySignatureHeader || device.signing_public_key || enforceMobileSignatures) {
+    if (!device.signing_public_key ||
+        !await verifyMobileSignature(req, session, String(device.signing_public_key))) return null;
+  }
 
   const { data: account, error: accountError } = await db.from("cloud_accounts")
     .select("active")
