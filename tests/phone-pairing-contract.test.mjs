@@ -144,3 +144,13 @@ test('push-token registration is also bound to the phone installation signature'
   assert.match(fcm, /consume_cloud_request_nonce/);
   assert.match(fcm, /mobileRequestBodyHashes\.get\(req\)/);
 });
+
+test('mobile signature rollout accepts legacy keyless devices only during compatibility and enforces signatures when enabled', () => {
+  assert.match(edge, /PAYZINA_MOBILE_SIGNATURE_ENFORCED/);
+  assert.match(edge, /!hasAnySignatureHeader && !device\.signing_public_key && !enforceMobileSignatures/);
+  assert.match(edge, /device\?\.status !== "approved"/);
+  const fcm = fs.readFileSync('supabase/functions/payzina-fcm/index.ts', 'utf8');
+  assert.match(fcm, /PAYZINA_MOBILE_SIGNATURE_ENFORCED/);
+  assert.match(fcm, /hasAnySignatureHeader \|\| device\.signing_public_key \|\| enforceMobileSignatures/);
+  assert.match(fcm, /!device\.signing_public_key \|\|/);
+});
