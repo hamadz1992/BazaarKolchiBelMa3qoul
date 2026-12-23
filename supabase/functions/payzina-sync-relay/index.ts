@@ -50,7 +50,7 @@ async function notifyTelegram(title: string, fields: Record<string, unknown>) {
   } catch { console.warn("[telegram-audit] delivery unavailable"); }
 }
 
-const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature", "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS", "Vary": "Origin" };
+const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature, x-bazaar-device-id, x-bazaar-store-id", "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
 function digest(value: string) { return createHash("sha256").update(value, "utf8").digest("hex"); }
 function credentialEncryptionKey() {
@@ -130,6 +130,36 @@ async function consumeWindowsNonce(nonce: string) {
     p_expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString()
   });
   return !error && data === true;
+}
+async function verifyMobileSignature(req: Request, storeId: string, deviceId: string) {
+  const timestamp = req.headers.get("x-bazaar-timestamp") || "";
+  const nonce = req.headers.get("x-bazaar-nonce") || "";
+  const signature = req.headers.get("x-bazaar-signature") || "";
+  const headerDeviceId = req.headers.get("x-bazaar-device-id") || "";
+  const headerStoreId = req.headers.get("x-bazaar-store-id") || "";
+  if (!/^\\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
+      !/^[A-Za-z0-9_-]{22,128}$/.test(nonce) || headerDeviceId !== deviceId || headerStoreId !== storeId ||
+      !/^[A-Za-z0-9_-]{200,1200}$/.test(signature)) return false;
+  const { data: device, error } = await db.from("cloud_devices")
+    .select("signing_public_key,status").eq("store_id", storeId).eq("device_id", deviceId).maybeSingle();
+  if (error || device?.status !== "approved" || !device.signing_public_key) return false;
+  try {
+    const encoded = String(device.signing_public_key).replace(/-/g, "+").replace(/_/g, "/");
+    const binary = atob(encoded + "=".repeat((4 - encoded.length % 4) % 4));
+    const keyBytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+    const sigText = signature.replace(/-/g, "+").replace(/_/g, "/");
+    const sigBinary = atob(sigText + "=".repeat((4 - sigText.length % 4) % 4));
+    const sigBytes = Uint8Array.from(sigBinary, ch => ch.charCodeAt(0));
+    const key = await crypto.subtle.importKey("spki", keyBytes,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const path = new URL(req.url).pathname;
+    const canonical = timestamp + "." + nonce + "." + req.method.toUpperCase() + "." + path;
+    const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sigBytes, new TextEncoder().encode(canonical));
+    if (!valid) return false;
+    return await consumeWindowsNonce(nonce);
+  } catch {
+    return false;
+  }
 }
 async function verifyWindowsSignature(req: Request, rawBody: string) {
   const reject = (reason: string, action = "unknown") => {
@@ -411,6 +441,15 @@ const PAIRING_TTL_MS = 120000;
 async function createPairing(body: Record<string, unknown>, req: Request, rawBody: string) {
   const auth = await ownerStore(body, req, rawBody); if ("error" in auth) return auth.error || json(500,{ok:false,error:"تعذر التحقق من صلاحية مالك المحل."});
   const storeId = auth.store.store_id, userId = String(body.sourceUserId || "");
+  const replaceMode = String(body.replaceMode || ""), replaceDeviceId = body.replaceDeviceId == null ? "" : String(body.replaceDeviceId).trim();
+  if (replaceMode !== "none" && replaceMode !== "replace") return json(400,{ok:false,error:"حدد جهازاً للاستبدال أو اختر جهازاً جديداً دون استبدال."});
+  if (replaceMode === "none" && replaceDeviceId) return json(400,{ok:false,error:"اختيار الجهاز لا يتوافق مع خيار عدم الاستبدال."});
+  if (replaceMode === "replace") {
+    if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(replaceDeviceId)) return json(400,{ok:false,error:"الجهاز المحدد للاستبدال غير صالح."});
+    const {data:oldDevice,error:oldDeviceError}=await db.from("cloud_devices").select("device_id,status,platform").eq("store_id",storeId).eq("device_id",replaceDeviceId).maybeSingle();
+    if(oldDeviceError)return json(503,{ok:false,error:"تعذر التحقق من الجهاز المراد استبداله."});
+    if(!oldDevice||oldDevice.status!=="approved"||oldDevice.platform!=="android")return json(409,{ok:false,error:"الجهاز المحدد غير موجود أو غير مفعّل."});
+  }
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return json(400,{ok:false,error:"اختر مستخدماً صالحاً للربط."});
   const { data: account, error: accountError } = await db.from("cloud_accounts").select("source_user_id,active").eq("store_id", storeId).eq("source_user_id", userId).maybeSingle();
   if (accountError) return json(503,{ok:false,error:"تعذر التحقق من المستخدم."});
@@ -422,7 +461,7 @@ async function createPairing(body: Record<string, unknown>, req: Request, rawBod
   for (let attempt = 0; attempt < 6; attempt++) {
     const code = String(randomInt(0, 100000000)).padStart(8, "0");
     const expiresAt = new Date(now.getTime() + PAIRING_TTL_MS).toISOString();
-    const { error } = await db.from("cloud_pairing_codes").insert({ store_id: storeId, source_user_id: userId, code_hash: digest("pair:" + code), created_by: String(auth.store.owner_source_user_id), created_at: nowIso, expires_at: expiresAt });
+    const { error } = await db.from("cloud_pairing_codes").insert({ store_id: storeId, source_user_id: userId, code_hash: digest("pair:" + code), created_by: String(auth.store.owner_source_user_id), created_at: nowIso, expires_at: expiresAt, replace_device_id: replaceMode === "replace" ? replaceDeviceId : null });
     if (!error) return json(200,{ok:true,data:{code,expiresAt,ttlSeconds:PAIRING_TTL_MS/1000}});
     if (!/duplicate|unique/i.test(String(error.message || ""))) return json(503,{ok:false,error:"تعذر إنشاء رمز الربط."});
   }
@@ -432,6 +471,8 @@ async function redeemPairing(body: Record<string, unknown>, req: Request) {
   const code = normalizePasswordDigits(String(body.code || "")).replace(/\D/g, ""), deviceId = String(body.deviceId || "").trim().slice(0, 120);
   const deviceInfo = (body.deviceInfo && typeof body.deviceInfo === "object" && !Array.isArray(body.deviceInfo)) ? body.deviceInfo as Record<string, unknown> : {};
   const mobileFingerprint = digest([deviceId, deviceInfo.manufacturer, deviceInfo.model, deviceInfo.androidVersion, deviceInfo.buildFingerprint].map(value => String(value || "")).join("|"));
+  const signingPublicKey = String(body.signingPublicKey || "");
+  if (!/^[A-Za-z0-9_-]{200,1200}$/.test(signingPublicKey)) return json(400,{ok:false,error:"مفتاح توقيع تثبيت الهاتف غير صالح."});
   if (!/^\d{8}$/.test(code)) return json(400,{ok:false,error:"الرمز يتكوّن من 8 أرقام."});
   if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400,{ok:false,error:"معرّف الجهاز غير صالح."});
   const keys = ["pair:ip:" + requestIp(req)];
@@ -441,7 +482,7 @@ async function redeemPairing(body: Record<string, unknown>, req: Request) {
   // database binds it to the code row and returns the original encrypted token
   // pair if the first HTTP response was lost after the transaction committed.
   const codeHash = digest("pair:" + code);
-  const requestHash = digest("pair-redemption-v1:" + codeHash + ":" + deviceId);
+  const requestHash = digest("pair-redemption-v2:" + codeHash + ":" + deviceId + ":" + digest(signingPublicKey));
   const accessToken = makeToken(), refreshToken = makeToken();
   const expiresAt = new Date(Date.now() + 900000).toISOString();
   const refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
@@ -451,7 +492,9 @@ async function redeemPairing(body: Record<string, unknown>, req: Request) {
     p_code_hash: codeHash,
     p_request_hash: requestHash,
     p_device_id: deviceId,
+    p_signing_public_key: signingPublicKey,
     p_app_version: String(body.appVersion || "").slice(0, 40),
+    p_replace_device_id: null,
     p_access_token_hash: digest(accessToken),
     p_refresh_token_hash: digest(refreshToken),
     p_expires_at: expiresAt,
@@ -496,11 +539,13 @@ async function redeemPairing(body: Record<string, unknown>, req: Request) {
     deviceId,user:result.user,roles:result.roles||[],permissions:result.permissions||[]
   }});
 }
-async function refresh(body: Record<string, unknown>) {
+async function refresh(body: Record<string, unknown>, req: Request) {
   const token=String(body.refreshToken||"");
   if(token.length<30||token.length>256)return json(401,{ok:false,error:"الجلسة غير صالحة."});
   const {data:session}=await db.from("cloud_sessions").select("id,source_user_id,store_id,device_id").eq("refresh_token_hash",digest(token)).is("revoked_at",null).gt("refresh_expires_at",new Date().toISOString()).maybeSingle();
   if(!session||String(body.storeId||"")!==String(session.store_id)||String(body.deviceId||"")!==String(session.device_id))return json(401,{ok:false,error:"الجلسة غير صالحة."});
+  if (!await verifyMobileSignature(req, String(session.store_id), String(session.device_id))) return json(401,{ok:false,code:"DEVICE_SIGNATURE_INVALID",error:"توقيع تثبيت الهاتف غير صالح أو أن الجهاز ملغى."});
+  if (!await verifyMobileSignature(req, String(session.store_id), String(session.device_id))) return null;
   const {data:device}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",session.store_id).eq("device_id",session.device_id).maybeSingle();
   if(device?.status!=="approved"||String(device.source_user_id)!==String(session.source_user_id)){await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("id",session.id);return json(403,{ok:false,code:device?.status==="pending"?"DEVICE_PENDING":"DEVICE_REJECTED",error:"الجهاز غير معتمد لهذا الحساب."});}
   const {data:account}=await db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions").eq("store_id",session.store_id).eq("source_user_id",session.source_user_id).maybeSingle();
@@ -1735,7 +1780,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === "create_pairing") return await createPairing(body, req, raw);
   if (action === "redeem_pairing") return await redeemPairing(body, req);
   if (action === "login") return json(410, { ok: false, code: "PAIRING_REQUIRED", error: "الدخول بكلمة المرور متوقف. اربط الهاتف من الكمبيوتر برمز QR أو الرمز اليدوي." });
-  if (action === "refresh") return await refresh(body);
+  if (action === "refresh") return await refresh(body, req);
   if (action === "me") return await me(req);
   if (action === "logout") return await logout(req);
   return json(400, { ok: false, error: "Unknown action." });
