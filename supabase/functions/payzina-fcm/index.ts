@@ -41,6 +41,7 @@ function safeEqualHex(a: string, b: string) {
   return timingSafeEqual(hexBytes(a), hexBytes(b));
 }
 
+const mobileRequestBodyHashes = new WeakMap<Request, string>();
 async function verifyMobileSignature(req: Request, session: Record<string, unknown>, publicKeyText: string) {
   const timestamp = req.headers.get("x-bazaar-timestamp") || "";
   const nonce = req.headers.get("x-bazaar-nonce") || "";
@@ -58,7 +59,10 @@ async function verifyMobileSignature(req: Request, session: Record<string, unkno
     const sigBytes = Uint8Array.from(sigBinary, ch => ch.charCodeAt(0));
     const key = await crypto.subtle.importKey("spki", keyBytes,
       { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    const canonical = timestamp + "." + nonce + "." + req.method.toUpperCase() + "." + new URL(req.url).pathname;
+    const requestUrl = new URL(req.url);
+    const bodyHash = mobileRequestBodyHashes.get(req);
+    if (!bodyHash) return false;
+    const canonical = timestamp + "." + nonce + "." + req.method.toUpperCase() + "." + requestUrl.pathname + requestUrl.search + "." + bodyHash;
     if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sigBytes, new TextEncoder().encode(canonical))) return false;
     const { data, error } = await db.rpc("consume_cloud_request_nonce", {
       p_nonce_hash: digest(nonce),
@@ -356,6 +360,10 @@ async function sendSale(body: Record<string, unknown>, req: Request, rawBody: st
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.headers.has("x-bazaar-device-id")) {
+    try { mobileRequestBodyHashes.set(req, digest(await req.clone().text())); }
+    catch { return json(400, { ok: false, error: "تعذر قراءة جسم طلب الهاتف الموقع." }); }
+  }
   if (req.method !== "POST") return json(405, { ok: false, error: "Method not allowed" });
   if (!supabaseUrl || !serviceKey) return json(503, { ok: false, error: "Supabase backend is not configured." });
 
