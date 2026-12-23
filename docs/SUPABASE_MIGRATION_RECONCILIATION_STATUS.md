@@ -29,9 +29,11 @@ The manifest records eleven unresolved versions: nine operational/grant versions
 
 ## Production immutability
 
-The production catalog fingerprint recorded during the reconciliation read-only audit was:
+The before/after read-only production checks were identical. The production catalog fingerprint recorded during the reconciliation audit was:
 
 `3f8008bd396ad48f763b4897885bdb74b1dc53522b6dc4b1e11bb5a1b6c35bd2`
+
+The ordered 38-row migration-history SHA-256 was also identical before and after: `7141fbe8390ca393d0c48af0d9b8ed73556980d6e5e391e5e64396bb42fc8a8f`.
 
 It covered 908 catalog objects in the inspected `public` and `extensions` scope (columns, indexes, functions, policies, constraints and triggers). The PR review process must repeat the same read-only fingerprint and compare the ordered 38 migration-history rows before and after the Git-only change. This is a scoped catalog fingerprint, not a full physical database dump.
 
