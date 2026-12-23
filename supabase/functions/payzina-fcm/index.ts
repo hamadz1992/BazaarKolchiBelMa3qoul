@@ -12,7 +12,7 @@ const db = createClient(supabaseUrl, serviceKey, {
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://appassets.androidplatform.net",
-  "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature",
+  "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature, x-bazaar-device-id, x-bazaar-store-id",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin"
 };
@@ -41,6 +41,33 @@ function safeEqualHex(a: string, b: string) {
   return timingSafeEqual(hexBytes(a), hexBytes(b));
 }
 
+async function verifyMobileSignature(req: Request, session: Record<string, unknown>, publicKeyText: string) {
+  const timestamp = req.headers.get("x-bazaar-timestamp") || "";
+  const nonce = req.headers.get("x-bazaar-nonce") || "";
+  const signature = req.headers.get("x-bazaar-signature") || "";
+  if (!/^\\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
+      !/^[A-Za-z0-9_-]{22,128}$/.test(nonce) ||
+      req.headers.get("x-bazaar-device-id") !== String(session.device_id) ||
+      req.headers.get("x-bazaar-store-id") !== String(session.store_id)) return false;
+  try {
+    const encoded = publicKeyText.replace(/-/g, "+").replace(/_/g, "/");
+    const binary = atob(encoded + "=".repeat((4 - encoded.length % 4) % 4));
+    const keyBytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+    const sigText = signature.replace(/-/g, "+").replace(/_/g, "/");
+    const sigBinary = atob(sigText + "=".repeat((4 - sigText.length % 4) % 4));
+    const sigBytes = Uint8Array.from(sigBinary, ch => ch.charCodeAt(0));
+    const key = await crypto.subtle.importKey("spki", keyBytes,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const canonical = timestamp + "." + nonce + "." + req.method.toUpperCase() + "." + new URL(req.url).pathname;
+    if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sigBytes, new TextEncoder().encode(canonical))) return false;
+    const { data, error } = await db.rpc("consume_cloud_request_nonce", {
+      p_nonce_hash: digest(nonce),
+      p_expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString()
+    });
+    return !error && data === true;
+  } catch { return false; }
+}
+
 async function authenticatedSession(req: Request) {
   const authorization = req.headers.get("authorization") || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
@@ -58,13 +85,14 @@ async function authenticatedSession(req: Request) {
   if (!session.store_id || !session.device_id) return null;
 
   const { data: device, error: deviceError } = await db.from("cloud_devices")
-    .select("source_user_id,status")
+    .select("source_user_id,status,signing_public_key")
     .eq("store_id", session.store_id)
     .eq("device_id", session.device_id)
     .maybeSingle();
 
   if (deviceError || device?.status !== "approved" ||
-      String(device.source_user_id) !== String(session.source_user_id)) return null;
+      String(device.source_user_id) !== String(session.source_user_id) || !device.signing_public_key ||
+      !await verifyMobileSignature(req, session, String(device.signing_public_key))) return null;
 
   const { data: account, error: accountError } = await db.from("cloud_accounts")
     .select("active")
