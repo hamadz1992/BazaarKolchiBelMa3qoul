@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/20261223171500_atomic_mobile_pairing_redemption.sql'
+      - 'supabase/migrations/20261223180000_mobile_installation_signing_and_replacement.sql'
       - 'scripts/ci/test-atomic-mobile-pairing.sh'
       - 'supabase/functions/payzina-sync-relay/index.ts'
       - 'tests/phone-pairing-contract.test.mjs'
