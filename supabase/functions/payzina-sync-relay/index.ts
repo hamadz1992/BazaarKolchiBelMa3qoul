@@ -485,6 +485,17 @@ async function redeemPairing(body: Record<string, unknown>, req: Request) {
   const mobileFingerprint = digest([deviceId, deviceInfo.manufacturer, deviceInfo.model, deviceInfo.androidVersion, deviceInfo.buildFingerprint].map(value => String(value || "")).join("|"));
   const signingPublicKey = String(body.signingPublicKey || "");
   if (!/^[A-Za-z0-9_-]{200,1200}$/.test(signingPublicKey)) return json(400,{ok:false,error:"مفتاح توقيع تثبيت الهاتف غير صالح."});
+  try {
+    const encodedKey = signingPublicKey.replace(/-/g, "+").replace(/_/g, "/");
+    const keyBinary = atob(encodedKey + "=".repeat((4 - encodedKey.length % 4) % 4));
+    const keyBytes = Uint8Array.from(keyBinary, ch => ch.charCodeAt(0));
+    const enrolledKey = await crypto.subtle.importKey("spki", keyBytes,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    if (Number((enrolledKey.algorithm as RsaHashedKeyAlgorithm).modulusLength) !== 2048)
+      return json(400,{ok:false,error:"مفتاح توقيع تثبيت الهاتف يجب أن يكون RSA-2048."});
+  } catch {
+    return json(400,{ok:false,error:"تعذر قراءة مفتاح توقيع تثبيت الهاتف."});
+  }
   if (!/^\d{8}$/.test(code)) return json(400,{ok:false,error:"الرمز يتكوّن من 8 أرقام."});
   if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400,{ok:false,error:"معرّف الجهاز غير صالح."});
   const keys = ["pair:ip:" + requestIp(req)];
