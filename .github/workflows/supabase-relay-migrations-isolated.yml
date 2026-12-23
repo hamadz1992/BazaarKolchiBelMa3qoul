@@ -9,6 +9,8 @@ on:
       - 'supabase/migrations/202612080003_mobile_bootstrap_barrier.sql'
       - 'supabase/migrations/20261209000100_mobile_sync_relay.sql'
       - 'scripts/ci/test-restored-relay-migrations.sh'
+      - 'supabase/migration-archive/MANIFEST.json'
+      - 'docs/SUPABASE_MIGRATION_RECONCILIATION_STATUS.md'
       - '.github/workflows/supabase-relay-migrations-isolated.yml'
 
 permissions:
