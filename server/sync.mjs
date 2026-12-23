@@ -9,6 +9,12 @@ import { toggleFavorite } from './favorites.mjs';
 
 export const SHORTAGE_NOTE = 'تسوية عجز بسبب بيعة من الهاتف';
 
+export function isValidZakatDateOnly(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value + 'T00:00:00Z')) &&
+    new Date(value + 'T00:00:00Z').toISOString().slice(0,10) === value;
+}
+
 // A synced sale already happened in the shop, so the recorded stock is what is
 // wrong. Top it up (same transaction, visible in stock movements) before the
 // sale is saved. Sales made on the PC never pass through here.
@@ -162,9 +168,7 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
         const zakat = payload.zakat || {};
         const nisab = Number(zakat.nisab), rate = Number(zakat.rate), hawlDays = Number(zakat.hawlDays);
         const startDate = typeof zakat.startDate === 'string' ? zakat.startDate.trim() : '';
-        const validDate = !startDate || (/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate) &&
-          !Number.isNaN(Date.parse(startDate + 'T00:00:00Z')) &&
-          new Date(startDate + 'T00:00:00Z').toISOString().slice(0,10) === startDate);
+        const validDate = !startDate || isValidZakatDateOnly(startDate);
         if (!Number.isFinite(nisab) || nisab <= 0 || nisab > 100000000000 ||
             !Number.isFinite(rate) || rate <= 0 || rate > 10 ||
             !Number.isInteger(hawlDays) || hawlDays < 300 || hawlDays > 400 || !validDate) {
