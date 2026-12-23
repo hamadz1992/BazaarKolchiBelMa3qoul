@@ -309,7 +309,13 @@ function ensureProductionEnv() {
 
   const userData = app.getPath('userData');
   const envPath = path.join(userData, '.env');
-  const dbConfigPath = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Bazaar', 'database.json');
+  const programData = process.env.ProgramData || 'C:\\ProgramData';
+  // Prefer the PayZina location, but keep reading the Bazaar file used by existing installs.
+  const dbConfigCandidates = [
+    path.join(programData, 'PayZina', 'database.json'),
+    path.join(programData, 'Bazaar', 'database.json')
+  ];
+  const dbConfigPath = dbConfigCandidates.find(candidate => fs.existsSync(candidate)) || dbConfigCandidates[0];
 
   fs.mkdirSync(userData, { recursive: true });
 
@@ -406,8 +412,12 @@ function ensureProductionEnv() {
 
 async function cleanupInitialAdminPassword() {
   if (!app.isPackaged) return;
-  const configPath = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Bazaar', 'database.json');
-  if (!fs.existsSync(configPath)) return;
+  const programData = process.env.ProgramData || 'C:\\ProgramData';
+  const configPath = [
+    path.join(programData, 'PayZina', 'database.json'),
+    path.join(programData, 'Bazaar', 'database.json')
+  ].find(candidate => fs.existsSync(candidate));
+  if (!configPath) return;
 
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
@@ -510,7 +520,7 @@ async function startApiServer() {
     writeApiLog(`API root: ${apiRoot}`);
     writeApiLog(`Packaged: ${app.isPackaged}`);
 
-    // Apply only the known forward migration sequence 038-044.
+    // Apply only the known forward migration sequence 038-045.
     // Retired versions 034-037 stay untouched; older migrations are never replayed.
     const forwardMigration = path.join(apiRoot, 'server', 'ensure-cloud-store-identity.mjs');
     try {
@@ -526,8 +536,11 @@ async function startApiServer() {
       }
     } catch (error) {
       const detail = [error?.message, error?.stdout, error?.stderr].filter(Boolean).join('\n').slice(0, 6000);
-      writeApiLog(`[DB MIGRATION FAILED] ${detail}`);
-      throw new Error('تعذر إكمال تحديثات قاعدة البيانات المحلية 038-044. لم يتم تشغيل API لتجنب أخطاء المزامنة.');
+      const safeDetail = detail
+        .replace(/(postgres(?:ql)?:\/\/)[^\s]+/gi, '$1[REDACTED]')
+        .replace(/(password|passwd|secret|token)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]');
+      writeApiLog('[DB MIGRATION FAILED] ' + safeDetail);
+      throw new Error('تعذر إكمال تحديثات قاعدة البيانات المحلية 038-045. لم يتم تشغيل API لتجنب أخطاء المزامنة.\n' + safeDetail, { cause: error });
     }
 
     // Migrations must run even when an API process is already listening on the
