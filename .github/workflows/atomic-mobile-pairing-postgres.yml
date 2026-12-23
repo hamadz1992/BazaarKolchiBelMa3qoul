@@ -1,0 +1,43 @@
+name: Atomic mobile pairing transaction
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261223171500_atomic_mobile_pairing_redemption.sql'
+      - 'scripts/ci/test-atomic-mobile-pairing.sh'
+      - 'supabase/functions/payzina-sync-relay/index.ts'
+      - 'tests/phone-pairing-contract.test.mjs'
+      - '.github/workflows/atomic-mobile-pairing-postgres.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  atomic-pairing:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: payzina_pairing_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d payzina_pairing_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply atomic pairing RPC and verify rollback/retry
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/payzina_pairing_ci
+        run: bash scripts/ci/test-atomic-mobile-pairing.sh
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Relay Edge Function
+        run: deno check --node-modules-dir=auto supabase/functions/payzina-sync-relay/index.ts

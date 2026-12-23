@@ -73,6 +73,39 @@ function decryptInstallationSecret(encoded: string) {
     return null;
   }
 }
+function pairingResponseEncryptionKey() {
+  return createHash("sha256").update("payzina-mobile-pairing-response-v1:" + serviceKey, "utf8").digest();
+}
+function encryptPairingResponse(accessToken: string, refreshToken: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", pairingResponseEncryptionKey(), iv);
+  const ciphertext = Buffer.concat([
+    cipher.update(JSON.stringify({ accessToken, refreshToken }), "utf8"),
+    cipher.final()
+  ]);
+  return [iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), ciphertext.toString("base64url")].join(".");
+}
+function decryptPairingResponse(encoded: string) {
+  try {
+    const parts = String(encoded || "").split(".");
+    if (parts.length !== 3 || !/^[A-Za-z0-9_-]{16}$/.test(parts[0]) ||
+        !/^[A-Za-z0-9_-]{22}$/.test(parts[1]) ||
+        !/^[A-Za-z0-9_-]{20,4096}$/.test(parts[2])) return null;
+    const decipher = createDecipheriv("aes-256-gcm", pairingResponseEncryptionKey(), Buffer.from(parts[0], "base64url"));
+    decipher.setAuthTag(Buffer.from(parts[1], "base64url"));
+    const plaintext = Buffer.concat([
+      decipher.update(Buffer.from(parts[2], "base64url")),
+      decipher.final()
+    ]).toString("utf8");
+    const tokens = JSON.parse(plaintext);
+    if (typeof tokens?.accessToken !== "string" || typeof tokens?.refreshToken !== "string" ||
+        tokens.accessToken.length < 30 || tokens.refreshToken.length < 30) return null;
+    return { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
+  } catch {
+    return null;
+  }
+}
+
 function hexToBytes(value: string): Uint8Array {
   const bytes = new Uint8Array(value.length / 2);
   for (let i = 0; i < bytes.length; i++) {
@@ -403,42 +436,65 @@ async function redeemPairing(body: Record<string, unknown>, req: Request) {
   if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId)) return json(400,{ok:false,error:"معرّف الجهاز غير صالح."});
   const keys = ["pair:ip:" + requestIp(req)];
   if (await attemptBlocked(keys[0])) return json(429,{ok:false,error:"محاولات كثيرة. حاول بعد قليل."});
-  const now = new Date().toISOString();
-  // Claim the code atomically: only one request can flip used_at from null.
-  const { data: claimed, error: claimError } = await db.from("cloud_pairing_codes").update({ used_at: now, used_device_id: deviceId })
-    .eq("code_hash", digest("pair:" + code)).is("used_at", null).gt("expires_at", now).select("store_id,source_user_id").maybeSingle();
-  if (claimError) return json(503,{ok:false,error:"خدمة الربط غير متاحة حالياً."});
-  if (!claimed) { await recordFailure(keys); return json(401,{ok:false,code:"PAIRING_INVALID",error:"الرمز غير صحيح أو انتهت صلاحيته."}); }
-  const [{ data: store }, { data: account }] = await Promise.all([
-    db.from("cloud_stores").select("store_id,display_name,status").eq("store_id", claimed.store_id).maybeSingle(),
-    db.from("cloud_accounts").select("source_user_id,username,display_name,active,roles,permissions").eq("store_id", claimed.store_id).eq("source_user_id", claimed.source_user_id).maybeSingle()
-  ]);
-  if (!store || store.status !== "active" || !account || !account.active) return json(403,{ok:false,error:"المحل أو المستخدم غير مفعّل."});
-  const { data: device } = await db.from("cloud_devices").select("source_user_id").eq("store_id", store.store_id).eq("device_id", deviceId).maybeSingle();
-  const decision = { status: "approved", decided_at: now, decided_by: String(claimed.source_user_id), decision_note: "Paired with a one-time code from Windows", last_seen_at: now, app_version: String(body.appVersion || "").slice(0, 40), source_user_id: account.source_user_id };
-  if (device) {
-    const { error } = await db.from("cloud_devices").update(decision).eq("store_id", store.store_id).eq("device_id", deviceId);
-    if (error) return json(503,{ok:false,error:"تعذر اعتماد الهاتف."});
-    if (String(device.source_user_id) !== String(account.source_user_id)) {
-      await db.from("cloud_sessions").update({ revoked_at: now }).eq("store_id", store.store_id).eq("device_id", deviceId).is("revoked_at", null);
-      await db.from("cloud_mobile_push_tokens").update({ active: false, updated_at: now }).eq("store_id", store.store_id).eq("device_id", deviceId);
-    }
-  } else {
-    const { error } = await db.from("cloud_devices").insert({ store_id: store.store_id, device_id: deviceId, platform: "android", requested_at: now, first_seen_at: now, ...decision });
-    if (error) return json(503,{ok:false,error:"تعذر تسجيل الهاتف."});
-  }
-  await clearFailures(keys);
-  const accessToken = makeToken(), refreshToken = makeToken(), expiresAt = new Date(Date.now() + 900000).toISOString(), refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
-  const { error: insertError } = await db.from("cloud_sessions").insert({ source_user_id: account.source_user_id, store_id: store.store_id, device_id: deviceId, access_token_hash: digest(accessToken), refresh_token_hash: digest(refreshToken), expires_at: expiresAt, refresh_expires_at: refreshExpiresAt });
-  if (insertError) return json(503,{ok:false,error:"تعذر إنشاء جلسة الدخول."});
-  await notifyTelegram("ربط هاتف عبر رمز الاقتران", {
-    "النظام": "Android", "المتجر": store.display_name, "Store ID": store.store_id,
-    "الحساب": account.username, "User ID": account.source_user_id, "Device ID": deviceId,
-    "بصمة الجهاز": mobileFingerprint, "إصدار التطبيق": body.appVersion,
-    "معلومات الجهاز": JSON.stringify(deviceInfo), "IP": requestIp(req),
-    "الحالة": "تم الاقتران والاعتماد", "الوقت": now
+
+  // The request hash is stable across retries from this installation. The
+  // database binds it to the code row and returns the original encrypted token
+  // pair if the first HTTP response was lost after the transaction committed.
+  const codeHash = digest("pair:" + code);
+  const requestHash = digest("pair-redemption-v1:" + codeHash + ":" + deviceId);
+  const accessToken = makeToken(), refreshToken = makeToken();
+  const expiresAt = new Date(Date.now() + 900000).toISOString();
+  const refreshExpiresAt = new Date(Date.now() + 2592000000).toISOString();
+  const responseCiphertext = encryptPairingResponse(accessToken, refreshToken);
+
+  const { data, error } = await db.rpc("redeem_mobile_pairing_atomic", {
+    p_code_hash: codeHash,
+    p_request_hash: requestHash,
+    p_device_id: deviceId,
+    p_app_version: String(body.appVersion || "").slice(0, 40),
+    p_access_token_hash: digest(accessToken),
+    p_refresh_token_hash: digest(refreshToken),
+    p_expires_at: expiresAt,
+    p_refresh_expires_at: refreshExpiresAt,
+    p_response_ciphertext: responseCiphertext
   });
-  return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken,expiresAt,relayUrl,storeId:store.store_id,storeName:store.display_name,deviceId,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
+  if (error) {
+    console.error("[cloud-sync] atomic mobile pairing failed", { code: String(error.code || "").slice(0, 40) });
+    return json(503,{ok:false,error:"خدمة الربط غير متاحة حالياً. أعد المحاولة بالرمز نفسه."});
+  }
+
+  const result = Array.isArray(data) ? data[0] : data;
+  if (result?.outcome === "invalid") {
+    await recordFailure(keys);
+    return json(401,{ok:false,code:"PAIRING_INVALID",error:"الرمز غير صحيح أو انتهت صلاحيته."});
+  }
+  if (result?.outcome !== "redeemed" && result?.outcome !== "replayed") {
+    return json(403,{ok:false,error:"المحل أو المستخدم غير مفعّل، أو أن جلسة الربط لم تعد صالحة."});
+  }
+
+  const tokens = decryptPairingResponse(String(result.responseCiphertext || ""));
+  if (!tokens) {
+    // The database commit is durable. A retry with the same code and device
+    // resolves to the same ciphertext, rather than consuming the code again.
+    return json(503,{ok:false,error:"تعذر استعادة جلسة الربط. أعد المحاولة بالرمز نفسه."});
+  }
+
+  await clearFailures(keys);
+  if (result.outcome === "redeemed") {
+    await notifyTelegram("ربط هاتف عبر رمز الاقتران", {
+      "النظام": "Android", "المتجر": result.storeName, "Store ID": result.storeId,
+      "الحساب": result.user?.username, "User ID": result.user?.id, "Device ID": deviceId,
+      "بصمة الجهاز": mobileFingerprint, "إصدار التطبيق": body.appVersion,
+      "معلومات الجهاز": JSON.stringify(deviceInfo), "IP": requestIp(req),
+      "الحالة": "تم الاقتران والاعتماد", "الوقت": new Date().toISOString()
+    });
+  }
+
+  return json(200,{ok:true,data:{
+    token:tokens.accessToken,accessToken:tokens.accessToken,refreshToken:tokens.refreshToken,
+    expiresAt:result.expiresAt,relayUrl,storeId:result.storeId,storeName:result.storeName,
+    deviceId,user:result.user,roles:result.roles||[],permissions:result.permissions||[]
+  }});
 }
 async function refresh(body: Record<string, unknown>) {
   const token=String(body.refreshToken||"");
