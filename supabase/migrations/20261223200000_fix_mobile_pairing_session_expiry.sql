@@ -207,4 +207,58 @@ GRANT EXECUTE ON FUNCTION public.redeem_mobile_pairing_atomic(
   text, text, text, text, text, text, text, timestamptz, timestamptz, text
 ) TO service_role;
 
+
+-- Rotate tokens with the same PostgreSQL clock as the persisted expiry fields.
+-- This keeps refreshes correct even if the Edge Function host clock jumps.
+CREATE OR REPLACE FUNCTION public.rotate_mobile_session_tokens(
+  p_session_id uuid,
+  p_old_refresh_token_hash text,
+  p_access_token_hash text,
+  p_refresh_token_hash text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $function$
+DECLARE
+  v_now timestamptz := now();
+  v_session public.cloud_sessions%ROWTYPE;
+BEGIN
+  IF p_session_id IS NULL
+     OR p_old_refresh_token_hash IS NULL OR p_old_refresh_token_hash !~ '^[0-9a-f]{64}
+     OR p_access_token_hash IS NULL OR p_access_token_hash !~ '^[0-9a-f]{64}
+     OR p_refresh_token_hash IS NULL OR p_refresh_token_hash !~ '^[0-9a-f]{64} THEN
+    RAISE EXCEPTION 'INVALID_MOBILE_SESSION_ROTATION_INPUT';
+  END IF;
+
+  UPDATE public.cloud_sessions
+  SET access_token_hash = p_access_token_hash,
+      refresh_token_hash = p_refresh_token_hash,
+      expires_at = v_now + interval '15 minutes',
+      refresh_expires_at = v_now + interval '30 days',
+      last_seen_at = v_now
+  WHERE id = p_session_id
+    AND refresh_token_hash = p_old_refresh_token_hash
+    AND revoked_at IS NULL
+    AND refresh_expires_at > v_now
+  RETURNING * INTO v_session;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false);
+  END IF;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'expiresAt', v_session.expires_at,
+    'refreshExpiresAt', v_session.refresh_expires_at
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.rotate_mobile_session_tokens(uuid, text, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rotate_mobile_session_tokens(uuid, text, text, text)
+  TO service_role;
+
 COMMIT;
