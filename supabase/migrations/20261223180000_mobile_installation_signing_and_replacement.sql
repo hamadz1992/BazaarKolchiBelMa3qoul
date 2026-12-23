@@ -44,7 +44,9 @@ BEGIN
   IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$'
      OR p_request_hash IS NULL OR p_request_hash !~ '^[0-9a-f]{64}$'
      OR p_device_id IS NULL OR length(p_device_id) NOT BETWEEN 8 AND 120
-     OR p_signing_public_key IS NULL OR p_signing_public_key !~ '^[A-Za-z0-9_-]{200,1200}
+     OR p_signing_public_key IS NULL OR length(p_signing_public_key) NOT BETWEEN 200 AND 1200
+     OR p_signing_public_key ~ '[^A-Za-z0-9_-]'
+     OR p_access_token_hash IS NULL OR length(p_access_token_hash) <> 64 OR p_access_token_hash ~ '[^0-9a-f]'
      OR p_refresh_token_hash IS NULL OR p_refresh_token_hash !~ '^[0-9a-f]{64}$'
      OR p_expires_at IS NULL OR p_refresh_expires_at IS NULL
      OR p_response_ciphertext IS NULL OR length(p_response_ciphertext) > 8192 THEN
