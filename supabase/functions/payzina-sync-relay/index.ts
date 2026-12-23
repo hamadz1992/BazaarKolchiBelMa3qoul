@@ -146,12 +146,18 @@ async function verifyMobileSignatureUncached(req: Request, storeId: string, devi
   const signature = req.headers.get("x-bazaar-signature") || "";
   const headerDeviceId = req.headers.get("x-bazaar-device-id") || "";
   const headerStoreId = req.headers.get("x-bazaar-store-id") || "";
-  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
-      !/^[A-Za-z0-9_-]{22,128}$/.test(nonce) || headerDeviceId !== deviceId || headerStoreId !== storeId ||
-      !/^[A-Za-z0-9_-]{200,1200}$/.test(signature)) return false;
   const { data: device, error } = await db.from("cloud_devices")
     .select("signing_public_key,status").eq("store_id", storeId).eq("device_id", deviceId).maybeSingle();
-  if (error || device?.status !== "approved" || !device.signing_public_key) return false;
+  if (error || device?.status !== "approved") return false;
+  const hasAnySignatureHeader = [timestamp, nonce, signature, headerDeviceId, headerStoreId].some(Boolean);
+  const enforceMobileSignatures = Deno.env.get("PAYZINA_MOBILE_SIGNATURE_ENFORCED") === "true";
+  // Compatibility window: only previously enrolled devices without a registered
+  // signing key may use the legacy unsigned protocol. A partially signed request,
+  // or a device with a public key, can never downgrade to legacy authentication.
+  if (!hasAnySignatureHeader && !device.signing_public_key && !enforceMobileSignatures) return true;
+  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
+      !/^[A-Za-z0-9_-]{22,128}$/.test(nonce) || headerDeviceId !== deviceId || headerStoreId !== storeId ||
+      !/^[A-Za-z0-9_-]{200,1200}$/.test(signature) || !device.signing_public_key) return false;
   try {
     const encoded = String(device.signing_public_key).replace(/-/g, "+").replace(/_/g, "/");
     const binary = atob(encoded + "=".repeat((4 - encoded.length % 4) % 4));
