@@ -38,3 +38,14 @@ test('desktop synchronizes this installation accounts before creating a phone pa
   assert.ok(pairing.indexOf('await syncCloudAccounts()') < pairing.indexOf("signedCloudRequest('create_pairing'"));
   assert.match(pairing, /accountSync\?\.skipped/);
 });
+
+
+test('mobile password login is disabled and cloud account sync never uploads password hashes', () => {
+  assert.doesNotMatch(edge, /async function login\(/);
+  assert.match(edge, /action === "login"\) return json\(410/);
+  assert.match(edge, /password_hash:""/);
+  const syncStart = desktopSync.indexOf('export async function syncCloudAccounts');
+  const syncEnd = desktopSync.indexOf('export function normalizeRelayOperation', syncStart);
+  const sync = desktopSync.slice(syncStart, syncEnd);
+  assert.doesNotMatch(sync, /password_hash/);
+});

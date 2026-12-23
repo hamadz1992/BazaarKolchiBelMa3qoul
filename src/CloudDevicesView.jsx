@@ -33,7 +33,7 @@ function PairPhone(){
   const code=pairing?.code||"";
   return <div className="cloudPairBox">
     <h3>ربط هاتف جديد بدون كلمة مرور</h3>
-    <p>اختر المستخدم، ثم امسح الرمز من الهاتف (شاشة الدخول ← ربط بالكمبيوتر). الرمز يعمل مرة واحدة لمدة دقيقتين.</p>
+    <p>إنشاء الرمز من هذا الكمبيوتر هو موافقة المالك. امسح QR أو أرسل الرمز للهاتف لإدخاله يدوياً؛ التفعيل مباشر ولمرة واحدة خلال دقيقتين.</p>
     <div className="cloudPairRow">
       <select value={userId} onChange={e=>setUserId(e.target.value)} disabled={busy||!!pairing}>
         {users.map(u=><option key={u.id} value={u.id}>{u.name||u.username}</option>)}
@@ -44,6 +44,7 @@ function PairPhone(){
     {pairing&&<div className="cloudPairResult">
       <div className="cloudPairQr" dangerouslySetInnerHTML={{__html:qrSvg("bazaarpair:"+code,{scale:6})}}/>
       <div className="cloudPairCode" dir="ltr">{code.slice(0,4)} {code.slice(4)}</div>
+       <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(code);setError("تم نسخ رمز الربط. أرسله لصاحب الهاتف قبل انتهاء صلاحيته.");}catch{setError("تعذر النسخ تلقائياً؛ أدخل الرمز الظاهر يدوياً في الهاتف.");}}}>نسخ الرمز لإرساله</button>
       <small>ينتهي بعد {Math.floor(left/60)}:{String(left%60).padStart(2,"0")}</small>
     </div>}
   </div>;
@@ -105,7 +106,7 @@ export default function CloudDevicesView(){
         <div className="cloudDeviceActions">
           {selectedDevice.status!=="approved"&&<button type="button" disabled={!!busy} onClick={()=>decide(selectedDevice.device_id,"approve")}>{busy===selectedDevice.device_id+"approve"?"جارٍ...":"قبول"}</button>}
           {selectedDevice.status!=="rejected"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(selectedDevice.device_id,"reject")}>{busy===selectedDevice.device_id+"reject"?"جارٍ...":"رفض"}</button>}
-          {selectedDevice.status==="approved"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(selectedDevice.device_id,"revoke")}>إلغاء التفعيل</button>}
+          {selectedDevice.status==="approved"&&<button type="button" className="danger" disabled={!!busy} onClick={()=>decide(selectedDevice.device_id,"revoke")}>فك ربط الهاتف</button>}
         </div>
       </section>
     </div>}
