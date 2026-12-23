@@ -145,7 +145,7 @@ BEGIN
       RETURN jsonb_build_object('outcome', 'invalid');
     END IF;
     UPDATE public.cloud_devices
-    SET status = 'revoked', decided_at = now(), decided_by = v_account.source_user_id,
+    SET status = 'revoked', decided_at = now(), decided_by = v_pair.created_by,
         decision_note = 'Replaced by an owner-approved new phone installation'
     WHERE store_id = v_store.store_id AND device_id = v_pair.replace_device_id;
     UPDATE public.cloud_sessions SET revoked_at = now()
