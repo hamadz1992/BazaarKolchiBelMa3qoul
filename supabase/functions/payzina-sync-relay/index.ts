@@ -145,7 +145,7 @@ async function verifyMobileSignatureUncached(req: Request, storeId: string, devi
   const signature = req.headers.get("x-bazaar-signature") || "";
   const headerDeviceId = req.headers.get("x-bazaar-device-id") || "";
   const headerStoreId = req.headers.get("x-bazaar-store-id") || "";
-  if (!/^\\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
+  if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
       !/^[A-Za-z0-9_-]{22,128}$/.test(nonce) || headerDeviceId !== deviceId || headerStoreId !== storeId ||
       !/^[A-Za-z0-9_-]{200,1200}$/.test(signature)) return false;
   const { data: device, error } = await db.from("cloud_devices")
