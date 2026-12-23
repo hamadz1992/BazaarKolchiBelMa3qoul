@@ -136,7 +136,18 @@ async function verifyWindowsSignature(req: Request, rawBody: string) {
       if (!installationSecret) return reject("credential_decrypt_failed", action);
       const expected = createHmac("sha256", installationSecret)
         .update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
-      if (!safeEqualHex(expected, signature)) return reject("installation_signature_mismatch", action);
+      if (safeEqualHex(expected, signature)) {
+        if (!await consumeWindowsNonce(nonce)) return reject("nonce_rejected", action);
+        return true;
+      }
+
+      // Older Windows installations may still hold the legacy shared secret.
+      // The client explicitly retries with that key after an installation-key 401.
+      // Keep this compatibility path available even when a credential row exists.
+      if (!syncSecret) return reject("installation_signature_mismatch", action);
+      const legacyExpected = createHmac("sha256", syncSecret)
+        .update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
+      if (!safeEqualHex(legacyExpected, signature)) return reject("installation_signature_mismatch", action);
       if (!await consumeWindowsNonce(nonce)) return reject("nonce_rejected", action);
       return true;
     } else {

@@ -320,7 +320,7 @@ test('Windows HMAC requests bind a one-time nonce and reject replay at both Edge
     assert.match(edge, /x-bazaar-nonce/);
     assert.match(edge, /const nonce = req\.headers\.get\("x-bazaar-nonce"\)/);
     assert.ok(edge.includes('timestamp + "." + nonce + "." + rawBody'));
-    assert.match(edge, /if \(!safeEqualHex\(expected, signature\)\) return (?:false|reject\()/);
+    assert.match(edge, /safeEqualHex\(expected, signature\)/);
     assert.match(edge, /db\.rpc\("consume_cloud_request_nonce"/);
     assert.match(edge, /return !error && data === true/);
   }
@@ -434,4 +434,16 @@ test('mobile sale persistence waits for IndexedDB commit and always releases the
   assert.ok(sale.includes('if(confirmBtn)confirmBtn.disabled=false;'));
   assert.ok(sale.includes('const report=await syncQueue(true)'));
   assert.ok(sale.includes('حُفظ البيع محليًا، لكن المزامنة غير مكتملة.'));
+});
+
+test('Windows relay falls back to the legacy HMAC when a stored installation key does not match', () => {
+  const start = relayFunction.indexOf('async function verifyWindowsSignature');
+  const end = relayFunction.indexOf('\nasync function attemptBlocked', start);
+  assert.ok(start >= 0 && end > start, 'Windows signature verifier boundaries must exist');
+  const verifier = relayFunction.slice(start, end);
+  assert.match(verifier, /if \(safeEqualHex\(expected, signature\)\) \{/);
+  assert.match(verifier, /const legacyExpected = createHmac\("sha256", syncSecret\)/);
+  assert.match(verifier, /if \(!safeEqualHex\(legacyExpected, signature\)\) return reject\("installation_signature_mismatch", action\)/);
+  assert.match(verifier, /if \(!await consumeWindowsNonce\(nonce\)\) return reject\("nonce_rejected", action\)/);
+  assert.doesNotMatch(verifier, /if \(!safeEqualHex\(expected, signature\)\) return reject\("installation_signature_mismatch"/);
 });
