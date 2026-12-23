@@ -68,13 +68,14 @@ export default function CloudDevicesView(){
   useEffect(()=>{load();const id=setInterval(load,15000);return()=>clearInterval(id);},[load]);
   useEffect(()=>{if(!selectedDevice)return;const onKeyDown=e=>{if(e.key==="Escape")setSelectedDevice(null);};window.addEventListener("keydown",onKeyDown);return()=>window.removeEventListener("keydown",onKeyDown);},[selectedDevice]);
   const decide=async(deviceId,decision)=>{
+    if(decision==="revoke"&&!window.confirm("فك ربط هذا الهاتف؟ سيتوقف عن الوصول إلى المحل، ولن يعود إلا برمز ربط جديد من الكمبيوتر."))return;
     setBusy(deviceId+decision);setError("");
     try{await api("/cloud/devices/decision",{method:"POST",body:JSON.stringify({deviceId,decision})});await load();setSelectedDevice(null);}
     catch(e){setError(e?.message||"تعذر تنفيذ القرار");}
     finally{setBusy("");}
   };
   return <section className="cloudDevicesView" dir="rtl">
-    <header className="cloudDevicesHead"><div><h2>تفعيل هواتف Android</h2><p>لا يستطيع الهاتف الدخول أو مزامنة بيانات المحل قبل موافقة المالك.</p></div><button type="button" onClick={load} disabled={loading}>تحديث القائمة</button></header>
+    <header className="cloudDevicesHead"><div><h2>تفعيل هواتف Android</h2><p>إنشاء QR أو الرمز من هذا الكمبيوتر هو موافقة المالك؛ الهاتف يتفعّل مباشرة بعد المسح أو الإدخال.</p></div><button type="button" onClick={load} disabled={loading}>تحديث القائمة</button></header>
     {registered!==false&&<PairPhone/>}
     {error&&<div className="cloudDevicesError">{error}</div>}
     {registered===false&&<div className="cloudDevicesEmpty">لم يُسجّل هذا المحل في السحابة بعد. تأكد من تحديث قاعدة البيانات والاتصال بالإنترنت.</div>}
