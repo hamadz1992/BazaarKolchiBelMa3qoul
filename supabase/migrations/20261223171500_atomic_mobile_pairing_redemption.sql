@@ -53,7 +53,10 @@ BEGIN
   LIMIT 1
   FOR UPDATE;
 
-  IF NOT FOUND OR v_pair.expires_at <= now() THEN
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('outcome', 'invalid');
+  END IF;
+  IF v_pair.used_at IS NULL AND v_pair.expires_at <= now() THEN
     RETURN jsonb_build_object('outcome', 'invalid');
   END IF;
 
