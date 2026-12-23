@@ -132,6 +132,7 @@ async function consumeWindowsNonce(nonce: string) {
   return !error && data === true;
 }
 const mobileSignatureCache = new WeakMap<Request, Promise<boolean>>();
+const mobileRequestBodyHashes = new WeakMap<Request, string>();
 function verifyMobileSignature(req: Request, storeId: string, deviceId: string): Promise<boolean> {
   const cached = mobileSignatureCache.get(req);
   if (cached) return cached;
@@ -160,8 +161,11 @@ async function verifyMobileSignatureUncached(req: Request, storeId: string, devi
     const sigBytes = Uint8Array.from(sigBinary, ch => ch.charCodeAt(0));
     const key = await crypto.subtle.importKey("spki", keyBytes,
       { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    const path = new URL(req.url).pathname;
-    const canonical = timestamp + "." + nonce + "." + req.method.toUpperCase() + "." + path;
+    const requestUrl = new URL(req.url);
+    const path = requestUrl.pathname + requestUrl.search;
+    const bodyHash = mobileRequestBodyHashes.get(req);
+    if (!bodyHash) return false;
+    const canonical = timestamp + "." + nonce + "." + req.method.toUpperCase() + "." + path + "." + bodyHash;
     const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sigBytes, new TextEncoder().encode(canonical));
     if (!valid) return false;
     return await consumeWindowsNonce(nonce);
@@ -1731,6 +1735,10 @@ async function mobileReport(req: Request, route: string) {
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.headers.has("x-bazaar-device-id")) {
+    try { mobileRequestBodyHashes.set(req, digest(await req.clone().text())); }
+    catch { return json(400, { ok: false, error: "تعذر قراءة جسم طلب الهاتف الموقع." }); }
+  }
   const requestUrl = new URL(req.url);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/health")) return json(200, { ok: true, service: "bazaar-cloud", data: { service: "bazaar-cloud", database: "supabase" } });
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/installation-rekey/request")) return await requestInstallationRekey(req);
