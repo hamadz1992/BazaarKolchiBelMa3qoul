@@ -168,7 +168,8 @@ async function verifyMobileSignatureUncached(req: Request, storeId: string, devi
     const key = await crypto.subtle.importKey("spki", keyBytes,
       { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
     const requestUrl = new URL(req.url);
-    const path = requestUrl.pathname + requestUrl.search;
+    // The phone signs the public URL path, but the Edge runtime exposes req.url without /functions/v1.
+    const path = "/functions/v1" + requestUrl.pathname.replace(/^\/functions\/v1/, "") + requestUrl.search;
     const bodyHash = mobileRequestBodyHashes.get(req);
     if (!bodyHash) return false;
     const canonical = timestamp + "." + nonce + "." + req.method.toUpperCase() + "." + path + "." + bodyHash;
