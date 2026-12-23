@@ -1,13 +1,12 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { applyChanges, changesSince, COLLECTIONS, diffSnapshot, trackVersions } from "./snapshot-delta.js";
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const syncSecret = Deno.env.get("PAYZINA_CLOUD_SYNC_SECRET") ?? Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
 const relayUrl = supabaseUrl.replace(/\/+$/, "") + "/functions/v1/payzina-sync-relay";
-const DUMMY_PASSWORD_HASH = "scrypt:00000000000000000000000000000000:" + "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const telegramBotToken = Deno.env.get("PAYZINA_TELEGRAM_BOT_TOKEN") || Deno.env.get("TELEGRAM_BOT_TOKEN") || "";
 const telegramChatId = Deno.env.get("PAYZINA_TELEGRAM_CHAT_ID") || Deno.env.get("TELEGRAM_CHAT_ID") || "";
@@ -91,7 +90,6 @@ function normalizePasswordDigits(value: string) {
     String(ch.charCodeAt(0) >= 0x06F0 ? ch.charCodeAt(0) - 0x06F0 : ch.charCodeAt(0) - 0x0660)
   );
 }
-function verifyPassword(password: string, encoded: string) { const m = /^scrypt:([0-9a-f]{32}):([0-9a-f]{128})$/i.exec(encoded || ""); if (!m) return false; return safeEqualHex(scryptSync(password, m[1], 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("hex"), m[2]); }
 function makeToken() { return randomBytes(32).toString("base64url"); }
 async function consumeWindowsNonce(nonce: string) {
   const { data, error } = await db.rpc("consume_cloud_request_nonce", {
@@ -442,64 +440,6 @@ async function redeemPairing(body: Record<string, unknown>, req: Request) {
   });
   return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken,expiresAt,relayUrl,storeId:store.store_id,storeName:store.display_name,deviceId,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
 }
-async function login(body: Record<string, unknown>, req: Request) {
-  const username=String(body.username||"").trim().slice(0,80),password=normalizePasswordDigits(String(body.password||"")),deviceId=String(body.deviceId||"").trim().slice(0,120);
-  const deviceInfo = (body.deviceInfo && typeof body.deviceInfo === "object" && !Array.isArray(body.deviceInfo))
-    ? body.deviceInfo as Record<string, unknown> : {};
-  const mobileFingerprint = digest([deviceId, deviceInfo.manufacturer, deviceInfo.model, deviceInfo.androidVersion, deviceInfo.buildFingerprint].map(value => String(value || "")).join("|"));
-  const legacyLogin = !String(body.storeName || "").trim();
-  const resolvedStore = legacyLogin ? await findLegacySingleStore() : await findStoreByName(body.storeName);
-  const store = resolvedStore.store, storeKey = resolvedStore.key, storeError = resolvedStore.error;
-  if(storeError)return json(503,{ok:false,error:"خدمة تحديد المحل غير متاحة حالياً."});
-  if(!store||store.status!=="active")return json(404,{ok:false,code:"STORE_NOT_FOUND",error:"لم يتم العثور على محل نشط بهذا الاسم."});
-  if(!username||!/^\d{4,15}$/.test(password))return json(401,{ok:false,error:"اسم المستخدم أو كلمة المرور غير صحيحة."});
-  if(!/^[A-Za-z0-9_.:-]{8,120}$/.test(deviceId))return json(400,{ok:false,error:"معرّف الجهاز غير صالح."});
-  const keys=["s:"+storeKey+":u:"+username.toLowerCase(),"s:"+storeKey+":ip:"+requestIp(req)];
-  if(await attemptBlocked(keys[0])||await attemptBlocked(keys[1]))return json(429,{ok:false,error:"محاولات تسجيل الدخول كثيرة. حاول بعد قليل."});
-  const {data:account,error}=await db.from("cloud_accounts").select("source_user_id,store_id,username,display_name,password_hash,active,roles,permissions").eq("store_id",store.store_id).eq("username",username).maybeSingle();
-  if(error)return json(503,{ok:false,error:"خدمة الدخول غير متاحة حالياً."});
-  const matches=verifyPassword(password,account?.password_hash||DUMMY_PASSWORD_HASH);
-  if(!account||!account.active||!matches){await recordFailure(keys);return json(401,{ok:false,error:"اسم المستخدم أو كلمة المرور غير صحيحة."});}
-  await clearFailures(keys);
-  const now=new Date().toISOString();
-  const {data:device,error:deviceError}=await db.from("cloud_devices").select("source_user_id,status").eq("store_id",store.store_id).eq("device_id",deviceId).maybeSingle();
-  if(deviceError)return json(503,{ok:false,error:"تعذر التحقق من حالة الجهاز."});
-  let deviceStatus=String(device?.status||"");
-  if(!device){
-    const {error}=await db.from("cloud_devices").insert({store_id:store.store_id,device_id:deviceId,source_user_id:account.source_user_id,platform:"android",app_version:String(body.appVersion||"").slice(0,40),status:"pending",first_seen_at:now,last_seen_at:now,requested_at:now});
-    if(error)return json(503,{ok:false,error:"تعذر تسجيل طلب تفعيل الهاتف."}); deviceStatus="pending";
-    await notifyTelegram("طلب تسجيل هاتف جديد", {
-      "النظام": "Android", "المتجر": store.display_name, "Store ID": store.store_id,
-      "الحساب": account.username, "User ID": account.source_user_id, "Device ID": deviceId,
-      "بصمة الجهاز": mobileFingerprint, "إصدار التطبيق": body.appVersion,
-      "معلومات الجهاز": JSON.stringify(deviceInfo), "IP": requestIp(req),
-      "الحالة": "بانتظار موافقة المالك", "الوقت": now
-    });
-  }else if(String(device.source_user_id)!==String(account.source_user_id)){
-    const {error}=await db.from("cloud_devices").update({source_user_id:account.source_user_id,status:"pending",requested_at:now,decided_at:null,decided_by:null,decision_note:null,app_version:String(body.appVersion||"").slice(0,40),last_seen_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
-    if(error)return json(503,{ok:false,error:"تعذر تحديث طلب تفعيل الهاتف."});
-    deviceStatus="pending";
-    const {error:sessionRevokeError}=await db.from("cloud_sessions").update({revoked_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId).is("revoked_at",null);
-    const {error:pushDisableError}=await db.from("cloud_mobile_push_tokens").update({active:false,updated_at:now}).eq("store_id",store.store_id).eq("device_id",deviceId);
-    if(sessionRevokeError||pushDisableError){
-      console.error("[mobile-sync-relay] Device rebind cleanup failed:",sessionRevokeError?.message||"",pushDisableError?.message||"");
-      return json(503,{ok:false,error:"تم تعليق اعتماد الجهاز، لكن تعذر إكمال إبطال الجلسات أو رموز الإشعارات. أعد المحاولة."});
-    }
-    await notifyTelegram("إعادة ربط هاتف بحساب آخر", {
-      "النظام": "Android", "المتجر": store.display_name, "Store ID": store.store_id,
-      "الحساب": account.username, "User ID": account.source_user_id, "Device ID": deviceId,
-      "بصمة الجهاز": mobileFingerprint, "إصدار التطبيق": body.appVersion,
-      "معلومات الجهاز": JSON.stringify(deviceInfo), "IP": requestIp(req),
-      "الحالة": "أعيد إلى انتظار الموافقة", "الوقت": now
-    });
-  }else await db.from("cloud_devices").update({last_seen_at:now,app_version:String(body.appVersion||"").slice(0,40)}).eq("store_id",store.store_id).eq("device_id",deviceId);
-  if(deviceStatus==="pending")return json(403,{ok:false,code:"DEVICE_PENDING",error:"طلب تفعيل الهاتف ينتظر موافقة مالك المحل."});
-  if(deviceStatus!=="approved")return json(403,{ok:false,code:"DEVICE_REJECTED",error:"هذا الهاتف غير معتمد من مالك المحل."});
-  const accessToken=makeToken(),refreshToken=makeToken(),expiresAt=new Date(Date.now()+900000).toISOString(),refreshExpiresAt=new Date(Date.now()+2592000000).toISOString();
-  const {error:insertError}=await db.from("cloud_sessions").insert({source_user_id:account.source_user_id,store_id:store.store_id,device_id:deviceId,access_token_hash:digest(accessToken),refresh_token_hash:digest(refreshToken),expires_at:expiresAt,refresh_expires_at:refreshExpiresAt});
-  if(insertError)return json(503,{ok:false,error:"تعذر إنشاء جلسة الدخول."});
-  return json(200,{ok:true,data:{token:accessToken,accessToken,refreshToken,expiresAt,relayUrl,storeId:store.store_id,deviceId,user:{id:account.source_user_id,name:account.display_name,username:account.username},roles:account.roles||[],permissions:account.permissions||[]}});
-}
 async function refresh(body: Record<string, unknown>) {
   const token=String(body.refreshToken||"");
   if(token.length<30||token.length>256)return json(401,{ok:false,error:"الجلسة غير صالحة."});
@@ -522,7 +462,14 @@ async function me(req: Request) {
 }
 async function logout(req: Request) {
   const h = req.headers.get("authorization") || "", token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
-  if (token) await db.from("cloud_sessions").update({ revoked_at: new Date().toISOString() }).eq("access_token_hash", digest(token)).is("revoked_at", null);
+  if (token) {
+    // End only the current access-token lifetime. Keep the refresh token/session
+    // and approved device so a locally logged-out phone can renew after device PIN.
+    await db.from("cloud_sessions")
+      .update({ expires_at: new Date().toISOString() })
+      .eq("access_token_hash", digest(token))
+      .is("revoked_at", null);
+  }
   return json(200, { ok: true });
 }
 async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody: string) {
@@ -530,7 +477,7 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
   const accounts=Array.isArray(body.accounts)?body.accounts:[];
   if(!accounts.length)return json(400,{ok:false,error:"مزامنة الحسابات فارغة؛ لن يتم تعديل الحسابات السحابية."});
   if(accounts.length>2000)return json(413,{ok:false,error:"حجم مزامنة الحسابات أكبر من الحد المسموح."});
-  for(const item of accounts){const a=item as Record<string,unknown>,username=String(a.username||"");if(!/^[0-9a-f-]{36}$/i.test(String(a.source_user_id||""))||!username.trim()||username.length>80||/[\u0000-\u001f]/.test(username)||!/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/i.test(String(a.password_hash||""))||typeof a.active!=="boolean"||!Array.isArray(a.roles)||!Array.isArray(a.permissions))return json(400,{ok:false,error:"بيانات حساب غير صالحة."});}
+  for(const item of accounts){const a=item as Record<string,unknown>,username=String(a.username||"");if(!/^[0-9a-f-]{36}$/i.test(String(a.source_user_id||""))||!username.trim()||username.length>80||/[\u0000-\u001f]/.test(username)||typeof a.active!=="boolean"||!Array.isArray(a.roles)||!Array.isArray(a.permissions))return json(400,{ok:false,error:"بيانات حساب غير صالحة."});}
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
   const ids=accounts.map((a:Record<string,unknown>)=>String(a.source_user_id));
   const {data:identityCollisions,error:collisionError}=await db.from("cloud_accounts").select("source_user_id,store_id").in("source_user_id",ids);
@@ -538,9 +485,9 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
   if((identityCollisions||[]).some((row:Record<string,unknown>)=>String(row.store_id)!==String(store.store_id)))
     return json(409,{ok:false,error:"تعارض في معرّف حساب محلي بين متجرين. أوقفنا المزامنة لمنع نقل الحساب أو خلط البيانات."});
   const {data:allExisting}=await db.from("cloud_accounts").select("source_user_id").eq("store_id",store.store_id);
-  const {data:previous}=await db.from("cloud_accounts").select("source_user_id,password_hash,active,roles,permissions").eq("store_id",store.store_id).in("source_user_id",ids);
+  const {data:previous}=await db.from("cloud_accounts").select("source_user_id,active,roles,permissions").eq("store_id",store.store_id).in("source_user_id",ids);
   const oldById=new Map((previous||[]).map((row:Record<string,unknown>)=>[String(row.source_user_id),row])),revokeIds:string[]=[];
-  const rows=accounts.map((a:Record<string,unknown>)=>{const old=oldById.get(String(a.source_user_id)) as Record<string,unknown>|undefined;if(old&&(old.password_hash!==a.password_hash||old.active!==a.active||JSON.stringify(old.roles||[])!==JSON.stringify(a.roles||[])||JSON.stringify(old.permissions||[])!==JSON.stringify(a.permissions||[])))revokeIds.push(String(a.source_user_id));return{store_id:store.store_id,source_user_id:a.source_user_id,username:a.username,display_name:String(a.display_name||a.username).slice(0,160),password_hash:a.password_hash,active:a.active,roles:a.roles,permissions:a.permissions,source_updated_at:a.source_updated_at||new Date().toISOString(),synced_at:new Date().toISOString()};});
+  const rows=accounts.map((a:Record<string,unknown>)=>{const old=oldById.get(String(a.source_user_id)) as Record<string,unknown>|undefined;if(old&&(old.active!==a.active||JSON.stringify(old.roles||[])!==JSON.stringify(a.roles||[])||JSON.stringify(old.permissions||[])!==JSON.stringify(a.permissions||[])))revokeIds.push(String(a.source_user_id));return{store_id:store.store_id,source_user_id:a.source_user_id,username:a.username,display_name:String(a.display_name||a.username).slice(0,160),password_hash:"",active:a.active,roles:a.roles,permissions:a.permissions,source_updated_at:a.source_updated_at||new Date().toISOString(),synced_at:new Date().toISOString()};});
   const {error}=await db.from("cloud_accounts").upsert(rows,{onConflict:"source_user_id"});if(error)return json(503,{ok:false,error:"تعذر حفظ حسابات Windows في السحابة."});
   const incoming=new Set(ids),removedIds=(allExisting||[]).map((row:Record<string,unknown>)=>String(row.source_user_id)).filter((id:string)=>!incoming.has(id)),revoke=[...new Set([...revokeIds,...removedIds])];
   if(removedIds.length)await db.from("cloud_accounts").update({active:false,synced_at:new Date().toISOString()}).eq("store_id",store.store_id).in("source_user_id",removedIds);
@@ -1731,7 +1678,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === "pull") return await pullEvents(body, req);
   if (action === "create_pairing") return await createPairing(body, req, raw);
   if (action === "redeem_pairing") return await redeemPairing(body, req);
-  if (action === "login") return await login(body, req);
+  if (action === "login") return json(410, { ok: false, code: "PAIRING_REQUIRED", error: "الدخول بكلمة المرور متوقف. اربط الهاتف من الكمبيوتر برمز QR أو الرمز اليدوي." });
   if (action === "refresh") return await refresh(body);
   if (action === "me") return await me(req);
   if (action === "logout") return await logout(req);

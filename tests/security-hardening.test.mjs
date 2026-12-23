@@ -237,10 +237,11 @@ test('mobile cloud bootstrap uses an explicit permission-scoped allowlist and ne
   assert.doesNotMatch(relayFunction, /favoriteProducts:\s*snapshot\.favoriteProducts/);
 });
 
-test('mobile relay login failures do not log password or hash diagnostics', () => {
+test('mobile relay rejects password login and no longer contains password verification', () => {
   assert.doesNotMatch(relayFunction, /console\.(?:log|warn|error)\([^\n]*(?:passwordMatches|passwordCodePointClasses|scryptRuntime|password_hash)/);
-  assert.doesNotMatch(relayFunction, /scryptRuntimeSelfTest|scryptRuntimeTestActual|passwordCodePointClasses/);
-  assert.match(relayFunction, /return json\(401,\s*\{\s*ok:\s*false,\s*error:\s*"اسم المستخدم أو كلمة المرور غير صحيحة\."\s*\}\);/);
+  assert.doesNotMatch(relayFunction, /scryptRuntimeSelfTest|scryptRuntimeTestActual|passwordCodePointClasses|verifyPassword|scryptSync/);
+  assert.doesNotMatch(relayFunction, /async function login\(/);
+  assert.match(relayFunction, /if \(action === "login"\) return json\(410, \{ ok: false, code: "PAIRING_REQUIRED"/);
 });
 
 
