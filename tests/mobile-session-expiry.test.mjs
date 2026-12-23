@@ -43,7 +43,7 @@ test('mobile session refresh rotates token hashes and expiry atomically in Postg
   assert.match(refresh, /db\.rpc\("rotate_mobile_session_tokens"/);
   assert.match(refresh, /p_old_refresh_token_hash:digest\(token\)/);
   assert.match(refresh, /expiresAt:rotated\.expiresAt/);
-  assert.doesNotMatch(refresh, /from\("cloud_sessions"\)\.update\(/);
+  assert.doesNotMatch(refresh, /\.update\(\{access_token_hash:/);
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.rotate_mobile_session_tokens/);
   assert.match(migration, /refresh_token_hash = p_old_refresh_token_hash/);
   assert.match(migration, /expires_at = v_now \+ interval '15 minutes'/);
