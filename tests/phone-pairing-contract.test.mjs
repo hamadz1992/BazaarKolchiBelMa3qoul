@@ -120,6 +120,8 @@ test('revoked installation identity cannot authenticate requests or refresh sess
   assert.match(edge, /verifyMobileSignature\(req, String\(session.store_id\), String\(session.device_id\)\)/);
   assert.match(edge, /mobileRequestBodyHashes\.get\(req\)/);
   assert.match(edge, /bodyHash/);
+  assert.match(edge, /crypto\.subtle\.importKey\("spki"/);
+  assert.match(edge, /modulusLength.*2048/);
   assert.match(edge, /DEVICE_SIGNATURE_INVALID/);
 });
 
