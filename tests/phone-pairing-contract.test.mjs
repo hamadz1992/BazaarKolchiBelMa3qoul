@@ -36,5 +36,5 @@ test('desktop synchronizes this installation accounts before creating a phone pa
   assert.ok(start >= 0 && end > start);
   const pairing = desktopSync.slice(start, end);
   assert.ok(pairing.indexOf('await syncCloudAccounts()') < pairing.indexOf("signedCloudRequest('create_pairing'"));
-  assert.match(pairing, /accountSync\\?\\.skipped/);
+  assert.match(pairing, /accountSync\?\.skipped/);
 });
