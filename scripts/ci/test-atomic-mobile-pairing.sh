@@ -139,6 +139,7 @@ DECLARE
   first_result jsonb;
   retry_result jsonb;
   mismatched_result jsonb;
+  expired_result jsonb;
 BEGIN
   first_result := public.redeem_mobile_pairing_atomic(
     repeat('a', 64), repeat('b', 64), 'device-ci-0001', 'ci',
@@ -175,6 +176,21 @@ BEGIN
   );
   IF mismatched_result->>'outcome' <> 'invalid' THEN
     RAISE EXCEPTION 'A different request unexpectedly replayed the consumed code';
+  END IF;
+
+  -- Simulate the ten-minute replay deadline having elapsed.
+  UPDATE public.cloud_pairing_codes
+  SET redemption_retry_until = now() - interval '1 second'
+  WHERE code_hash = repeat('a', 64);
+
+  expired_result := public.redeem_mobile_pairing_atomic(
+    repeat('a', 64), repeat('b', 64), 'device-ci-0001', 'ci',
+    repeat('1', 64), repeat('2', 64),
+    now() + interval '15 minutes', now() + interval '30 days',
+    'cipher-after-window'
+  );
+  IF expired_result->>'outcome' <> 'invalid' THEN
+    RAISE EXCEPTION 'Pairing replay was accepted after the ten-minute window';
   END IF;
 
   IF (SELECT count(*) FROM public.cloud_devices WHERE device_id = 'device-ci-0001') <> 1
