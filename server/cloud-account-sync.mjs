@@ -11,6 +11,7 @@ import { listMovements } from './inventory.mjs';
 import { listCategories, listUnits } from './catalog.mjs';
 import { getSettings } from './settings.mjs';
 import { applySyncOperation, SYNC_PERMISSIONS } from './sync.mjs';
+import { processRelayEventBatch } from './relay-event-processing.mjs';
 import { getUserPermissions } from './auth.mjs';
 import { createUploadTracker, snapshotFingerprint } from './snapshot-change.mjs';
 import { canonical, diffSnapshot } from './snapshot-delta.mjs';
@@ -276,35 +277,125 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
     lastSequence = Math.max(lastSequence, Number(pulled.after || 0));
     const events = Array.isArray(pulled.events) ? pulled.events : [];
     if (!events.length) break;
-    for (const event of events) {
-      if (String(event.store_id || '') !== identity.storeId) {
-        throw new Error('Cloud relay returned an event for a different store; refusing to apply or acknowledge it.');
+    const batch = await processRelayEventBatch({
+      events,
+      storeId: identity.storeId,
+      applyEvent: async event => {
+        const sequence = Number(event.sequence);
+        const deviceId = String(event.device_id || `__invalid_device_${sequence}`).slice(0, 120);
+        const operationId = String(event.operation_id || `__invalid_operation_${sequence}`).slice(0, 160);
+        const existing = await query(
+          'SELECT status,next_attempt_at FROM sync_inbox WHERE store_id=$1 AND source_device_id=$2 AND operation_id=$3',
+          [identity.storeId, deviceId, operationId]
+        );
+        const prior = existing.rows[0];
+        if (prior?.status === 'failed' && new Date(prior.next_attempt_at).getTime() > Date.now()) {
+          throw Object.assign(new Error('Cloud relay event is waiting for its scheduled retry.'), { code: 'RELAY_RETRY_DEFERRED' });
+        }
+
+        const entityType = String(event.entity_type || '__invalid__').slice(0, 80);
+        const eventType = String(event.event_type || '__invalid__').slice(0, 80);
+        const actorUserId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(event.actor_user_id || ''))
+          ? String(event.actor_user_id) : null;
+        const sourceCreatedAt = event.created_at && Number.isFinite(Date.parse(String(event.created_at)))
+          ? new Date(String(event.created_at)).toISOString() : null;
+        const schemaVersion = Number.isSafeInteger(Number(event.schema_version)) && Number(event.schema_version) > 0
+          ? Number(event.schema_version) : 1;
+        const aggregateVersion = Number.isSafeInteger(Number(event.aggregate_version)) && Number(event.aggregate_version) >= 0
+          ? Number(event.aggregate_version) : null;
+        const payloadJson = JSON.stringify(event.payload ?? {});
+        await query(`
+          INSERT INTO sync_inbox(
+            store_id,source_device_id,operation_id,sequence,entity_type,entity_id,event_type,
+            schema_version,aggregate_version,payload,actor_user_id,source_created_at,status,next_attempt_at
+          ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,'received',now())
+          ON CONFLICT (store_id,source_device_id,operation_id) DO UPDATE SET
+            sequence=EXCLUDED.sequence,entity_type=EXCLUDED.entity_type,entity_id=EXCLUDED.entity_id,
+            event_type=EXCLUDED.event_type,schema_version=EXCLUDED.schema_version,
+            aggregate_version=EXCLUDED.aggregate_version,payload=EXCLUDED.payload,
+            actor_user_id=EXCLUDED.actor_user_id,source_created_at=EXCLUDED.source_created_at,
+            status='received',next_attempt_at=now(),last_error=NULL
+        `, [
+          identity.storeId,deviceId,operationId,sequence,entityType,
+          event.entity_id == null ? null : String(event.entity_id).slice(0,160),
+          eventType,schemaVersion,aggregateVersion,payloadJson,actorUserId,sourceCreatedAt
+        ]);
+
+        const requiredPermission = event.event_type === 'product.updated' ? 'products.update'
+          : event.event_type === 'customer.updated' ? 'customers.update'
+          : entityType === 'settings' ? 'settings.manage' : SYNC_PERMISSIONS[entityType];
+        const userId = String(event.actor_user_id || '');
+        if (!requiredPermission || !actorUserId || !event.device_id || !event.operation_id) {
+          throw new Error('Cloud relay event is missing its actor or operation identity.');
+        }
+        const actor = await query('SELECT active FROM users WHERE id=$1',[userId]);
+        if (!actor.rows[0]?.active) throw new Error('Cloud relay event actor is no longer active.');
+        const permissions = await getUserPermissions(userId);
+        if (!permissions.has(requiredPermission)) throw new Error('Cloud relay event actor no longer has ' + requiredPermission + '.');
+        const normalized = normalizeRelayOperation(event);
+        await applySyncOperation({
+          deviceId: String(event.device_id), operationId: String(event.operation_id),
+          entityType: normalized.entityType, payload: normalized.payload, userId
+        });
+        await query(`
+          UPDATE sync_inbox SET status='applied',attempts=attempts+1,next_attempt_at=now(),
+            last_error=NULL,applied_at=now()
+          WHERE store_id=$1 AND source_device_id=$2 AND operation_id=$3
+        `, [identity.storeId,deviceId,operationId]);
+      },
+      acknowledgeEvent: sequence => signedCloudRequest('ack_windows_events', { sequence }),
+      recordFailure: async (event,error) => {
+        const sequence = Number(event?.sequence);
+        if (!Number.isSafeInteger(sequence) || sequence <= 0) {
+          console.error('[BAZAAR-SYNC-RELAY-EVENT]', JSON.stringify({
+            stage:'failure_recording_skipped', reason:'invalid_sequence',
+            storeId:identity.storeId, at:new Date().toISOString()
+          }));
+          return;
+        }
+        const deviceId = String(event?.device_id || `__invalid_device_${sequence}`).slice(0,120);
+        const operationId = String(event?.operation_id || `__invalid_operation_${sequence}`).slice(0,160);
+        const entityType = String(event?.entity_type || '__invalid__').slice(0,80);
+        const eventType = String(event?.event_type || '__invalid__').slice(0,80);
+        const actorUserId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(event?.actor_user_id || ''))
+          ? String(event.actor_user_id) : null;
+        const sourceCreatedAt = event?.created_at && Number.isFinite(Date.parse(String(event.created_at)))
+          ? new Date(String(event.created_at)).toISOString() : null;
+        const schemaVersion = Number.isSafeInteger(Number(event?.schema_version)) && Number(event.schema_version) > 0
+          ? Number(event.schema_version) : 1;
+        const aggregateVersion = Number.isSafeInteger(Number(event?.aggregate_version)) && Number(event.aggregate_version) >= 0
+          ? Number(event.aggregate_version) : null;
+        const errorMessage = String(error?.message || error || 'Unknown relay event failure').slice(0,1000);
+        await query(`
+          INSERT INTO sync_inbox(
+            store_id,source_device_id,operation_id,sequence,entity_type,entity_id,event_type,
+            schema_version,aggregate_version,payload,actor_user_id,source_created_at,
+            status,attempts,next_attempt_at,last_error
+          ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,'failed',1,now()+interval '5 seconds',$13)
+          ON CONFLICT (store_id,source_device_id,operation_id) DO UPDATE SET
+            sequence=EXCLUDED.sequence,entity_type=EXCLUDED.entity_type,entity_id=EXCLUDED.entity_id,
+            event_type=EXCLUDED.event_type,schema_version=EXCLUDED.schema_version,
+            aggregate_version=EXCLUDED.aggregate_version,payload=EXCLUDED.payload,
+            actor_user_id=EXCLUDED.actor_user_id,source_created_at=EXCLUDED.source_created_at,
+            status='failed',attempts=sync_inbox.attempts+1,
+            next_attempt_at=now()+make_interval(secs => LEAST(1800, 5 * power(2, LEAST(sync_inbox.attempts,8))::integer)),
+            last_error=EXCLUDED.last_error
+        `, [
+          identity.storeId,deviceId,operationId,sequence,entityType,
+          event?.entity_id == null ? null : String(event.entity_id).slice(0,160),
+          eventType,schemaVersion,aggregateVersion,JSON.stringify(event?.payload ?? {}),
+          actorUserId,sourceCreatedAt,errorMessage
+        ]);
       }
-      const sequence = Number(event.sequence);
-      if (!Number.isSafeInteger(sequence) || sequence <= 0) {
-        throw new Error('Cloud relay event has an invalid sequence; refusing to apply or acknowledge it.');
-      }
-      const entityType = String(event.entity_type || '');
-      const requiredPermission = event.event_type === 'product.updated' ? 'products.update'
-        : event.event_type === 'customer.updated' ? 'customers.update'
-        : entityType === 'settings' ? 'settings.manage' : SYNC_PERMISSIONS[entityType];
-      const userId = String(event.actor_user_id || '');
-      if (!requiredPermission || !userId || !event.device_id || !event.operation_id) {
-        throw new Error('Cloud relay event is missing its actor or operation identity.');
-      }
-      const actor = await query('SELECT active FROM users WHERE id=$1',[userId]);
-      if (!actor.rows[0]?.active) throw new Error('Cloud relay event actor is no longer active.');
-      const permissions = await getUserPermissions(userId);
-      if (!permissions.has(requiredPermission)) throw new Error('Cloud relay event actor no longer has ' + requiredPermission + '.');
-      const normalized = normalizeRelayOperation(event);
-      await applySyncOperation({
-        deviceId: String(event.device_id), operationId: String(event.operation_id),
-        entityType: normalized.entityType, payload: normalized.payload, userId
-      });
-      const ack = await signedCloudRequest('ack_windows_events', { sequence });
-      if (ack.skipped) throw new Error('Cloud relay acknowledgement was skipped.');
-      applied++;
-      lastSequence = Math.max(lastSequence, Number(event.sequence));
+    });
+    applied += batch.applied;
+    lastSequence = Math.max(lastSequence, Number(batch.lastSequence || 0));
+    if (batch.blocked) {
+      console.warn('[BAZAAR-SYNC-RELAY-EVENT]', JSON.stringify({
+        storeId:identity.storeId,sequence:batch.blocked.sequence,stage:batch.blocked.stage,
+        code:batch.blocked.code,at:new Date().toISOString()
+      }));
+      throw new Error(`Cloud relay event ${batch.blocked.sequence ?? 'with invalid sequence'} blocked during ${batch.blocked.stage}: ${batch.blocked.message}`);
     }
     pages++;
     hasMore = events.length === 100;

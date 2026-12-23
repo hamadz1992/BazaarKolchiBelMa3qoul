@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { qrMatrix } from '../src/qr.js';
 
-const edge = fs.readFileSync('supabase/functions/mobile-sync-relay/index.ts', 'utf8');
+const edge = fs.readFileSync('supabase/functions/payzina-sync-relay/index.ts', 'utf8');
 const desktopSync = fs.readFileSync('server/cloud-account-sync.mjs', 'utf8');
 const migration = fs.readFileSync('supabase/migrations/202612150001_mobile_pairing_codes.sql', 'utf8');
 
