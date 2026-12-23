@@ -540,7 +540,7 @@ async function startApiServer() {
         .replace(/(postgres(?:ql)?:\/\/)[^\s]+/gi, '$1[REDACTED]')
         .replace(/(password|passwd|secret|token)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]');
       writeApiLog('[DB MIGRATION FAILED] ' + safeDetail);
-      throw new Error('تعذر إكمال تحديثات قاعدة البيانات المحلية 038-045. لم يتم تشغيل API لتجنب أخطاء المزامنة.\\n' + safeDetail, { cause: error });
+      throw new Error('تعذر إكمال تحديثات قاعدة البيانات المحلية 038-045. لم يتم تشغيل API لتجنب أخطاء المزامنة.\n' + safeDetail, { cause: error });
     }
 
     // Migrations must run even when an API process is already listening on the
