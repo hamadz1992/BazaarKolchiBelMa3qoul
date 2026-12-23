@@ -47,6 +47,8 @@ test('pairing redemption consumes the code, enrolls the device, and creates the 
   assert.doesNotMatch(redeem, /from\("cloud_sessions"\)/);
   assert.match(atomicMigration, /FOR UPDATE/);
   assert.match(atomicMigration, /redemption_response_ciphertext/);
+  assert.match(atomicMigration, /redemption_retry_until = now\(\) \+ interval '10 minutes'/);
+  assert.match(atomicMigration, /v_pair\.redemption_retry_until <= now\(\)/);
   assert.match(atomicMigration, /redemption_session_id/);
   assert.match(atomicMigration, /REVOKE ALL ON FUNCTION public\.redeem_mobile_pairing_atomic/);
   assert.match(atomicMigration, /GRANT EXECUTE ON FUNCTION public\.redeem_mobile_pairing_atomic/);
