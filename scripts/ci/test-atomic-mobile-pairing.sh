@@ -188,7 +188,7 @@ BEGIN
     RAISE EXCEPTION 'Atomic pairing RPC grants are incorrect';
   END IF;
 END;
-$$;
+$;
+SQL
 
 echo "PASS: pairing rollback, atomic enrollment, and idempotent retry verified."
-SQL
