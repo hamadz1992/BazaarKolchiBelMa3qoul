@@ -3,7 +3,8 @@ BEGIN;
 ALTER TABLE public.cloud_devices ADD COLUMN IF NOT EXISTS signing_public_key text;
 ALTER TABLE public.cloud_pairing_codes ADD COLUMN IF NOT EXISTS replace_device_id text;
 
-DROP FUNCTION IF EXISTS public.redeem_mobile_pairing_atomic(text, text, text, text, text, text, timestamptz, timestamptz, text);
+-- Preserve the legacy overload so the currently deployed relay can be rolled back safely.
+-- The new Edge Function calls the overload that additionally accepts the installation public key.
 
 -- Keep the one-time code, device enrollment, and session creation in one
 -- PostgreSQL transaction. The encrypted token response allows a lost HTTP
