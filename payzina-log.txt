@@ -1,1133 +1,313 @@
-12-23 21:22:52.403  4333  7267 I TaskOrganizerController: onTaskInfoChanged taskid 22670 config { mBounds=Rect(0, 0 - 1272, 2800) mAppBounds=Rect(0, 0 - 
-1272, 2800) mMaxBounds=Rect(0, 0 - 1272, 2800) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined 
-mRotation=ROTATION_0}
-12-23 21:22:54.401  4333  5255 D OplusProxyWakeLock: updateWS: update aosp live=WorkSource{ chains=WorkChain{(10385), (1041)}} tag=AudioMix
-12-23 21:22:59.934  7792  7839 E horae   : 0: target_temp:29379, 
-back:28012,frame:28110,frame_1:28311,frame_2:27224,front:28280,front_1:28734,front_2:29379, 22 1, +(873), 1 
-,27900,30562,29403,30627,27871,28000,30529,29397,30600,27876,28000,30421,29338,30584,27909,28000,30659,29381,30809,27980, algo:0
-12-23 21:23:00.136 17714 17714 I DynamicFramerate [AnimationSpeedAware]: onEventHandled: info: InputEventInfo: mX = 0, mY = 0, mAction = 1, mVsyncTime = 
-120783943, mIsMoving = false, mUpdated = true
-12-23 21:23:00.188  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[1283.04, 710.13, 514.25, 
-1669.06],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19738
-12-23 21:23:00.188  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:217, high_pwm_light:lux 0.0,cct 5300.0,brl/algo/ir 1611.0/2.0/0.0,pwm/dc 
-0.0/0.0,rgbc 1283.042847/710.133728/514.252014/1669.063232,ts 165412198644874,cnt 2961,flag 19738
-12-23 21:23:00.188  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[1326.39, 732.77, 534.22, 
-1722.33],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19738
-12-23 21:23:00.188  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[1254.15, 679.01, 491.78, 
-1615.80],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19738
-12-23 21:23:00.188  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[1352.40, 761.06, 559.19, 
-1754.88],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19738
-12-23 21:23:00.189  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[1352.40, 724.28, 529.23, 
-1731.21],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85274
-12-23 21:23:00.453  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[820.69, 512.09, 391.93, 
-1018.01],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19739
-12-23 21:23:00.453  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[788.90, 512.09, 401.92, 
-967.70],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19739
-12-23 21:23:00.453  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[731.10, 463.99, 354.48, 
-899.64],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19739
-12-23 21:23:00.453  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[765.78, 480.97, 374.46, 
-941.07],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19739
-12-23 21:23:00.453  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[725.32, 458.33, 349.49, 
-890.76],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85275
-12-23 21:23:00.455  2468 14137 I sensors-hal: handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[788.90, 512.09, 401.92, 
-967.70],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19739
-12-23 21:23:00.584  3031  3150 D VsProxy_0: handleMessage msg is 2403
-12-23 21:23:00.585  7024  7024 D RadioMessenger: handleSetSyncWithAp: -1, syncFlag: 1
-12-23 21:23:00.585  7024  7024 D QtiRadioService: setSyncWithAp
-12-23 21:23:00.585  7024  7024 D RadioProxyJ[0]: [17777]> setSyncWithAp syncFlag:1
-12-23 21:23:00.591  3031  7532 D RadioService: setSyncWithAp with instance 0
-12-23 21:23:00.591  3031  7532 D VendorService: VendorService::setSyncWithAp
-12-23 21:23:00.593  3031  3150 D QmiVsClient: setSyncWithAp - enter
-12-23 21:23:00.593  3031  3150 E QmiVsClient: sendAsyncRequest QMI_VS_SET_SYNC_WITH_AP_REQ_MSG_V01 ret 0
-12-23 21:23:00.596  3031  3150 D RadioProxy: setSyncWithAp : response cb for instance 0
-12-23 21:23:00.598  3031  3031 D RadioServiceResponse: RadioServiceResponse::setSyncWithApResponse
-12-23 21:23:00.599  7024  7489 D SubsysRadioResponse: setSyncWithApResponse info.error = 0
-12-23 21:23:00.599  7024  7489 D RadioProxyJ[0]: [17777]< setSyncWithApResponse 
-12-23 21:23:00.690  7024  9939 D MediaFrameCollector: MediaFrame received: pkg=com.google.android.youtube, fps=31, resolution=608x1080, 
-session=b40000721ef24800, liveRoomType=-1
-12-23 21:23:00.717  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[577.95, 376.29, 309.55, 
-692.48],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19740
-12-23 21:23:00.717  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:217, high_pwm_light:lux 0.0,cct 5300.0,brl/algo/ir 1611.0/2.0/0.0,pwm/dc 
-0.0/0.0,rgbc 577.947205/376.286011/309.549744/692.483704,ts 165412777989353,cnt 2971,flag 19740
-12-23 21:23:00.717  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[546.16, 342.34, 269.61, 
-648.09],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19740
-12-23 21:23:00.717  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[511.48, 311.21, 247.14, 
-624.42],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19740
-12-23 21:23:00.717  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[531.71, 325.36, 254.63, 
-639.22],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19740
-12-23 21:23:00.717  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[575.06, 362.14, 297.07, 
-701.36],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85276
-12-23 21:23:00.970  2552  2840 I touch-main: N| [dataHealthProcess] keep in SYNC_LOST 8ms and exit
-12-23 21:23:01.012  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[566.39, 350.82, 287.08, 
-674.73],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :131072
-12-23 21:23:01.052  6377  6481 V WindowManagerShell: Directly starting a new transition type=START_RECENTS_TRANSITION(FIRST_CUSTOM+21) 
-wct=WindowContainerTransaction { changes= {} hops= [{pendingIntent: options=Bundle[{android.activity.splashScreenStyle=-1, 
-android.activity.sourceInfo=android.app.ActivityOptions$SourceInfo@fe58367, android.pendingIntent.backgroundActivityAllowed=3, 
-deviceintegration:remotetask.launchOption=-1, android:activity.animAbortListener=null, recents_anim_pre_ready_enable=true, 
-trigger_preBoot_limit_size=-1, androidx.activity.extra=Bundle[{flexibleStartFrom=, limitFrameRate=-1}], android.activity.transientLaunch=true, 
-android:activity.mZoomLaunchFlags=0}]}, {setAnimationDelegate:  caller=android.os.BinderProxy@101d324}] flags= 0 errorCallbackToken=null 
-taskFragmentOrganizer=null } handler=com.android.wm.shell.recents.RecentsTransitionHandler@dd6e78a
-12-23 21:23:01.056  4333  7268 D ActivityTaskManager: setAppVisibility(Token{c50f43d ActivityRecord{83561502 u0 com.android.launcher/.Launcher t6}}, 
-visible=true):  visible=false mVisibleRequested=false
-12-23 21:23:01.058  4333  7268 D ActivityTaskManager: setVisibility(Token{c50f43d ActivityRecord{83561502 u0 com.android.launcher/.Launcher t6}}, 
-visible=true) defer commitVisibility for transition collecting
-12-23 21:23:01.059  4333  7268 D WindowManager: NFW_setClientVisible:WallpaperWindowToken{1fc2577 showWhenLocked=true} clientVisible:true
-12-23 21:23:01.061  7980  7980 D Colorful_ColorfulWallpaperEngine_3: onVisibilityChanged [visible:true, flag:3, 
-wallpaperEventMessage:WallpaperEventMessage(flag=3, wallpaperEngineFlag=3, wallpaperEngineChangeFlag=3, wallpaperEngineFlagArray=[3], 
-renderFlagArray=[3], isExceptionFlag=false, description=, surfaceHolder=android.service.wallpaper.WallpaperService$Engine$1@5c98f81, width=1272, 
-height=2800, visible=true, currentScene=-1, isFoldDevice=false, isFoldSmallScreen=true)]
-12-23 21:23:01.063  4333  7268 D RefreshRate: don't do app switch boost,arDisplayId:0 mDisplayId:0 currentSettingMode:2 hasAppSwitchBoostPriority:false 
-is supportRefreshRateSwitch:true
-12-23 21:23:01.066  4333  6427 E OsenseCommonUtils: java.io.IOException: write failed: EBUSY (Device or resource busy)
-12-23 21:23:01.066  4333  6427 E OsenseCommonUtils: Caused by: android.system.ErrnoException: write failed: EBUSY (Device or resource busy)
-12-23 21:23:01.072  6976  8966 W Battery :  gearVal:[1], cpuVal:-1, gpuVal:-1, restrictVal:0, brightnessVal:0, chargeVal:0, modemVal:0, disFlashVal:0, 
-stopCameraVideoVal:0, cameraBrightnessVal:0, disCameraVal:0, disWifiHotSpotVal:0, disTorchVal:0, disFrameInsertVal:-2, fpsVal:0, refreshRateVal:0, 
-cpuPowerVal:-1, disVideoSRVal:0, thermalSerious:-2, speedChargeAdd:-2, ipaweight:-1, boostBreak1:20, boostBreak2:10, heatoffPolicy:0, freezer:-2, cdsp:0 
-12-23 21:23:01.076  4333  4675 V WindowManager:     startWCT=WindowContainerTransaction { changes= {} hops= [{pendingIntent: 
-options=Bundle[{android.activity.splashScreenStyle=-1, android.activity.sourceInfo=android.app.ActivityOptions$SourceInfo@6ef6326, 
-android.pendingIntent.backgroundActivityAllowed=3, deviceintegration:remotetask.launchOption=-1, android:activity.animAbortListener=null, 
-recents_anim_pre_ready_enable=true, trigger_preBoot_limit_size=-1, androidx.activity.extra=Bundle[{flexibleStartFrom=, limitFrameRate=-1}], 
-android.activity.transientLaunch=true, android:activity.mZoomLaunchFlags=0}]}, {setAnimationDelegate:  caller=android.os.BinderProxy@b12ef2c}] flags= 0 
-errorCallbackToken=null taskFragmentOrganizer=null }
-12-23 21:23:01.078  4333  7266 D ActivityTaskManager: after skip size:21,pre-Filtered:[com.zhiliaoapp.musically 22575, com.belma3qoul.pos 22665, 
-com.android.vending 22660, com.facebook.orca 22593, com.google.android.apps.translate 22664, com.coloros.filemanager 22662, com.android.settings 22572, 
-org.telegram.messenger 22589, com.facebook.katana 22584, com.truecaller 22581, com.google.android.dialer 22642, com.ziipin.softkeyboard.dz 22620, 
-com.facebook.pages.app 22661, com.anthropic.claude 22595, com.oplus.camera 22666, com.openai.chatgpt 22654, com.google.android.youtube 22670, 
-com.android.settings 22605, com.google.chromeremotedesktop 22594, com.facebook.aura 22615, com.android.chrome 22656]
-12-23 21:23:01.082  6569  6569 D ViewRootImplExtImpl: wrapConfigInfoIntoFlags rotation=0, smallestScreenWidthDp=428, isAutolayoutSwdpModified=false, 
-residentWS=true, scenario=0, bounds=Rect(0, 0 - 1272, 2800), isFirstDraw=false, relayoutAsync=true, flags=0, newFlags=1468020100, 
-title=com.android.launcher/com.android.launcher.Launcher
-12-23 21:23:01.083  6569  6569 D VRI[Launcher]: relayoutWindow result, sizeChanged:false, surfaceControlChanged:false, transformHintChanged:false, 
-mSurfaceSize:Point(1272, 2800), mLastSurfaceSize:Point(1272, 2800), mWidth:1272, mHeight:2800, requestedWidth:1272, requestedHeight:2800, 
-transformHint:0, installOrientation:0, displayRotation:0, isSurfaceValid:true, attr.flag:-2121203456, 
-tmpFrames:ClientWindowFrames{frame=[0,0][1272,2800] display=[0,0][1272,2800] parentFrame=[0,0][1272,2800]}, relayoutResult:0, relayoutAsync:true, 
-mSyncSeqId:27
-12-23 21:23:01.085  4333  4675 V WindowManager:         {WCT{RemoteToken{fc53d0a Task{e11c901 #1 type=home}}} m=TO_FRONT f=SHOW_WALLPAPER|MOVE_TO_TOP 
-leash=Surface(name=Task=1#35)/@0xf2128ac sb=Rect(0, 0 - 1272, 2800) eb=Rect(0, 0 - 1272, 2800) epz=Point(1272, 2800) d=0 taskParent=-1 winMode=1 
-userId=0},
-12-23 21:23:01.085  4333  4675 V WindowManager:         {WCT{RemoteToken{df6c29e Task{96d7a33 #22670 type=standard A=10385:com.google.android.youtube}}} 
-m=TO_BACK f=FLAG_CHANGED_INTERACTIVE leash=Surface(name=Task=22670#33320)/@0x21001ee sb=Rect(0, 0 - 1272, 2800) eb=Rect(0, 0 - 1272, 2800) 
-epz=Point(1272, 2800) d=0 taskParent=-1 winMode=1 userId=0},
-12-23 21:23:01.085  4333  4675 V WindowManager:         {m=TO_FRONT f=IS_WALLPAPER leash=Surface(name=WallpaperWindowToken{1fc2577}#4741)/@0x7b74163 
-sb=Rect(0, 0 - 1272, 2800) eb=Rect(0, 0 - 1272, 2800) epz=Point(1272, 2800) d=0}
-12-23 21:23:01.085  4333  4675 V WindowManager: , mInRemoteScene=false, mInPreReady=false, mPreStart=false, mToken=Token{4d1b38 TransitionRecord{46fd711 
-id=2205 track=0 type=FIRST_CUSTOM+21 flags=0x80 parallelCollectType=RECENTS recentsDisplayId=0 state=2 c=[
-12-23 21:23:01.085  4333  4675 V WindowManager:    ChangeInfo{7dd8677 container=WallpaperWindowToken{1fc2577 showWhenLocked=true} flags=0x0}
-12-23 21:23:01.085  4333  4675 V WindowManager: }}, mAbortByRemoteFromHome=false, mShellApplyToken=null, mRequestTransitionTaskId=-1, 
-mAbortTransitionOnShell=0, mStartFromShortcut=false, mRemovedTaskId=-1, mTransitionInterruptType=0, mMergeSecondTaskId=-1, mIsStartAheadSpruce=false, 
-mIsPreemptedByRecents=false, mTaskIdStartFromRecents=0, mTransitionId=2205, mPreReadyActivityRotation=-1, mCanUseSpringSlideAnim=true, 
-mTransitionLaunchFrom=0, mFoldChangeType=-1, mAnimStartingPosition=[0, 0, 0, 0], mIsOpeningStkDialogActivity=false, 
-mSecondaryHomeToFrontWhenUnFolding=false, mIsNeedApplyStartTForEmbedded=false
-12-23 21:23:01.085  6377  6481 V WindowManagerShell:         {m=TO_FRONT f=IS_WALLPAPER 
-leash=Surface(name=WallpaperWindowToken{1fc2577}#4741)/@0x2c33b7b sb=Rect(0, 0 - 1272, 2800) eb=Rect(0, 0 - 1272, 2800) epz=Point(1272, 2800) d=0}
-12-23 21:23:01.085  6377  6481 V WindowManagerShell: , mInRemoteScene=false, mInPreReady=false, mPreStart=false, mToken=android.os.BinderProxy@5ca89d6, 
-mAbortByRemoteFromHome=false, mShellApplyToken=null, mRequestTransitionTaskId=-1, mAbortTransitionOnShell=0, mStartFromShortcut=false, 
-mRemovedTaskId=-1, mTransitionInterruptType=0, mMergeSecondTaskId=-1, mIsStartAheadSpruce=false, mIsPreemptedByRecents=false, mTaskIdStartFromRecents=0, 
-mTransitionId=2205, mPreReadyActivityRotation=-1, mCanUseSpringSlideAnim=true, mTransitionLaunchFrom=0, mFoldChangeType=-1, mAnimStartingPosition=[0, 0, 
-0, 0], mIsOpeningStkDialogActivity=false, mSecondaryHomeToFrontWhenUnFolding=false, mIsNeedApplyStartTForEmbedded=false
-12-23 21:23:01.085  6377  6481 D OplusShellTransition: dispatchReady, active:(#2205) android.os.BinderProxy@5ca89d6@0, isSync=false, 
-track:com.android.wm.shell.transition.Transitions$Track@aad4194
-12-23 21:23:01.085  6377  6481 D OplusFlexibleTaskRotationController: onTransitionReady info={id=2205 t=FIRST_CUSTOM+21 f=0x80 trk=0 r=[0@Point(0, 0)] 
-c=[{m=TO_FRONT f=SHOW_WALLPAPER|MOVE_TO_TOP leash=Surface(name=Task=1#35)/@0x1319b75 sb=Rect(0, 0 - 1272, 2800) eb=Rect(0, 0 - 1272, 2800) 
-epz=Point(1272, 2800) d=0 taskParent=-1 winMode=1 userId=0},{m=TO_BACK f=FLAG_CHANGED_INTERACTIVE leash=Surface(name=Task=22670#33320)/@0xfb070a 
-sb=Rect(0, 0 - 1272, 2800) eb=Rect(0, 0 - 1272, 2800) epz=Point(1272, 2800) d=0 taskParent=-1 winMode=1 userId=0},{m=TO_FRONT f=IS_WALLPAPER 
-leash=Surface(name=WallpaperWindowToken{1fc2577}#4741)/@0x2c33b7b sb=Rect(0, 0 - 1272, 2800) eb=Rect(0, 0 - 1272, 2800) epz=Point(1272, 2800) d=0}] 
-12-23 21:23:01.085  6377  6481 D OplusFlexibleTaskRotationController: , mInRemoteScene=false, mInPreReady=false, mPreStart=false, 
-mToken=android.os.BinderProxy@5ca89d6, mAbortByRemoteFromHome=false, mShellApplyToken=null, mRequestTransitionTaskId=-1, mAbortTransitionOnShell=0, 
-mStartFromShortcut=false, mRemovedTaskId=-1, mTransitionInterruptType=0, mMergeSecondTaskId=-1, mIsStartAheadSpruce=false, mIsPreemptedByRecents=false, 
-mTaskIdStartFromRecents=0, mTransitionId=2205, mPreReadyActivityRotation=-1, mCanUseSpringSlideAnim=true, mTransitionLaunchFrom=0, mFoldChangeType=-1, 
-mAnimStartingPosition=[0, 0, 0, 0], mIsOpeningStkDialogActivity=false, mSecondaryHomeToFrontWhenUnFolding=false, mIsNeedApplyStartTForEmbedded=false
-12-23 21:23:01.089  6569  6902 D VRI[Launcher]: Received frameCommittedCallback lastAttemptedDrawFrameNum=747 didProduceBuffer=true syncBuffer=false
-12-23 21:23:01.092  4333  6104 D osense-refresh: eventId: 5
-12-23 21:23:01.092  4333  6104 D osense-refresh: is not inComplexScene
-12-23 21:23:01.094  4333  6210 I FlexibleTaskPerformanceManager:  numActivities=1 lastActiveTime=165294269 supportsSplitScreenMultiWindow=true 
-supportsMultiWindow=true supportsPocketStudioMultiWindow=true isInFlexibleEmbedded = false uid = 10385 pid = 17714 
-supportsMultiWindowWithoutConstraints=true resizeMode=2 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{df6c29e 
-Task{96d7a33 #22670 type=standard A=10385:com.google.android.youtube}}} topActivityType=1 pictureInPictureParams=PictureInPictureParams( 
-aspectRatio=76/135 expandedAspectRatio=null sourceRectHint=null hasSetActions=true hasSetCloseAction=false isAutoPipEnabled=true 
-isSeamlessResizeEnabled=true title=null subtitle=null isLaunchIntoPip=false) shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 
-lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0)
-12-23 21:23:01.094  4333  6210 I FlexibleTaskPerformanceManager:  mOplusExtraBundle = Bundle[{androidx.flexible.taskFrame=Rect(0, 0 - 0, 0), 
-topOpaqueSystemBarsAppearance=0, androidx.flexible.Alpha=1.0, androidx.activity.task.attach.blur=0, key_flexible_light_open_close_by_back=false, 
-androidx.flexible.task_snapshot_mode=1, oplus.pip.session_id=-2, androidx.activity.LaunchInsensible=0, androidx.activity.LaunchCornerRadius=0, 
-key_flexible_task_state=0, topActivitySupportAppInnerSplit=false, key_flexible_task_animating_type=-1, 
-key_flexible_task_root_activity_processname=com.google.android.youtube, androidx.activity.LaunchScenario=0, is_oplus_clone_task=false, 
-top_focused_display_id=0, topRunningActivityHash=190583172, flexible.floatwindow.is_multi_instance=false, androidx.activity.LaunchScale=1.0, 
-androidx.activity.LaunchShadowRadius=0, is_transient_hide_for_task_info=true, androidx.activity.key_flexible_task_pending_exit_to=0, 
-key_flexible_task_root_activity_pid=17714, key_flexible_task_root_activity_uid=10385}]}
-12-23 21:23:01.099  4333  7176 I BLASTSyncEngine: onCommitted syncId: 2205, timeout: false ran: false
-12-23 21:23:01.102 17592 18113 I AdrenoVK-0: Api Version         : 0x00401000
-12-23 21:23:01.103  4333  6210 I FlexibleTaskPerformanceManager:  numActivities=1 lastActiveTime=165294269 supportsSplitScreenMultiWindow=true 
-supportsMultiWindow=true supportsPocketStudioMultiWindow=true isInFlexibleEmbedded = false uid = 10385 pid = 17714 
-supportsMultiWindowWithoutConstraints=true resizeMode=2 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{df6c29e 
-Task{96d7a33 #22670 type=standard A=10385:com.google.android.youtube}}} topActivityType=1 pictureInPictureParams=PictureInPictureParams( 
-aspectRatio=76/135 expandedAspectRatio=null sourceRectHint=null hasSetActions=true hasSetCloseAction=false isAutoPipEnabled=true 
-isSeamlessResizeEnabled=true title=null subtitle=null isLaunchIntoPip=false) shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 
-lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0)
-12-23 21:23:01.103  4333  6210 I FlexibleTaskPerformanceManager:  mOplusExtraBundle = Bundle[{androidx.flexible.taskFrame=Rect(0, 0 - 0, 0), 
-topOpaqueSystemBarsAppearance=0, androidx.flexible.Alpha=1.0, androidx.activity.task.attach.blur=0, key_flexible_light_open_close_by_back=false, 
-androidx.flexible.task_snapshot_mode=1, oplus.pip.session_id=-2, androidx.activity.LaunchInsensible=0, androidx.activity.LaunchCornerRadius=0, 
-key_flexible_task_state=0, topActivitySupportAppInnerSplit=false, key_flexible_task_animating_type=-1, 
-key_flexible_task_root_activity_processname=com.google.android.youtube, androidx.activity.LaunchScenario=0, is_oplus_clone_task=false, 
-top_focused_display_id=0, topRunningActivityHash=190583172, flexible.floatwindow.is_multi_instance=false, androidx.activity.LaunchScale=1.0, 
-androidx.activity.LaunchShadowRadius=0, is_transient_hide_for_task_info=true, androidx.activity.key_flexible_task_pending_exit_to=0, 
-key_flexible_task_root_activity_pid=17714, key_flexible_task_root_activity_uid=10385}]}
-12-23 21:23:01.120 17592 18113 D VRI[assistantscreen]: Received frameCommittedCallback lastAttemptedDrawFrameNum=1 didProduceBuffer=true syncBuffer=false
-12-23 21:23:01.121  4333  4678 V WindowManager: Unknown focus tokens, dropping reportFocusChanged
-12-23 21:23:01.121 17592 17592 I DynamicFramerate [BackgroundVsyncManager]: updateSkipDoFrameState: mIsInDoFrameSkipState from true to false
-12-23 21:23:01.216  6377  6377 D Tile.OplusCellularTile: refreshState: tile not listening, ignore
-12-23 21:23:01.246  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[502.81, 302.73, 242.15, 
-600.74],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19741
-12-23 21:23:01.246  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[575.06, 373.46, 302.06, 
-683.61],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19741
-12-23 21:23:01.246  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[520.15, 322.53, 257.13, 
-615.54],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19741
-12-23 21:23:01.246  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[511.48, 314.04, 249.64, 
-615.54],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19741
-12-23 21:23:01.246  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[546.16, 336.68, 269.61, 
-648.09],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85277
-12-23 21:23:01.246  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:217, high_pwm_light:lux 0.0,cct 5300.0,brl/algo/ir 1611.0/2.0/0.0,pwm/dc 
-0.0/0.0,rgbc 546.160156/336.676971/269.607849/648.093689,ts 165413225132269,cnt 2981,flag 85277
-12-23 21:23:01.279  6569 12921 D LinearmotorVibrator: vibrate: effect=WaveformEffect { 358e0fd, effectType=1, effectStrength=-1, effectLoop=false, 
-ringtoneVibrateType=-1, isRingtoneCustomized=false, ringtoneFilePath=, strengthSettingEnabled=true, asynchronous=false, usageHint=0 }
-12-23 21:23:01.280  4333  7485 I VibratorManagerServiceExtImpl: vibrate is uid=10230, pid=6569, opPkg=com.android.launcher, 
-effect=Mono{mEffect=Composed{segments=[OplusVibrationEffectSegment{mEffectId=1, mEffectStrength=-1, mRingtonePath=''}], repeat=-1}}, 
-attributes=VibrationAttributes{mUsage=UNKNOWN, mAudioUsage= USAGE_UNKNOWN, mFlags=0}, reason=null, token=263162967
-12-23 21:23:01.295  3035  3035 D SensorFeature: write 39 bytes:165413440169858,165413456836524,19742,0
-12-23 21:23:01.374  4333  5255 I StatusBarManagerService: disableLocked, what:920000, pkg:com.android.launcher userId: 0 
-token:android.os.BinderProxy@fad4562 net1:920000 net2:0
-12-23 21:23:01.511  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[517.26, 319.70, 252.13, 
-624.42],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19742
-12-23 21:23:01.511  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[528.82, 345.16, 284.59, 
-633.30],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19742
-12-23 21:23:01.511  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[528.82, 322.53, 257.13, 
-633.30],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19742
-12-23 21:23:01.511  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[534.60, 328.19, 259.62, 
-639.22],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19742
-12-23 21:23:01.511  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[508.59, 305.56, 247.14, 
-609.62],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85278
-12-23 21:23:01.577  2468 14098 I sensors-hal: handle_sns_client_event:296, accel_sample: 0: ts=165413684010551 ns; value = [2.257628, 8.435896, 
-5.038687], status=3
-12-23 21:23:01.690  7024  9939 D MediaFrameCollector: MediaFrame received: pkg=com.google.android.youtube, fps=28, resolution=608x1080, 
-session=b40000721ef24800, liveRoomType=-1
-12-23 21:23:01.776  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[528.82, 328.19, 252.13, 
-648.09],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19743
-12-23 21:23:01.776  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[606.84, 393.26, 317.04, 
-736.87],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19743
-12-23 21:23:01.776  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[557.72, 345.16, 269.61, 
-683.61],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19743
-12-23 21:23:01.776  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[543.27, 336.68, 259.62, 
-656.97],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19743
-12-23 21:23:01.776  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[580.84, 359.31, 282.09, 
-704.32],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85279
-12-23 21:23:01.776  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:217, high_pwm_light:lux 0.0,cct 5300.0,brl/algo/ir 1611.0/2.0/0.0,pwm/dc 
-0.0/0.0,rgbc 580.836975/359.310699/282.089691/704.320984,ts 165413754889249,cnt 2991,flag 85279
-12-23 21:23:01.857  3035  3035 D SensorFeature: write 39 bytes:165414003035014,165414019701680,19744,0
-12-23 21:23:01.896  2552  2840 I touch-main: N| [dataHealthProcess] keep in SYNC_LOST 16ms and exit
-12-23 21:23:01.983  4333  7485 D ViewExtract: [OplusViewExtractManagerService] hookViewExtract: token = 0; activityName = 
-com.google.android.apps.youtube.app.watchwhile.MainActivity; activity = ActivityRecord{190583172 u0 
-com.google.android.youtube/.app.honeycomb.Shell$HomeActivity t22670}; Feature =GET_VIEW_ASSIST_STRUCTURE
-12-23 21:23:02.041  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[577.95, 359.31, 272.10, 
-707.28],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19744
-12-23 21:23:02.041  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[595.29, 379.12, 312.05, 
-725.04],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19744
-12-23 21:23:02.041  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[592.40, 367.80, 282.09, 
-710.24],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19744
-12-23 21:23:02.041  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[624.18, 384.77, 302.06, 
-757.59],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19744
-12-23 21:23:02.041  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[592.40, 364.97, 289.58, 
-719.12],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85280
-12-23 21:23:02.097  4333  7176 D FlexibleTaskController: finishTransition wct=WindowContainerTransaction { changes= {RemoteToken{df6c29e Task{96d7a33 
-#22670 type=standard A=10385:com.google.android.youtube}}={}} hops= [] flags= 0 errorCallbackToken=null taskFragmentOrganizer=null } ,transition=2205
-12-23 21:23:02.099 17592 17592 W AstScreen.AssistantScreen.OverLayEvent: handleMessage() undefined, msg: { when=-1ms what=8 target=android.os.Handler 
-preemptCount=0 omqAdjusted=false async=true heapIndex=-1 }
-12-23 21:23:02.099  4333  7176 D ActivityTaskManager: setAppVisibility(Token{54ac1f0 ActivityRecord{190583172 u0 
-com.google.android.youtube/.app.honeycomb.Shell$HomeActivity t22670}}, visible=false):  visible=true mVisibleRequested=true
-12-23 21:23:02.099  4333  7176 D ActivityTaskManager: setVisibility(Token{54ac1f0 ActivityRecord{190583172 u0 
-com.google.android.youtube/.app.honeycomb.Shell$HomeActivity t22670}}, visible=false) defer commitVisibility for inFinishingTransition
-12-23 21:23:02.099 17592 18560 E FileStrategy: java.io.IOException: Read-only file system
-12-23 21:23:02.106  4333  7268 D osense-refresh:  notifyAppSwitch pkgName: com.android.launcher mTopPkgName: com.google.android.youtube 
-mLastBigWindowRefreshRate: 60
-12-23 21:23:02.106  4333  6104 D osense-refresh:  handleAppSwitch  pkgName: com.android.launcher mTopPkgName: com.google.android.youtube 
-mOverlayPkgNameList: [] mZoomWindowShowPkgList: [] mSplitPkgNameSet [] mFocusedPkgSetي╝أ [com.android.systemui]
-12-23 21:23:02.116  6279  6292 I DRS_LOG_DRS_SC_Collect_Trigger[23]: launch-session system reset fg=, action=close_exclusive, duration=119, 
-amsDuration=120, elapsedReset=165414289
-12-23 21:23:02.117  6279  6479 I DRS_LOG_DrsOsLaunchSessionTracker[37]: publish AppLaunch pkg=com.google.android.youtube duration=119
-12-23 21:23:02.118  4333  4738 D VRR [OPlusRefreshRateService]: handleFrontAppChange pkgName: com.android.launcher
-12-23 21:23:02.118  4333  4738 D VRR [OPlusExternalRefreshRateManager]:  [OTI] handleTouchIdlePauseState: Force
-12-23 21:23:02.119  6279  6479 I DRS_LOG_DrsOsLaunchSessionTracker[37]: publish AppExit pre=com.google.android.youtube next=com.android.launcher
-12-23 21:23:02.119  6279  6479 I DRS_LOG_DRS_SC_Collect_Trigger[37]: launch-session switch pre=com.google.android.youtube, next=com.android.launcher, 
-fg=, screenOff=false, shouldRecord=false, write=false, duration=0, startElapsed=165414289, nowElapsed=165414292, startWall=1798057382116, 
-skip=duration_lt_1s
-12-23 21:23:02.119  6279  6479 I DRS_LOG_DRS_SC_Collect_Trigger[37]: launch-session after fg=, trackNext=false, elapsedReset=165414292
-12-23 21:23:02.122 31901 32570 I DRS_LOG_DrsOsLaunchSessionTracker[70]: publish AppLaunch pkg=com.google.android.youtube duration=120
-12-23 21:23:02.122 31901 32570 I DRS_LOG_DrsOsLaunchSessionTracker[70]: publish AppExit pre=com.google.android.youtube next=com.android.launcher
-12-23 21:23:02.122 31901 32570 I DRS_LOG_DRS_SC_Collect_Trigger[70]: launch-session switch pre=com.google.android.youtube, next=com.android.launcher, 
-fg=com.google.android.youtube, screenOff=false, shouldRecord=true, write=true, duration=120, startElapsed=165294286, nowElapsed=165414294, 
-startWall=1798057262114
-12-23 21:23:02.123  2518  2518 W android.hardware.power.stats-impl.oplus: PruneException: Unknown binder exception (2) pruned into EX_TRANSACTION_FAILED
-12-23 21:23:02.124 31901 32570 I DRS_LOG_DRS_SC_Collect_Trigger[70]: launch-session after fg=, trackNext=false, elapsedReset=165414294
-12-23 21:23:02.128  2486 25004 I gsl     : gsl_send_spf_cmd:225 sending pkt opcode 0x1001007 token 0x13f83000
-12-23 21:23:02.128  2486 25004 I gsl     : gsl_send_spf_cmd:285 rcvd pkt token : 0x13f83000
-12-23 21:23:02.131 22205 28081 I ContextAware_SortAlgorithmManager.DtIntentDataManager: updateByPredict: intents = IntentResult{intents = 
-[{intent_channel=1.0, intent_id=100310330000, intent_name=µاحق£ïقؤ╕ف îفؤ╛ف║ô, intent_score=0.7099874722092256, intent_type=life_service, 
-trace_id=1.798057382117E12}, {intent_channel=1.0, intent_id=100210020000, intent_name=µ╡ كدêقج╛فî║قر║لù┤, intent_score=0.35074396702416405, 
-intent_type=app_service, trace_id=1.798057382117E12}, {intent_channel=1.0, intent_id=100210010000, intent_name=ق رµ╕╕µê , 
-intent_score=0.13187606564602863, intent_type=app_service, trace_id=1.798057382117E12}, {intent_channel=1.0, intent_id=100210270000, 
-intent_name=µëôف╝ µ╡ كدêفآذ, intent_score=0.06358138321399526, intent_type=app_service, trace_id=1.798057382117E12}, {intent_channel=1.0, 
-intent_id=100810010000, intent_name=µاحق£ïف«ئق¤ذف╖حفà╖, intent_score=0.05954261413429952, intent_type=tools, trace_id=1.798057382117E12}, 
-{intent_channel=1.0, intent_id=100310120000, intent_name=µاحفجرµ░¤, intent_score=0.020472147629346744, intent_type=life_service, 
-trace_id=1.798057382117E12}, {intent_channel=1.0, intent_id=100410030000, intent_name=غ╜┐ق¤ذف£░فؤ╛µ£ فèة, intent_score=0.02017789261040082, 
-intent_type=travel_service, trace_id=1.798057382117E12}, {intent_channel=1.0, intent_id=100310080000, intent_name=ك┤صقëر, 
-intent_score=0.005258480857180304, intent_type=life_service, trace_id=1.798057382117E12}, {intent_channel=1.0, intent_id=100710060000, 
-intent_name=µاحق£ïك ùق¤╡ك»خµâà, intent_score=0.0038837254034785004, intent_type=system_settings, trace_id=1.798057382117E12}, {intent_channel=1.0, 
-intent_id=100210040000, intent_name=µاحق£ïلçّكئ ق  ك┤ت, intent_score=0.0023830948894835663, intent_type=app_service, trace_id=1.798057382117E12}, 
-{intent_channel=1.0, intent_id=100110060000, intent_name=ف شلا│غ╣ , intent_score=0.0018780058088728767, intent_type=media_service, 
-trace_id=1.798057382117E12}, {intent_channel=1.0, intent_id=100410160000, intent_name=غ╜┐ق¤ذغ║جل أفç║كةî, intent_score=0.0016243419125016748, 
-intent_type=travel_service, trace_id=1.798057382117E12}, {intent_channel=1.0, intent_id=100710100000, intent_name=ف╝ ف »قخàف«أµذةف╝ , 
-intent_score=0.0013017198579167437, intent_type=system_settings, trace_id=1.798057382117E12}, {intent_channel=1.0, intent_id=100310440000, 
-intent_name=غ╜┐ق¤ذف«╢ف▒àµ دفê╢, intent_score=0.0012760490496169325, intent_type=life_service, trace_id=1.798057382117E12}, {intent_channel=1.0, 
-intent_id=100110020000, intent_name=ق£ïكد لتّ, intent_score=0.0011133381364143318, intent_type=media_service, trace_id=1.798057382117E12}], extra = 
-Bundle[mParcelledData.dataSize=232]}
-12-23 21:23:02.150 17714 17714 D ViewRootImplExtImpl: wrapConfigInfoIntoFlags rotation=0, smallestScreenWidthDp=428, isAutolayoutSwdpModified=false, 
-residentWS=false, scenario=0, bounds=Rect(0, 0 - 1272, 2800), isFirstDraw=false, relayoutAsync=true, flags=0, newFlags=1468020096, 
-title=com.google.android.youtube/com.google.android.youtube.app.honeycomb.Shell$HomeActivity
-12-23 21:23:02.151 17714 17714 D VRI[Shell$HomeActivity]: relayoutWindow result, sizeChanged:false, surfaceControlChanged:false, 
-transformHintChanged:false, mSurfaceSize:Point(1272, 2800), mLastSurfaceSize:Point(1272, 2800), mWidth:1272, mHeight:2800, requestedWidth:1272, 
-requestedHeight:2800, transformHint:0, installOrientation:0, displayRotation:0, isSurfaceValid:false, attr.flag:-2122251904, 
-tmpFrames:ClientWindowFrames{frame=[0,0][1272,2800] display=[0,0][1272,2800] parentFrame=[0,0][1272,2800]}, relayoutResult:0, relayoutAsync:true, 
-mSyncSeqId:4
-12-23 21:23:02.167 17714 17879 D AudioTrack: pause(4437): prior state:STATE_ACTIVE output 29 stream 3 session 30729
-12-23 21:23:02.168  4333  7268 D MediaSessionService: onSessionPlaybackStateChanged: record=com.google.android.youtube/YouTube playerlib/10 (userId=0) 
-playbackState=PlaybackState {state=STOPPED(1), position=0, buffered position=0, speed=1.0, updated=165414340, actions=0, custom actions=[], active item 
-id=-1, error=null}
-12-23 21:23:02.169  2468  2468 I sensors-hal: send_sync_sensor_request:452, send sync request
-12-23 21:23:02.169  2468  2468 I sensors-hal: send_sync_sensor_request:496, wait for notification of response
-12-23 21:23:02.170  2468  2468 I sensors-hal: send_sync_sensor_request:502, takes 0 ms to receive the response with 0
-12-23 21:23:02.173  2486 25004 I gsl     : gsl_send_spf_cmd:225 sending pkt opcode 0x1001007 token 0x13f84000
-12-23 21:23:02.174  2486 25004 I gsl     : gsl_send_spf_cmd:285 rcvd pkt token : 0x13f84000
-12-23 21:23:02.176 17759 18789 E FileStrategy: java.io.IOException: Read-only file system
-12-23 21:23:02.181 17714 17714 D ViewRootImplExtImpl: wrapConfigInfoIntoFlags rotation=0, smallestScreenWidthDp=428, isAutolayoutSwdpModified=false, 
-residentWS=false, scenario=0, bounds=Rect(0, 0 - 1272, 2800), isFirstDraw=false, relayoutAsync=true, flags=0, newFlags=1468020096, 
-title=com.google.android.youtube/com.google.android.youtube.app.honeycomb.Shell$HomeActivity
-12-23 21:23:02.181 17714 17714 D VRI[Shell$HomeActivity]: relayoutWindow result, sizeChanged:false, surfaceControlChanged:false, 
-transformHintChanged:false, mSurfaceSize:Point(1272, 2800), mLastSurfaceSize:Point(1272, 2800), mWidth:1272, mHeight:2800, requestedWidth:1272, 
-requestedHeight:2800, transformHint:0, installOrientation:0, displayRotation:0, isSurfaceValid:false, attr.flag:-2122252032, 
-tmpFrames:ClientWindowFrames{frame=[0,0][1272,2800] display=[0,0][1272,2800] parentFrame=[0,0][1272,2800]}, relayoutResult:0, relayoutAsync:true, 
-mSyncSeqId:4
-12-23 21:23:02.182 17714 17714 I DynamicFramerate [BackgroundVsyncManager]: updateSkipDoFrameState: mIsInDoFrameSkipState from false to true
-12-23 21:23:02.195  3416 20219 I DiscoveryManager: Discovery state (DiscoveryState{filterCriteria=null, categoryToCriteria={}, activeScan=false, 
-activeScanWithScreenOff=false, discoveryRequestSupportsDynamicSession=false, eventFlowId=0})
-12-23 21:23:02.198  2468  2468 I sensors-hal: acquire_session_interface:131, acquire_session_interface with sensor_id 39 , conn_type 2 
-12-23 21:23:02.198  2468  2468 I sensors-hal: getSession:60, sessionImpl: creating qmi session
-12-23 21:23:02.198  2468  2468 I sensors-hal: qmiSession:33, qmiSession
-12-23 21:23:02.199  2468  2468 I sensors-hal: send_sync_sensor_request:452, send sync request
-12-23 21:23:02.199  2468  2468 I sensors-hal: send_sync_sensor_request:496, wait for notification of response
-12-23 21:23:02.199 17759 18256 I CardConfig.CardConfigLogger: 198, 10000532, 10002539, 268451938, 10001177, 666660167, 10001689, 10000327, 200856, 
-10000542, 666660034, 666660208, 666660229, 268451918, 666660055, 10002099, 10001884, 10000778, 268452010, 666660065, 10001843, 10001761, 201214, 
-268451928, 10000225, 666660106, 201337, 666660237, 200570, 200181, 268451908, 666660063, 10000530, 200222, 201031, 10002537, 268452041, 200488, 201041, 
-200273, 200017, 666660032, 666660206, 10000786, 268452000, 10001687, 666660155, 200099, 666660012, 10001749, 201778, 268452021, 666660135, 10001708, 
-10000172, 10001882, 201389, 666660104, 10000776, 201225, 10001759, 268452031, 201051, 10000223, 10000500, 201308, 10001780, 10000029, 10000285, 
-10001309, 666660166, 201902, 10000162, 10001698, 10001227, 200581, 268451929, 10000848, 200847, 268454151, 200458, 200202, 666660217, 200212, 200980, 
-201410, 268451909, 666660156, 10002579, 10000060, 268452042, 200591, 10001217, 10002282, 268452001, 10001002, 10001258, 201369, 666660207, 666660115, 
-268451919, 200386, 666660164, 201365, 10001307, 666660205, 200167, 10001778, 10000027, 10001225, 666660215, 10000160, 200177, 666660174, 201754, 200218, 
-10001205, 10000181, 268452012, 200525, 666660236, 666660103, 666660062, 200566, 200095, 268451930, 10001932, 201047, 10001338, 10001000, 10001256, 
-10002577, 201385, 10002280, 268451848, 10000191, 666660154, 200659, 10000038, 10002557, 201898, 200915, 666660134, 201212, 268452043, 268452002, 
-10000089, 200536, 10001584, 201345, 200577, 10000734, 666660267, 200362, 10002567, 10001799, 10002526, 10000540, 201908, 201099, 10000325, 666660165, 
-268451859, 666660257, 10001441, 200464, 10001656, 10002721, 10002383, 666660216, 10002086, 10000806, 268452013, 10002381, 200547, 201438, 666660173, 
-666660214, 10001828, 268451931, 10000804, 200199, 10002299, 201223, 10000036, 268451849, 10002729, 10001664, 268452023, 200035, 10001582, 10000128, 
-10000087, 666660163, 10001685, 666660204, 268452044, 666660030, 10000323, 268451921, 10001736, 10002207, 10002719, 10001654, 10001439, 666660061, 
-200220, 268451901, 200476, 10002269, 268451860, 201029, 666660102, 666660143, 10001972, 201367, 268452034, 200271, 200015, 200568, 10000528, 10000784, 
-200097, 10001849, 10002535, 666660194, 200179, 10001747, 10000170, 10001706, 201039, 10001880, 268452024, 201049, 200025, 200322, 666660266, 201387, 
-11701, 11702, 10000932, 100368, 100478, 100474, 100188, 100475, 100068, 100193, 100317, 100459, 100460, 100770, 10000218, 10001030, 10001031, 10001032, 
-10001033, 10001290, 10001291, 10001292, 100743, 100744, 100680, 100566, 100567, 100572, 100573, 10001050, 10001117, 100286, 10001793, 100443, 100504, 
-100505, 100473, 100701, 100702, 10001034, 10001035, 10001165, 100343, 100366, 100207, 100015, 100016, 10001403, 10001579, 10001580, 10001589, 10001590, 
-10001592, 10001593, 10001604, 10001605, 10001648, 100502, 100532, 100564, 100565, 100617, 100619, 100623, 100670, 100696, 100697, 100698, 100736, 
-100745, 100752, 100753, 100754, 100755, 100756, 100757, 100758, 100759, 100760, 100762, 100763, 100764, 10001829, 10002238, 100247, 10000336, 100740, 
-100741, 10002248, 10002549, 10002550, 10002551, 10002156, 100007, 100673, 100674, 10000454, 10001393, 10001394, 10001528, 100385, 100437, 100795, 
-201914, 10001459, 10001460, 100271, 100225, 10001275, 10001277, 100141, 100029, 100480, 100482, 100484, 10000643, 100712, 100017, 100569, 5, 100369, 
-100370, 10000004, 31, 100190, 100191, 100192, 10000283, 10002530, 10000261, 10000262, 10000706, 100771, 10000068, 10000097, 10002399, 10002429, 
-10002430, 100796, 10001963, 10001964, 100044, 100124, 100140, 100038, 100110, 100201, 100284, 10000228, 10000310, 100438, 100439, 100341, 100450, 
-100586, 100587, 100782, 10000115, 10001557, 10002104, 10002352, 10002353, 10002703, 10002704, 10001465, 100707, 100245, 10000269, 100047, 100048, 
-100150, 100164, 100461, 100678, 201880, 201941, 201942, 201943, 201966, 201967, 201968, 10000555, 10000556, 10000557, 10001029, 10001107, 10001108, 
-10001111, 10001112, 10001468, 10001469, 10001470, 10002138
-12-23 21:23:02.199 17759 18256 I CardConfig.CardConfigLogger: , 10002139, 10002140, 100483, 100486, 100490, 100581, 100605, 100624, 10000077, 10000307, 
-100371, 100512, 100513, 100514, 100515, 100516, 100517, 100518, 100519, 100520, 100521, 100777, 100781, 201805, 201806, 201822, 10001027, 10001942, 
-10001943, 10001944, 100584, 10002217, 100675, 100676, 100718, 10000610, 10000611, 10000612, 10000613, 10000614, 10000772, 10000773, 10000774, 10001133, 
-10001134, 10001136, 10001208, 100241, 100522, 18, 12530, 100089, 100287, 100364, 100491, 100800, 100801, 201036, 10000360, 10000361, 10000362, 10000418, 
-10000482, 10000483, 10000491, 10000492, 10001006, 10001007, 10001365, 10001569, 10001752, 10001792, 10001816, 10002005, 10002006, 10002007, 10002008, 
-10002009, 100616, 11713, 100243, 100305, 100361, 100596, 10001481, 10001482, 10001484, 10001485, 10001486, 10001487, 10001489, 10001490, 10001491, 
-10001492, 10001494, 10001495, 10001496, 10001497, 10001498, 10001499, 10001500, 10001501, 10001502, 10001503, 10001472, 10001473, 10001650, 10001651, 
-100403, 100404, 10000817, 10000818, 10000819, 10000820, 10000821, 10000822, 10000823, 100401, 100402, 10000829, 10001251, 100436, 10001080, 100283, 
-10001282, 10001283, 10001284, 10001364, 10001446, 10001447, 100309, 100310, 100618, 100620, 100685, 100686, 100687, 100688, 100689, 100690, 100692, 
-100321, 100323, 100691, 100683, 100684, 100750, 10000143, 10000144, 10000157, 10000158, 100749, 100793, 100794, 10000046, 201804, 201809, 201879, 
-201919, 201921, 201922, 201923, 201924, 201925, 201926, 201927, 201928, 201929, 201930, 201931, 201932, 201934, 201936, 201937, 201938, 201939, 201940, 
-100307, 100308, 10000193, 10000201, 10000276, 10000277, 10000318, 10000319, 10000339, 10000345, 10000347, 10000373, 10000374, 10000497, 10000379, 
-10000438, 10000707, 10000708, 10000487, 10000489, 10001025, 10000590, 10000791, 10000792, 10000594, 10000595, 10000596, 10000597, 10000789, 10000790, 
-10000787, 10000788, 100248, 100253, 10000983, 10000984, 10000985, 10000986, 10000811, 10000812, 10000813, 10000814, 10000815, 10000816, 10001591, 
-10000650, 10001754, 10001755, 10001773, 10001774, 10001775, 10001833, 10001716, 10001958, 10001974, 201896, 201909, 201911, 10000145, 10000146, 
-10000147, 10000150, 10001985, 10001895, 10002081, 10002082, 10001973, 10002152, 10002153, 10002154, 10002155, 10002250, 10002387, 10002388, 10002403, 
-10002407, 10002408, 10002409, 10002410, 10002411, 10002533, 10002543, 10002544, 10002545, 10002546, 10002547, 10002548, 10002541, 10002542, 10002708, 
-10002709, 10002710, 10002711, 100085, 100086, 100114, 100123, 11007, 11687, 100458, 100706, 10000766, 10000767, 10000768, 10001388, 10001389, 100318, 
-100319, 100465, 11616, 10000586, 100681, 10001140, 100074, 300001, 300002, 300003, 10001888, 10002051, 10002052, 10002053, 82, 83, 100281, 100346, 
-201669, 10000196, 10000197, 10000935, 10001954, 10001955, 100595, 10000137, 100137, 100214, 10002254, 100198, 100267, 100268, 100316, 100328, 100332, 
-100333, 100335, 100492, 100570, 10000931, 10001356, 10001358, 10001772, 10001532, 10001534, 10001536, 10001537, 10001538, 100131, 100226, 10002285, 
-100347, 10000964, 10000965, 10000966, 10000967, 10001722, 10001723, 10001724, 11644, 100025, 100026, 100027, 100035, 100051, 100065, 100077, 100314, 
-10000293, 10001629, 10001630, 100356, 100479, 10000294, 10001196, 10001197, 10001209, 100469, 100456, 100525, 100045, 100205, 100311, 100324, 100329, 
-100442, 100447, 100449, 100471, 100497, 100218, 100571, 10001859, 10001860, 10001302, 10002097, 10002202, 10002191, 10002220, 10002221, 10002330, 11036, 
-11703, 11704, 10001400, 100773, 100774, 100775, 10000460, 10000461, 10000462, 10000580, 10000581, 100454, 100455, 10001526, 10001690, 100357, 100358, 
-100359, 100360, 100399, 100400, 100451, 100452, 100666, 100609, 100610, 100668, 100772, 10000130, 100511, 10000622]
-12-23 21:23:02.201  2468  2468 I sensors-hal: send_sync_sensor_request:502, takes 1 ms to receive the response with 0
-12-23 21:23:02.202  2468  2468 I sensors-hal: acquire_session_interface:131, acquire_session_interface with sensor_id 34 , conn_type 2 
-12-23 21:23:02.202  2468  2468 I sensors-hal: getSession:60, sessionImpl: creating qmi session
-12-23 21:23:02.202  2468  2468 I sensors-hal: qmiSession:33, qmiSession
-12-23 21:23:02.202  2468  2468 I sensors-hal: send_sync_sensor_request:452, send sync request
-12-23 21:23:02.203  2468  2468 I sensors-hal: send_sync_sensor_request:496, wait for notification of response
-12-23 21:23:02.203  2468  2468 I sensors-hal: send_sync_sensor_request:502, takes 0 ms to receive the response with 0
-12-23 21:23:02.210  4333  7267 D ActivityTaskManager: after skip size:21,pre-Filtered:[com.zhiliaoapp.musically 22575, com.belma3qoul.pos 22665, 
-com.android.vending 22660, com.facebook.orca 22593, com.google.android.apps.translate 22664, com.coloros.filemanager 22662, com.android.settings 22572, 
-org.telegram.messenger 22589, com.facebook.katana 22584, com.truecaller 22581, com.google.android.dialer 22642, com.ziipin.softkeyboard.dz 22620, 
-com.facebook.pages.app 22661, com.anthropic.claude 22595, com.oplus.camera 22666, com.openai.chatgpt 22654, com.google.android.youtube 22670, 
-com.android.settings 22605, com.google.chromeremotedesktop 22594, com.facebook.aura 22615, com.android.chrome 22656]
-12-23 21:23:02.211 17714 20585 D AudioTrack: stop(4437): prior state:STATE_PAUSED output 29 stream 3 session 30729
-12-23 21:23:02.213 17759 18256 I CardConfig.CardConfigLogger: dbCardConfigTypes(1272): [0, 1, 2, 4, 5, 7, 16, 18, 28, 31, 32, 33, 38, 47, 53, 54, 55, 
-60, 69, 75, 76, 77, 79, 82, 83, 98, 99, 100, 103, 104, 156, 157, 196, 206, 207, 208, 3344, 3685, 4433, 4434, 11007, 11036, 11616, 11644, 11687, 11701, 
-11702, 11703, 11704, 11713, 12530, 100007, 100015, 100016, 100017, 100025, 100026, 100027, 100029, 100035, 100038, 100044, 100045, 100047, 100048, 
-100051, 100065, 100068, 100074, 100077, 100085, 100086, 100089, 100110, 100114, 100123, 100124, 100131, 100137, 100140, 100141, 100150, 100164, 100188, 
-100190, 100191, 100192, 100193, 100198, 100201, 100205, 100207, 100214, 100218, 100225, 100226, 100241, 100243, 100245, 100247, 100248, 100253, 100267, 
-100268, 100271, 100281, 100283, 100284, 100286, 100287, 100305, 100307, 100308, 100309, 100310, 100311, 100314, 100316, 100317, 100318, 100319, 100321, 
-100323, 100324, 100328, 100329, 100332, 100333, 100335, 100341, 100343, 100346, 100347, 100356, 100357, 100358, 100359, 100360, 100361, 100364, 100366, 
-100368, 100369, 100370, 100371, 100385, 100399, 100400, 100401, 100402, 100403, 100404, 100436, 100437, 100438, 100439, 100442, 100443, 100447, 100449, 
-100450, 100451, 100452, 100454, 100455, 100456, 100458, 100459, 100460, 100461, 100465, 100469, 100471, 100473, 100474, 100475, 100478, 100479, 100480, 
-100482, 100483, 100484, 100486, 100490, 100491, 100492, 100497, 100502, 100504, 100505, 100511, 100512, 100513, 100514, 100515, 100516, 100517, 100518, 
-100519, 100520, 100521, 100522, 100525, 100532, 100564, 100565, 100566, 100567, 100569, 100570, 100571, 100572, 100573, 100581, 100584, 100586, 100587, 
-100595, 100596, 100605, 100609, 100610, 100616, 100617, 100618, 100619, 100620, 100623, 100624, 100666, 100668, 100670, 100673, 100674, 100675, 100676, 
-100678, 100680, 100681, 100683, 100684, 100685, 100686, 100687, 100688, 100689, 100690, 100691, 100692, 100696, 100697, 100698, 100701, 100702, 100706, 
-100707, 100712, 100718, 100736, 100740, 100741, 100743, 100744, 100745, 100749, 100750, 100752, 100753, 100754, 100755, 100756, 100757, 100758, 100759, 
-100760, 100762, 100763, 100764, 100770, 100771, 100772, 100773, 100774, 100775, 100777, 100781, 100782, 100793, 100794, 100795, 100796, 100800, 100801, 
-200015, 200017, 200019, 200023, 200025, 200029, 200031, 200035, 200037, 200095, 200097, 200099, 200101, 200131, 200144, 200148, 200167, 200169, 200173, 
-200175, 200177, 200179, 200181, 200183, 200199, 200202, 200206, 200212, 200214, 200216, 200218, 200220, 200222, 200224, 200271, 200273, 200322, 200334, 
-200335, 200336, 200356, 200358, 200360, 200362, 200364, 200384, 200386, 200440, 200446, 200452, 200458, 200464, 200470, 200476, 200482, 200488, 200494, 
-200507, 200523, 200525, 200534, 200536, 200545, 200547, 200549, 200566, 200568, 200570, 200572, 200574, 200577, 200579, 200581, 200583, 200585, 200591, 
-200655, 200657, 200659, 200664, 200666, 200668, 200715, 200717, 200767, 200838, 200840, 200842, 200847, 200849, 200851, 200856, 200858, 200860, 200915, 
-200917, 200919, 200980, 200982, 201013, 201015, 201019, 201029, 201031, 201033, 201035, 201036, 201039, 201041, 201043, 201045, 201047, 201049, 201051, 
-201053, 201055, 201057, 201097, 201099, 201101, 201206, 201208, 201210, 201212, 201214, 201216, 201223, 201225, 201308, 201310, 201312, 201337, 201339, 
-201341, 201343, 201345, 201365, 201367, 201369, 201385, 201387, 201389, 201391, 201393, 201395, 201410, 201412, 201414, 201434, 201436, 201438, 201544, 
-201546, 201565, 201637, 201639, 201669, 201739, 201741, 201750, 201752, 201754, 201778, 201780, 201782, 201804, 201805, 201806, 201809, 201822, 201879, 
-201880, 201896, 201898, 201900, 201902, 201904, 201906, 201908, 201909, 201911, 201914, 201919, 201921, 201922, 201923, 201924, 201925, 201926, 201927, 
-201928, 201929, 201930, 201931, 201932, 201934, 201936, 201937, 201938, 201939, 201940, 201941, 201942, 201943, 201966, 201967, 201968, 263586, 263587, 
-263588, 263589, 300001, 300002, 300003, 10000004, 10000022, 10000024, 10000027, 10000029, 10000031, 10000036, 10000038
-12-23 21:23:02.214 17759 18256 I CardConfig.CardConfigLogger: , 10000041, 10000043, 10000045, 10000046, 10000060, 10000062, 10000068, 10000072, 
-10000074, 10000076, 10000077, 10000085, 10000087, 10000089, 10000097, 10000103, 10000105, 10000107, 10000115, 10000124, 10000126, 10000128, 10000130, 
-10000137, 10000143, 10000144, 10000145, 10000146, 10000147, 10000150, 10000157, 10000158, 10000160, 10000162, 10000164, 10000168, 10000170, 10000172, 
-10000181, 10000183, 10000185, 10000187, 10000189, 10000191, 10000193, 10000196, 10000197, 10000201, 10000218, 10000223, 10000225, 10000227, 10000228, 
-10000261, 10000262, 10000269, 10000276, 10000277, 10000283, 10000285, 10000287, 10000289, 10000293, 10000294, 10000307, 10000310, 10000318, 10000319, 
-10000323, 10000325, 10000327, 10000336, 10000339, 10000345, 10000347, 10000360, 10000361, 10000362, 10000373, 10000374, 10000379, 10000418, 10000438, 
-10000454, 10000460, 10000461, 10000462, 10000482, 10000483, 10000487, 10000489, 10000491, 10000492, 10000497, 10000500, 10000502, 10000504, 10000524, 
-10000526, 10000528, 10000530, 10000532, 10000540, 10000542, 10000544, 10000555, 10000556, 10000557, 10000580, 10000581, 10000586, 10000590, 10000594, 
-10000595, 10000596, 10000597, 10000610, 10000611, 10000612, 10000613, 10000614, 10000622, 10000643, 10000650, 10000654, 10000656, 10000658, 10000695, 
-10000697, 10000699, 10000706, 10000707, 10000708, 10000734, 10000736, 10000738, 10000766, 10000767, 10000768, 10000772, 10000773, 10000774, 10000776, 
-10000778, 10000780, 10000782, 10000784, 10000786, 10000787, 10000788, 10000789, 10000790, 10000791, 10000792, 10000800, 10000802, 10000804, 10000806, 
-10000808, 10000810, 10000811, 10000812, 10000813, 10000814, 10000815, 10000816, 10000817, 10000818, 10000819, 10000820, 10000821, 10000822, 10000823, 
-10000829, 10000848, 10000850, 10000852, 10000931, 10000932, 10000935, 10000964, 10000965, 10000966, 10000967, 10000983, 10000984, 10000985, 10000986, 
-10000992, 10000994, 10000996, 10000998, 10001000, 10001002, 10001006, 10001007, 10001025, 10001027, 10001029, 10001030, 10001031, 10001032, 10001033, 
-10001034, 10001035, 10001050, 10001080, 10001107, 10001108, 10001111, 10001112, 10001117, 10001133, 10001134, 10001136, 10001140, 10001165, 10001177, 
-10001179, 10001187, 10001189, 10001191, 10001196, 10001197, 10001203, 10001205, 10001207, 10001208, 10001209, 10001217, 10001219, 10001221, 10001223, 
-10001225, 10001227, 10001251, 10001254, 10001256, 10001258, 10001271, 10001273, 10001275, 10001277, 10001282, 10001283, 10001284, 10001290, 10001291, 
-10001292, 10001302, 10001305, 10001307, 10001309, 10001311, 10001313, 10001315, 10001330, 10001332, 10001334, 10001336, 10001338, 10001356, 10001358, 
-10001364, 10001365, 10001388, 10001389, 10001393, 10001394, 10001400, 10001403, 10001435, 10001437, 10001439, 10001441, 10001443, 10001445, 10001446, 
-10001447, 10001459, 10001460, 10001465, 10001468, 10001469, 10001470, 10001472, 10001473, 10001481, 10001482, 10001484, 10001485, 10001486, 10001487, 
-10001489, 10001490, 10001491, 10001492, 10001494, 10001495, 10001496, 10001497, 10001498, 10001499, 10001500, 10001501, 10001502, 10001503, 10001526, 
-10001528, 10001532, 10001534, 10001536, 10001537, 10001538, 10001557, 10001569, 10001579, 10001580, 10001582, 10001584, 10001586, 10001589, 10001590, 
-10001591, 10001592, 10001593, 10001604, 10001605, 10001618, 10001620, 10001622, 10001629, 10001630, 10001648, 10001650, 10001651, 10001654, 10001656, 
-10001658, 10001660, 10001662, 10001664, 10001681, 10001683, 10001685, 10001687, 10001689, 10001690, 10001698, 10001700, 10001702, 10001704, 10001706, 
-10001708, 10001710, 10001712, 10001714, 10001716, 10001722, 10001723, 10001724, 10001732, 10001734, 10001736, 10001747, 10001749, 10001751, 10001752, 
-10001754, 10001755, 10001759, 10001761, 10001763, 10001772, 10001773, 10001774, 10001775, 10001778, 10001780, 10001782, 10001792, 10001793, 10001797, 
-10001799, 10001801, 10001803, 10001816, 10001824, 10001826, 10001828, 10001829, 10001833, 10001843, 10001845, 10001847, 10001849, 10001853, 10001855, 
-10001857, 10001859
-12-23 21:23:02.214 17759 18256 I CardConfig.CardConfigLogger: , 10001860, 10001870, 10001874, 10001876, 10001878, 10001880, 10001882, 10001884, 
-10001888, 10001895, 10001930, 10001932, 10001934, 10001936, 10001938, 10001942, 10001943, 10001944, 10001954, 10001955, 10001958, 10001963, 10001964, 
-10001968, 10001970, 10001972, 10001973, 10001974, 10001985, 10002005, 10002006, 10002007, 10002008, 10002009, 10002051, 10002052, 10002053, 10002081, 
-10002082, 10002086, 10002088, 10002090, 10002097, 10002099, 10002101, 10002103, 10002104, 10002138, 10002139, 10002140, 10002152, 10002153, 10002154, 
-10002155, 10002156, 10002191, 10002202, 10002205, 10002207, 10002217, 10002220, 10002221, 10002223, 10002225, 10002227, 10002238, 10002248, 10002250, 
-10002254, 10002265, 10002267, 10002269, 10002278, 10002280, 10002282, 10002285, 10002295, 10002297, 10002299, 10002330, 10002352, 10002353, 10002362, 
-10002369, 10002381, 10002383, 10002385, 10002387, 10002388, 10002399, 10002403, 10002407, 10002408, 10002409, 10002410, 10002411, 10002429, 10002430, 
-10002436, 10002438, 10002440, 10002524, 10002526, 10002528, 10002530, 10002533, 10002535, 10002537, 10002539, 10002541, 10002542, 10002543, 10002544, 
-10002545, 10002546, 10002547, 10002548, 10002549, 10002550, 10002551, 10002557, 10002559, 10002561, 10002563, 10002565, 10002567, 10002573, 10002575, 
-10002577, 10002579, 10002581, 10002583, 10002703, 10002704, 10002708, 10002709, 10002710, 10002711, 10002717, 10002719, 10002721, 10002725, 10002727, 
-10002729, 222220008, 222220017, 222220030, 222220031, 222220034, 222220035, 222220043, 222220044, 222220045, 222220046, 222220070, 222220080, 222220081, 
-222220082, 222220083, 222220084, 222220085, 222220090, 222220096, 222220101, 268451841, 268451842, 268451843, 268451844, 268451845, 268451848, 
-268451849, 268451854, 268451859, 268451860, 268451901, 268451902, 268451904, 268451905, 268451906, 268451907, 268451908, 268451909, 268451914, 
-268451915, 268451916, 268451917, 268451918, 268451919, 268451921, 268451922, 268451923, 268451924, 268451927, 268451928, 268451929, 268451930, 
-268451931, 268451933, 268451934, 268451936, 268451937, 268451938, 268451955, 268451956, 268452000, 268452001, 268452002, 268452005, 268452006, 
-268452007, 268452008, 268452009, 268452010, 268452012, 268452013, 268452014, 268452016, 268452018, 268452019, 268452021, 268452023, 268452024, 
-268452025, 268452028, 268452031, 268452034, 268452037, 268452038, 268452039, 268452040, 268452041, 268452042, 268452043, 268452044, 268452047, 
-268452048, 268452050, 268454145, 268454146, 268454147, 268454148, 268454149, 268454151, 268460003, 268460005, 268460006, 536878255, 555550012, 
-555550014, 555550034, 555550035, 555550036, 555550037, 666660012, 666660013, 666660028, 666660030, 666660032, 666660034, 666660054, 666660055, 
-666660056, 666660057, 666660058, 666660059, 666660060, 666660061, 666660062, 666660063, 666660064, 666660065, 666660066, 666660067, 666660068, 
-666660069, 666660078, 666660079, 666660096, 666660097, 666660098, 666660099, 666660100, 666660101, 666660102, 666660103, 666660104, 666660105, 
-666660106, 666660107, 666660108, 666660109, 666660110, 666660111, 666660115, 666660116, 666660117, 666660118, 666660119, 666660120, 666660121, 
-666660128, 666660134, 666660135, 666660137, 666660141, 666660143, 666660146, 666660154, 666660155, 666660156, 666660157, 666660159, 666660160, 
-666660163, 666660164, 666660165, 666660166, 666660167, 666660168, 666660172, 666660173, 666660174, 666660189, 666660190, 666660191, 666660194, 
-666660198, 666660199, 666660200, 666660201, 666660202, 666660203, 666660204, 666660205, 666660206, 666660207, 666660208, 666660209, 666660214, 
-666660215, 666660216, 666660217, 666660218, 666660219, 666660220, 666660221, 666660222, 666660229, 666660234, 666660236, 666660237, 666660257, 
-666660259, 666660263, 666660264, 666660266, 666660267]
-12-23 21:23:02.215 17759 18256 I CardConfig.CardConfigLogger: dbCloudConfigTypes(1626): [0, 1, 1, 2, 2, 2, 4, 4, 5, 7, 16, 18, 23, 23, 28, 28, 31, 32, 
-32, 33, 38, 47, 53, 54, 55, 56, 60, 69, 69, 74, 75, 75, 76, 77, 77, 79, 82, 83, 89, 90, 95, 96, 97, 98, 99, 100, 100, 103, 104, 151, 152, 153, 156, 157, 
-188, 188, 192, 196, 206, 207, 208, 210, 3344, 3685, 4433, 4434, 11007, 11036, 11616, 11644, 11687, 11701, 11702, 11703, 11704, 11713, 12530, 100007, 
-100015, 100016, 100017, 100025, 100026, 100027, 100029, 100035, 100038, 100044, 100045, 100047, 100048, 100051, 100065, 100068, 100074, 100077, 100085, 
-100086, 100089, 100110, 100114, 100123, 100124, 100131, 100137, 100140, 100141, 100150, 100151, 100152, 100164, 100188, 100190, 100191, 100192, 100193, 
-100198, 100201, 100205, 100207, 100214, 100218, 100225, 100226, 100241, 100243, 100245, 100247, 100248, 100253, 100261, 100267, 100268, 100271, 100281, 
-100283, 100284, 100286, 100287, 100287, 100305, 100307, 100308, 100309, 100310, 100311, 100314, 100316, 100317, 100318, 100319, 100321, 100323, 100324, 
-100328, 100329, 100332, 100333, 100335, 100341, 100343, 100346, 100347, 100356, 100357, 100358, 100359, 100360, 100361, 100364, 100366, 100368, 100369, 
-100370, 100371, 100385, 100399, 100400, 100401, 100402, 100403, 100404, 100436, 100437, 100438, 100439, 100440, 100441, 100442, 100443, 100447, 100449, 
-100450, 100451, 100452, 100454, 100455, 100456, 100458, 100459, 100460, 100461, 100465, 100469, 100471, 100473, 100474, 100475, 100478, 100479, 100480, 
-100482, 100483, 100484, 100486, 100490, 100491, 100492, 100497, 100502, 100504, 100505, 100511, 100512, 100513, 100514, 100515, 100516, 100517, 100518, 
-100519, 100520, 100520, 100521, 100521, 100522, 100525, 100532, 100564, 100565, 100566, 100567, 100569, 100570, 100571, 100572, 100573, 100581, 100584, 
-100586, 100587, 100595, 100596, 100605, 100609, 100610, 100616, 100617, 100618, 100619, 100620, 100623, 100624, 100664, 100665, 100666, 100668, 100670, 
-100673, 100674, 100675, 100676, 100676, 100678, 100680, 100681, 100683, 100684, 100685, 100686, 100687, 100688, 100689, 100690, 100691, 100692, 100696, 
-100697, 100698, 100701, 100702, 100706, 100707, 100712, 100718, 100723, 100724, 100725, 100726, 100727, 100728, 100729, 100730, 100731, 100732, 100733, 
-100734, 100736, 100740, 100741, 100743, 100744, 100745, 100749, 100750, 100752, 100753, 100754, 100755, 100756, 100757, 100758, 100759, 100760, 100762, 
-100763, 100764, 100770, 100771, 100772, 100773, 100773, 100774, 100774, 100775, 100775, 100777, 100781, 100782, 100783, 100784, 100785, 100786, 100787, 
-100788, 100789, 100790, 100791, 100792, 100793, 100794, 100795, 100796, 100800, 100800, 100801, 100801, 100801, 200015, 200017, 200019, 200023, 200025, 
-200029, 200031, 200035, 200037, 200095, 200097, 200099, 200101, 200119, 200131, 200131, 200131, 200144, 200148, 200167, 200167, 200169, 200169, 200173, 
-200175, 200177, 200179, 200181, 200183, 200199, 200200, 200202, 200202, 200206, 200206, 200212, 200214, 200216, 200218, 200220, 200222, 200224, 200271, 
-200273, 200313, 200322, 200334, 200335, 200336, 200356, 200358, 200360, 200362, 200364, 200384, 200386, 200440, 200446, 200452, 200458, 200464, 200470, 
-200476, 200482, 200488, 200494, 200507, 200523, 200523, 200525, 200525, 200534, 200536, 200545, 200547, 200549, 200566, 200568, 200570, 200572, 200574, 
-200577, 200579, 200581, 200583, 200585, 200591, 200655, 200655, 200655, 200657, 200657, 200657, 200659, 200659, 200659, 200664, 200664, 200664, 200666, 
-200666, 200666, 200668, 200668, 200668, 200715, 200717, 200767, 200767, 200838, 200840, 200842, 200847, 200849, 200851, 200856, 200858, 200860, 200915, 
-200917, 200919, 200980, 200980, 200982, 200982, 201013, 201013, 201015, 201015, 201019, 201029, 201029, 201029, 201031, 201031, 201031, 201033, 201033, 
-201033, 201035, 201035, 201035, 201036, 201036, 201039, 201039, 201041, 201041, 201043, 201043, 201045, 201045, 201047, 201047, 201049, 201049, 201051, 
-201051, 201053, 201053, 201055, 201055, 201057, 201057, 201097, 201099, 201101, 201124, 201143, 201143, 201206, 2
-12-23 21:23:02.215 17759 18256 I CardConfig.CardConfigLogger: 0001208, 10001209, 10001217, 10001219, 10001221, 10001223, 10001225, 10001227, 10001236, 
-10001237, 10001241, 10001243, 10001245, 10001251, 10001254, 10001256, 10001258, 10001262, 10001263, 10001271, 10001273, 10001275, 10001277, 10001282, 
-10001283, 10001284, 10001290, 10001291, 10001292, 10001302, 10001305, 10001307, 10001309, 10001311, 10001311, 10001311, 10001311, 10001313, 10001313, 
-10001313, 10001313, 10001315, 10001315, 10001315, 10001315, 10001330, 10001330, 10001332, 10001332, 10001334, 10001334, 10001336, 10001336, 10001338, 
-10001338, 10001345, 10001346, 10001347, 10001348, 10001356, 10001358, 10001364, 10001365, 10001383, 10001388, 10001389, 10001393, 10001394, 10001400, 
-10001403, 10001415, 10001416, 10001433, 10001433, 10001435, 10001437, 10001439, 10001441, 10001443, 10001445, 10001446, 10001447, 10001450, 10001451, 
-10001454, 10001455, 10001459, 10001459, 10001460, 10001460, 10001463, 10001465, 10001468, 10001469, 10001470, 10001472, 10001473, 10001481, 10001482, 
-10001484, 10001485, 10001486, 10001487, 10001489, 10001490, 10001491, 10001492, 10001494, 10001495, 10001496, 10001497, 10001498, 10001499, 10001500, 
-10001501, 10001502, 10001503, 10001526, 10001528, 10001532, 10001534, 10001536, 10001537, 10001538, 10001551, 10001553, 10001555, 10001557, 10001563, 
-10001563, 10001564, 10001564, 10001565, 10001565, 10001566, 10001566, 10001567, 10001567, 10001568, 10001568, 10001569, 10001579, 10001580, 10001582, 
-10001584, 10001586, 10001589, 10001590, 10001591, 10001592, 10001593, 10001604, 10001605, 10001618, 10001620, 10001622, 10001629, 10001630, 10001648, 
-10001650, 10001651, 10001654, 10001656, 10001658, 10001660, 10001660, 10001662, 10001662, 10001664, 10001664, 10001681, 10001683, 10001685, 10001687, 
-10001689, 10001690, 10001691, 10001693, 10001694, 10001695, 10001696, 10001698, 10001700, 10001702, 10001704, 10001706, 10001708, 10001710, 10001712, 
-10001714, 10001716, 10001722, 10001723, 10001724, 10001732, 10001734, 10001736, 10001737, 10001738, 10001747, 10001749, 10001751, 10001752, 10001752, 
-10001754, 10001755, 10001759, 10001761, 10001763, 10001765, 10001767, 10001769, 10001770, 10001772, 10001773, 10001774, 10001775, 10001778, 10001778, 
-10001778, 10001780, 10001780, 10001780, 10001782, 10001782, 10001782, 10001792, 10001793, 10001797, 10001799, 10001801, 10001803, 10001816, 10001816, 
-10001824, 10001826, 10001828, 10001829, 10001833, 10001843, 10001845, 10001847, 10001849, 10001853, 10001855, 10001857, 10001859, 10001860, 10001866, 
-10001870, 10001874, 10001876, 10001878, 10001880, 10001882, 10001884, 10001888, 10001893, 10001894, 10001895, 10001906, 10001906, 10001908, 10001908, 
-10001910, 10001910, 10001912, 10001912, 10001914, 10001914, 10001916, 10001916, 10001918, 10001920, 10001922, 10001924, 10001926, 10001928, 10001930, 
-10001932, 10001934, 10001936, 10001938, 10001942, 10001943, 10001944, 10001954, 10001955, 10001958, 10001963, 10001964, 10001966, 10001968, 10001968, 
-10001970, 10001970, 10001972, 10001972, 10001973, 10001974, 10001983, 10001985, 10002005, 10002006, 10002007, 10002008, 10002009, 10002051, 10002052, 
-10002053, 10002081, 10002082, 10002086, 10002086, 10002088, 10002088, 10002090, 10002090, 10002091, 10002097, 10002099, 10002099, 10002101, 10002101, 
-10002103, 10002103, 10002104, 10002138, 10002139, 10002140, 10002152, 10002153, 10002154, 10002155, 10002156, 10002164, 10002172, 10002173, 10002174, 
-10002175, 10002175, 10002176, 10002176, 10002177, 10002177, 10002191, 10002202, 10002205, 10002207, 10002217, 10002220, 10002221, 10002223, 10002225, 
-10002227, 10002238, 10002248, 10002250, 10002254, 10002265, 10002267, 10002269, 10002278, 10002280, 10002282, 10002283, 10002284, 10002285, 10002295, 
-10002297, 10002299, 10002330, 10002352, 10002353, 10002356, 10002357, 10002362, 10002369, 10002381, 10002383, 10002385, 10002387, 10002388, 10002397, 
-10002399, 10002403, 10002407, 10002408, 10002409, 10002410, 10002411, 10002413, 10002429, 10002430, 10002436, 10002438, 10002440, 10002494, 10002524, 
-10002526, 1
-12-23 21:23:02.216 17714 20585 D AudioTrack: ~AudioTrack(4437), releasing mStatus =0 session id 30729 from 17714 on behalf of 17714
-12-23 21:23:02.216 17714 20585 D AudioTrack: stop(4437): prior state:STATE_FLUSHED output 29 stream 3 session 30729
-12-23 21:23:02.233 17759 20591 I SG::ServiceDecisionManager: notFound size:0,decisionResult size:4,resultCache size:8,verResult size:5,noNeedList 
-size:8,preResult size:17,needList size:0,syncResult size:0,allResult size:12,distinctSize:13,deleteSize:12,filterSize:12
-12-23 21:23:02.238 17759 20591 I SG::UpkManager: repo info serviceId:536877268,upk exists:true,version:1000012,local repo foundي╝أ 
-RepoInfo(hash=2ec0a44d73f4f93e7c173e1fb3748dc77c71b4f9bbadd8f09960e43b9920c4cb, packageName=com.oplus.pantanal.ums, serviceId=536877268, 
-versionCode=1000012, 
-path=/data/user/0/com.oplus.pantanal.ums/files/store/11f3c7e5d2212ec2cc74e67bf96e31425c9e71a44fdd25406c7132356d9e634d_1797903006494.upk, signature=null, 
-status=2, parentPackage=null, isMain=1, url=com.coloros.sceneservice.open.advice.switch, name=µ£ فèةف╝ فà│, 
-action=pantanal.intent.internal_xiaobu.OPEN_XIAOBU_ASSISTANT_SWITCH, domain=internal_xiaobu, platformVersion=2000000, supportEntry=3)
-12-23 21:23:02.238 17759 20591 I SG::UpkManager: local repo found null,serviceId:536871060-version:1001013, cache foundي╝أ 
-RepoInfo(hash=7e44bd54d0a2a00713ae6ded9c3205b3df9952bcfffc3a572bd1110a2ab3a366, packageName=, serviceId=536871060, versionCode=1001013, path=/data/user/0
-/com.oplus.pantanal.ums/files/store/7e44bd54d0a2a00713ae6ded9c3205b3df9952bcfffc3a572bd1110a2ab3a366/WeatherSeedling-release-1.1.13-20251215.upk, 
-signature=null, status=null, parentPackage=null, isMain=1, url=null, name=null, action=null, domain=null, platformVersion=null, supportEntry=null)
-12-23 21:23:02.242  2468  2468 I sensors-hal: send_sync_sensor_request:452, send sync request
-12-23 21:23:02.242  2468  2468 I sensors-hal: send_sync_sensor_request:496, wait for notification of response
-12-23 21:23:02.243  2468  2468 I sensors-hal: send_sync_sensor_request:502, takes 0 ms to receive the response with 0
-12-23 21:23:02.243  2468  2468 I sensors-hal: ~qmiSession:80, ~qmiSession
-12-23 21:23:02.243  2468  2468 I sensors-hal: send_sync_sensor_request:452, send sync request
-12-23 21:23:02.243  2468  2468 I sensors-hal: send_sync_sensor_request:496, wait for notification of response
-12-23 21:23:02.244 17759 20591 I SG::UpkManager: repo info serviceId:536877268,upk exists:true,version:1000012,local repo foundي╝أ 
-RepoInfo(hash=2ec0a44d73f4f93e7c173e1fb3748dc77c71b4f9bbadd8f09960e43b9920c4cb, packageName=com.oplus.pantanal.ums, serviceId=536877268, 
-versionCode=1000012, 
-path=/data/user/0/com.oplus.pantanal.ums/files/store/11f3c7e5d2212ec2cc74e67bf96e31425c9e71a44fdd25406c7132356d9e634d_1797903006494.upk, signature=null, 
-status=2, parentPackage=null, isMain=1, url=com.coloros.sceneservice.open.advice.switch, name=µ£ فèةف╝ فà│, 
-action=pantanal.intent.internal_xiaobu.OPEN_XIAOBU_ASSISTANT_SWITCH, domain=internal_xiaobu, platformVersion=2000000, supportEntry=3)
-12-23 21:23:02.244 17759 20591 I SG::UpkManager: local repo found null,serviceId:536871060-version:1001013, cache foundي╝أ 
-RepoInfo(hash=7e44bd54d0a2a00713ae6ded9c3205b3df9952bcfffc3a572bd1110a2ab3a366, packageName=, serviceId=536871060, versionCode=1001013, path=/data/user/0
-/com.oplus.pantanal.ums/files/store/7e44bd54d0a2a00713ae6ded9c3205b3df9952bcfffc3a572bd1110a2ab3a366/WeatherSeedling-release-1.1.13-20251215.upk, 
-signature=null, status=null, parentPackage=null, isMain=1, url=null, name=null, action=null, domain=null, platformVersion=null, supportEntry=null)
-12-23 21:23:02.244  2468  2468 I sensors-hal: send_sync_sensor_request:502, takes 0 ms to receive the response with 0
-12-23 21:23:02.244  2468  2468 I sensors-hal: ~qmiSession:80, ~qmiSession
-12-23 21:23:02.248 17759 20591 I SG::GsonUtil: aiLauncherDecision: syncDecisionPreDecisionResult size: 0 
-12-23 21:23:02.248 17759 20591 I SG::ServiceDecisionManager: notFound size:0,decisionResult size:0,resultCache size:1,verResult size:1,noNeedList 
-size:1,preResult size:2,needList size:0,syncResult size:0,allResult size:1,distinctSize:2,deleteSize:1,filterSize:1
-12-23 21:23:02.248 17759 20591 I SG::AtomicServiceDiscovery: discoverAtomicServiceSync request, serviceCount=1, toolCount=0
-12-23 21:23:02.250 17759 20591 W Bundle  : Attempt to cast generated internal exception:
-12-23 21:23:02.250 17759 20591 W Bundle  : java.lang.ClassCastException: java.util.ArrayList cannot be cast to java.lang.String
-12-23 21:23:02.257  4333  7203 D ActivityTaskManager: after skip size:21,pre-Filtered:[com.zhiliaoapp.musically 22575, com.belma3qoul.pos 22665, 
-com.android.vending 22660, com.facebook.orca 22593, com.google.android.apps.translate 22664, com.coloros.filemanager 22662, com.android.settings 22572, 
-org.telegram.messenger 22589, com.facebook.katana 22584, com.truecaller 22581, com.google.android.dialer 22642, com.ziipin.softkeyboard.dz 22620, 
-com.facebook.pages.app 22661, com.anthropic.claude 22595, com.oplus.camera 22666, com.openai.chatgpt 22654, com.google.android.youtube 22670, 
-com.android.settings 22605, com.google.chromeremotedesktop 22594, com.facebook.aura 22615, com.android.chrome 22656]
-12-23 21:23:02.266  4333  7203 D ActivityTaskManager: removeAppToken: ActivityRecord{190583172 u0 
-com.google.android.youtube/.app.honeycomb.Shell$HomeActivity t22670 f}} delayed=false parent=Task{96d7a33 #22670 type=standard 
-A=10385:com.google.android.youtube} animating=false Callers=com.android.server.wm.DisplayContent.removeAppToken:2153 
-com.android.server.wm.ActivityRecord.removeFromHistory:5087 com.android.server.wm.ActivityRecord.handleAppDied:5492 
-com.android.server.wm.WindowProcessController.handleAppDied:1925 
-12-23 21:23:02.275  4333  7203 I AppsFilter: interaction: PackageSetting{9ed03d7 com.belma3qoul.pos/10503} -> PackageSetting{326812b 
-com.google.android.youtube/10385} BLOCKED
-12-23 21:23:02.275  4333  7203 I AppsFilter: interaction: PackageSetting{6f0ef69 com.belma3qoul.pos.test/10482} -> PackageSetting{326812b 
-com.google.android.youtube/10385} BLOCKED
-12-23 21:23:02.285  4333  7266 D ActivityTaskManager: after skip size:20,pre-Filtered:[com.zhiliaoapp.musically 22575, com.belma3qoul.pos 22665, 
-com.android.vending 22660, com.facebook.orca 22593, com.google.android.apps.translate 22664, com.coloros.filemanager 22662, com.android.settings 22572, 
-org.telegram.messenger 22589, com.facebook.katana 22584, com.truecaller 22581, com.google.android.dialer 22642, com.ziipin.softkeyboard.dz 22620, 
-com.facebook.pages.app 22661, com.anthropic.claude 22595, com.oplus.camera 22666, com.openai.chatgpt 22654, com.android.settings 22605, 
-com.google.chromeremotedesktop 22594, com.facebook.aura 22615, com.android.chrome 22656]
-12-23 21:23:02.306  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[586.62, 362.14, 277.10, 
-722.08],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19745
-12-23 21:23:02.306  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[566.39, 342.34, 269.61, 
-692.48],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19745
-12-23 21:23:02.306  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[589.51, 367.80, 287.08, 
-716.16],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19745
-12-23 21:23:02.306  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[603.95, 381.94, 307.05, 
-733.91],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19745
-12-23 21:23:02.306  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[549.05, 336.68, 264.62, 
-668.81],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85281
-12-23 21:23:02.306  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:217, high_pwm_light:lux 0.0,cct 5300.0,brl/algo/ir 1611.0/2.0/0.0,pwm/dc 
-0.0/0.0,rgbc 549.049866/336.676971/264.615112/668.809021,ts 165414317656280,cnt 3001,flag 85281
-12-23 21:23:02.314  4333  7267 D Panorama STATE_NO_FLEXIBLE_WINDOW 0: ++startActivityFromRecentHook task:Task{d2e1e94 #22665 type=standard 
-A=10503:com.belma3qoul.pos} callingUid:10230 options:ActivityOptions(259487363), mPackageName=null, mAnimationType=13, mStartX=0, mStartY=0, mWidth=0, 
-mHeight=0, mLaunchDisplayId=0
-12-23 21:23:02.314  4333  7267 D FlexibleTaskController: onStartActivityFromRecents task:Task{d2e1e94 #22665 type=standard A=10503:com.belma3qoul.pos}, 
-options:ActivityOptions(259487363), mPackageName=null, mAnimationType=13, mStartX=0, mStartY=0, mWidth=0, mHeight=0, mLaunchDisplayId=0 
-,taskForceMaximized:false ,isFlexibleTask:false ,pendingLaunchZoom:false ,zoomLaunchFlags:3
-12-23 21:23:02.314  4333  7267 I TaskFragmentExtImpl: reset pause in recents anim for mTaskFragment: Task{d2e1e94 #22665 type=standard 
-A=10503:com.belma3qoul.pos}
-12-23 21:23:02.315  4333  7267 I OPM-IO  : com.belma3qoul.pos hot actStart
-12-23 21:23:02.315  4333  7267 E QuickStartUtils_OplusStartingSurfaceControllerBase: resolveStartingSurfaceLaunchType clear intent:null, 
-task=Task{d2e1e94 #22665 type=standard A=10503:com.belma3qoul.pos}, mLaunchType= 2056, mStartFromRecents= true, mStartFromSlide= false, reason= 
-notifyStartActivityFromRecents, callingPackage= com.android.launcher, callingUid:10230
-12-23 21:23:02.316  4333  6772 I MediaSessionStack: removeSession | record: com.google.android.youtube/YouTube playerlib/10 (userId=0)
-12-23 21:23:02.316  4333  6772 D MediaSessionService: Media button session is changed to null
-12-23 21:23:02.316  4333  7267 I PlaybackActivityMonitorExtImpl: onTaskMovedToFront currentFrontApp = com.belma3qoul.pos
-12-23 21:23:02.316  4333  6772 D MediaSessionService: destroySessionLocked: record=com.google.android.youtube/YouTube playerlib/10 (userId=0)
-12-23 21:23:02.316  4333  6104 I [UAH_CLIENT]: UahEventAcquire, cmdid:0, pkg:com.belma3qoul.pos, identity:com.android.server.wm
-12-23 21:23:02.316  4333  6170 I OplusMediaControlService: onActiveSessionsChanged begin
-12-23 21:23:02.316  4333  6170 I OplusMediaControlService: onActiveSessionsChanged begin
-12-23 21:23:02.316  4333  7267 D ActivityTaskManager: setAppVisibility(Token{c50f43d ActivityRecord{83561502 u0 com.android.launcher/.Launcher t6}}, 
-visible=false):  visible=true mVisibleRequested=true
-12-23 21:23:02.317  4333  7267 D ActivityTaskManager: setVisibility(Token{c50f43d ActivityRecord{83561502 u0 com.android.launcher/.Launcher t6}}, 
-visible=false) defer commitVisibility for transition collecting
-12-23 21:23:02.316  4333  6898 I OPM-IO  : com.belma3qoul.pos hotStart activityStart 0
-12-23 21:23:02.317  4333  7267 I OplusHansManager : front pkg: com.belma3qoul.pos, uid: 10503, prev pkg: com.android.launcher, prev uid: 10230
-12-23 21:23:02.318  4333  6069 D MediaSessionService: setFgsIfNoSessionIsLinkedToNotification: record=com.google.android.youtube/YouTube playerlib/10 
-(userId=0)
-12-23 21:23:02.318  4333  7267 I OplusHansManager : unfreeze uid: 10503 com.belma3qoul.pos pids: [9817, 9958] reason: TopActivity scene: LcdOn
-12-23 21:23:02.319  4333  7267 D RefreshRate: don't do app switch boost,arDisplayId:0 mDisplayId:0 currentSettingMode:2 hasAppSwitchBoostPriority:false 
-is supportRefreshRateSwitch:true
-12-23 21:23:02.319  4333  6865 I OplusHansManager : uid=10503, pkg=com.belma3qoul.pos F exit(), F stay=117, reason=TopActivity, 
-FrozenActionKeepProxy=false
-12-23 21:23:02.319  4333  6865 I OplusHansManager : uid=10503, pkg=com.belma3qoul.pos M exit(), M stay=0
-12-23 21:23:02.319  4333  6865 I OplusHansManager : uid=10503, pkg=com.belma3qoul.pos R exit(), R stay=0
-12-23 21:23:02.319  4333 15753 I OStatsManager_OplusBatteryStatsManager: updateStateTime: PkgName = com.belma3qoul.pos, uid = 10503, state to bg, 
-mForegroundCnt = 0, isFg = false
-12-23 21:23:02.319  4333  7267 D ActivityTaskManager: setAppVisibility(Token{46c4d3d ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity 
-t22665}}, visible=true):  visible=false mVisibleRequested=false
-12-23 21:23:02.319  4333  6879 D NativeFreezeManager: freezeForAppSwitchScene mAppLaunchFzDxEnable enter, mFgAppPkgname com.belma3qoul.pos
-12-23 21:23:02.319  4333  7267 D WindowManager: NFW_setClientVisible:ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity t22665} 
-clientVisible:true
-12-23 21:23:02.319  4333  6879 D BroadcastQueue: setDeferPolicy processName: {com.belma3qoul.pos} uid: 10503 policy: 2 defer: false
-12-23 21:23:02.319  4333  6879 I OplusHansManager : up_BC uid=10503 pkg=com.belma3qoul.pos
-12-23 21:23:02.319  4333  7267 D ActivityTaskManager: setVisibility(Token{46c4d3d ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity t22665}}, 
-visible=true) defer commitVisibility for transition collecting
-12-23 21:23:02.319  4333  7267 I GameManagerServiceExt-GameManagerServiceExt: on FG change: |com.belma3qoul.pos
-12-23 21:23:02.319  4333  4695 I UserAwareMgr: handleTopAppChanged: com.belma3qoul.pos, pid: 9817, uid: 10503
-12-23 21:23:02.319  4333  7267 D ActivityTaskManager: onWindowFocusChanged Task{d2e1e94 #22665 type=standard A=10503:com.belma3qoul.pos} would transfer 
-to compact
-12-23 21:23:02.320  4333  7267 D ActivityTaskManager: NFW_setLastResumedActivityUncheckLocked:true r:ActivityRecord{109422758 u0 
-com.belma3qoul.pos/.MainActivity t22665} currentFocus:Window{1038b20 u0 com.android.launcher/com.android.launcher.Launcher}
-12-23 21:23:02.320 30721 30761 W Battery : AppSwitchDetectorV2: GameFG early callback:  -> com.belma3qoul.pos, pid -1 -> 9817, cold=false
-12-23 21:23:02.320  6976  7261 W Battery : AppSwitchDetectorV2: GameFG early callback:  -> com.belma3qoul.pos, pid -1 -> 9817, cold=false
-12-23 21:23:02.320  4333  7267 D FlexibleTaskController: onTaskFocusChanged prevTask:Task{bae900b #6 type=undefined I=com.android.launcher/.Launcher} 
-,currentTask:Task{d2e1e94 #22665 type=standard A=10503:com.belma3qoul.pos}, reason: resumeTopActivity - onActivityStateChanged 
-lastResumedActivity:ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity t22665}
-12-23 21:23:02.320  4333  7267 D OplusFlexibleDCSManager: onNextPkgChanged pkg = com.belma3qoul.pos
-12-23 21:23:02.320  4333  7267 D FlexibleTaskController: updateTaskMaxNumWhenFocusChangedInPanoramic currentTask = Task{d2e1e94 #22665 type=standard 
-A=10503:com.belma3qoul.pos}, prevTask= Task{bae900b #6 type=undefined I=com.android.launcher/.Launcher}, reason = resumeTopActivity - 
-onActivityStateChanged, maxNum = 4, maxFlexibleTaskNum: 2, assignMaxNum: -1
-12-23 21:23:02.320  4333  7267 D FlexibleTaskController: updateTaskMaxNumWhenFocusChangedInPanoramic flexibleTasks = [], currentPsTaskList = null, 
-fullScreenList= [Task{d2e1e94 #22665 type=standard A=10503:com.belma3qoul.pos}], allVisibleWindowSize[0] = 1
-12-23 21:23:02.320  4333  6104 I [UAH_CLIENT]: UahEventAcquire, cmdid:0, pkg:com.belma3qoul.pos, identity:com.android.server.wm
-12-23 21:23:02.321  4333  6898 I OPM     : handlePackageLaunched pkg: com.belma3qoul.pos, uid: 10503, pid: 9817
-12-23 21:23:02.321  4333  7266 D OplusBatteryServiceFeature: setSmartCoolDown: coolDown = 0, normalCoolDown = 0, pkgName = com.belma3qoul.pos
-12-23 21:23:02.321  4333  7267 D ActivityRecordExtImpl:  setIsWaitingForAppResume for ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity 
-t22665} isWaiting true
-12-23 21:23:02.321  4333  7267 D ActivityTaskManager: validateStartingWindowTheme:  Pkg=com.belma3qoul.pos, Translucent=false, Floating=false, 
-ShowWallpaper=false, Disable=false, LaunchSource=2, Prev=null, LaunchedFromPackage=com.android.launcher
-12-23 21:23:02.322  4333  7267 D ActivityTaskManager: addStartingWindow for ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity t22665}, 
-mainWin=Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity}, mVisible=false, mVisibleRequested=true, drawn=false, mDestroying=false, 
-state=RESUMED, isKeyguardLocked=false, isKeyguardGoingAway=false
-12-23 21:23:02.322  4333  7267 D ActivityTaskManager: getStartingWindowType: , newTask=false, taskSwitch=true, processRunning=true, 
-allowTaskSnapshot=true, activityCreated=true, activityAllDrawn=false, snapshot exist: true, TopActivityComponent: 
-ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity}
-12-23 21:23:02.322  6976  8966 W Battery : ThermalControlUtils: early foreground pkg=com.belma3qoul.pos
-12-23 21:23:02.322  4333  7266 W MediaSessionRecord: Ignoring call to destroyed session
-12-23 21:23:02.323  4333  7267 D osense.compress: notifyActivityLaunched pkgName = com.belma3qoul.pos, uid = 10503
-12-23 21:23:02.323  6377  6481 V WindowManagerShell: Transition requested (#2206): android.os.BinderProxy@276923f TransitionRequestInfo { type = 
-TO_FRONT, triggerTask = TaskInfo{userId=0 taskId=22665 effectiveUid=10503 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN 
-cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.belma3qoul.pos/.MainActivity mCallingUid=10230 } 
-baseActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} 
-topActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} origActivity=null 
-realActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} realActivityIsAppLockEnabled=false
-12-23 21:23:02.323  6377  6481 V WindowManagerShell:  numActivities=1 lastActiveTime=165414492 supportsSplitScreenMultiWindow=true 
-supportsMultiWindow=true supportsPocketStudioMultiWindow=true isInFlexibleEmbedded = false uid = 10503 pid = 9817 
-supportsMultiWindowWithoutConstraints=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 
-token=WCT{android.os.BinderProxy@35db3df} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 
-lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0)
-12-23 21:23:02.323  6377  6481 V WindowManagerShell:  topActivityInfo=ActivityInfo{8c5a70c com.belma3qoul.pos.MainActivity} 
-launchCookies=[android.os.BinderProxy@3d4fd0b] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isInteractive=true isVisible=false 
-isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false 
-isActivityStackTransparent=false lastNonFullscreenBounds=Rect(327, 810 - 946, 2082) leafTaskBoundsFromOptions= false capturedLink=null 
-capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0
-12-23 21:23:02.323  4333  5389 D OplusWifiStateTracker: notifyUidForeground pkgName=com.belma3qoul.pos uid=10503
-12-23 21:23:02.323  6377  6481 D ShellSplitScreen: logExit: no-op, mLoggerSessionId is null
-12-23 21:23:02.325  4333  6879 I OplusBinderProxy: proxyBinder uid: 10503 pkg: com.belma3qoul.pos proxy: false calling: OFreezer
-12-23 21:23:02.325  4333  6879 D OplusAlarmAdjustment: unproxyAlarmsByUid(), uid=10503, pkgName=com.belma3qoul.pos, requester=1
-12-23 21:23:02.325  4333  6879 I LocationFreezeProc: will freezeLocationProcess for com.belma3qoul.pos, 10503, false, false
-12-23 21:23:02.325  4333 24693 W LocationFreezeProc: Location service is off, record pending freeze operation for com.belma3qoul.pos, freeze: false
-12-23 21:23:02.325  4333 24693 I LocationFreezeProc: Updated app com.belma3qoul.pos pending Hans intent, freeze: false
-12-23 21:23:02.325  4333  4679 D ActivityTaskManager: commitVisibility: ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity t22665}: 
-visible=true visibleRequested=true, isInTransition=true 
-12-23 21:23:02.326  4333  6421 I Osense-BaseDecisionMaker: notifySceneToAthenaPolicy: SCENE_APP_SWITCH, bundle: 
-Bundle[{prevPkgName=com.android.launcher, hasActivities=true, curUid=10503, isGame=false, curPkgName=com.belma3qoul.pos, prevUid=10230, 
-procStarted=true}]
-12-23 21:23:02.326  4333  6898 I OPM-Process: resume pkg: com.belma3qoul.pos, uid:10503, prev pkg: com.android.launcher, prev uid: 10230
-12-23 21:23:02.326  9817  9817 D ActivityThread: ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} checkFinished=false 2
-12-23 21:23:02.326  9817  9817 D FirebaseSessions: App foregrounded on com.belma3qoul.pos
-12-23 21:23:02.327  9817  9817 D OplusScrollManager: hookActivity: ActivityInfo{7b3f1fa com.belma3qoul.pos.MainActivity} mRTOptEnable false 
-mStartScrollerSpringEnable false
-12-23 21:23:02.328  4333  4679 D TransitionExtImpl: notNeedSetWindowCrop for minimizedTask Task{d2e1e94 #22665 type=standard A=10503:com.belma3qoul.pos}
-12-23 21:23:02.331  4333  4675 V WindowManager: Sent Transition (#2206) createdAt=12-23 21:23:02.315 via request=TransitionRequestInfo { type = 
-TO_FRONT, triggerTask = TaskInfo{userId=0 taskId=22665 effectiveUid=10503 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN 
-cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.belma3qoul.pos/.MainActivity mCallingUid=10230 } 
-baseActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} 
-topActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} origActivity=null 
-realActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} realActivityIsAppLockEnabled=false
-12-23 21:23:02.331  4333  4675 V WindowManager:  numActivities=1 lastActiveTime=165414492 supportsSplitScreenMultiWindow=true supportsMultiWindow=true 
-supportsPocketStudioMultiWindow=true isInFlexibleEmbedded = false uid = 10503 pid = 9817 supportsMultiWindowWithoutConstraints=true resizeMode=1 
-isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{521f7df Task{d2e1e94 #22665 type=standard 
-A=10503:com.belma3qoul.pos}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 
-lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0)
-12-23 21:23:02.331  4333  4675 V WindowManager:  topActivityInfo=ActivityInfo{1cb91cc com.belma3qoul.pos.MainActivity} 
-launchCookies=[android.os.BinderProxy@2d570dc] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isInteractive=true isVisible=false 
-isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false 
-isActivityStackTransparent=false lastNonFullscreenBounds=Rect(327, 810 - 946, 2082) leafTaskBoundsFromOptions= false capturedLink=null 
-capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0
-12-23 21:23:02.331  4333  4675 V WindowManager:  mOplusExtraBundle = Bundle[{androidx.flexible.taskFrame=Rect(0, 0 - 0, 0), 
-topOpaqueSystemBarsAppearance=8, androidx.flexible.Alpha=1.0, androidx.activity.task.attach.blur=0, key_flexible_light_open_close_by_back=false, 
-androidx.flexible.task_snapshot_mode=1, oplus.pip.session_id=1, androidx.activity.LaunchInsensible=0, androidx.activity.LaunchCornerRadius=0, 
-key_flexible_task_state=0, topActivitySupportAppInnerSplit=false, key_flexible_task_animating_type=-1, 
-key_flexible_task_root_activity_processname=com.belma3qoul.pos, androidx.activity.LaunchScenario=0, is_oplus_clone_task=false, top_focused_display_id=0, 
-topRunningActivityHash=109422758, flexible.floatwindow.is_multi_instance=false, androidx.activity.LaunchScale=1.0, 
-androidx.activity.LaunchShadowRadius=0, is_transient_hide_for_task_info=false, androidx.activity.key_flexible_task_pending_exit_to=0, 
-key_flexible_task_root_activity_pid=9817, key_flexible_task_root_activity_uid=10503}]}, pipChange = null, remoteTransitionInfo = RemoteTransitionInfo { 
-remoteTransition = android.window.IRemoteTransition$Stub$Proxy@7d732fb, debugName = QuickstepLaunch, filter = null }, displayChanges = null, 
-requestedLocation = null, userChange = null, windowingLayerChange = null, fullscreenRequestChange = null, flags = 0, debugId = 2206 }
-12-23 21:23:02.331  4333  4675 V WindowManager:     startWCT=WindowContainerTransaction { changes= {} hops= [] flags= 0 errorCallbackToken=null 
-taskFragmentOrganizer=null }
-12-23 21:23:02.331  4333  7267 D ActivityRecordExtImpl:  setIsWaitingForAppResume for ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity 
-t22665} isWaiting true
-12-23 21:23:02.331  4333  4675 V WindowManager:         {WCT{RemoteToken{521f7df Task{d2e1e94 #22665 type=standard A=10503:com.belma3qoul.pos}}} 
-m=TO_FRONT f=MOVE_TO_TOP|FLAG_CHANGED_INTERACTIVE leash=Surface(name=Task=22665#32628)/@0xa0fa8af sb=Rect(0, 0 - 1272, 2800) eb=Rect(0, 0 - 1272, 2800) 
-epz=Point(1272, 2800) d=0 taskParent=-1 winMode=1 userId=0},
-12-23 21:23:02.331  4333  4675 V WindowManager:         {WCT{RemoteToken{fc53d0a Task{e11c901 #1 type=home}}} m=TO_BACK 
-f=SHOW_WALLPAPER|FLAG_CHANGED_INTERACTIVE leash=Surface(name=Task=1#35)/@0xf2128ac sb=Rect(0, 0 - 1272, 2800) eb=Rect(0, 0 - 1272, 2800) epz=Point(1272, 
-2800) d=0 taskParent=-1 winMode=1 userId=0}
-12-23 21:23:02.331  4333  4675 V WindowManager: , mInRemoteScene=false, mInPreReady=false, mPreStart=false, mToken=null, mAbortByRemoteFromHome=false, 
-mShellApplyToken=null, mRequestTransitionTaskId=22665, mAbortTransitionOnShell=0, mStartFromShortcut=false, mRemovedTaskId=-1, 
-mTransitionInterruptType=0, mMergeSecondTaskId=-1, mIsStartAheadSpruce=false, mIsPreemptedByRecents=false, mTaskIdStartFromRecents=22665, 
-mTransitionId=2206, mPreReadyActivityRotation=-1, mCanUseSpringSlideAnim=true, mTransitionLaunchFrom=0, mFoldChangeType=-1, mAnimStartingPosition=[0, 0, 
-0, 0], mIsOpeningStkDialogActivity=false, mSecondaryHomeToFrontWhenUnFolding=false, mIsNeedApplyStartTForEmbedded=false
-12-23 21:23:02.331  4333  7267 I OplusAppSwitchManagerService: com.belma3qoul.pos notifyGcSupression , firstStart = false
-12-23 21:23:02.331  4333  7267 D osense-refresh:  notifyAppSwitch pkgName: com.belma3qoul.pos mTopPkgName: com.android.launcher 
-mLastBigWindowRefreshRate: 60
-12-23 21:23:02.331  4333  6104 D osense-refresh:  handleAppSwitch  pkgName: com.belma3qoul.pos mTopPkgName: com.android.launcher mOverlayPkgNameList: [] 
-mZoomWindowShowPkgList: [] mSplitPkgNameSet [] mFocusedPkgSetي╝أ [com.android.systemui]
-12-23 21:23:02.331 22748 22760 D AONLog  : TopActivityMonitor: OnAppSwitchObserver: onActivityExit , info = OplusAppExitInfo = {  targetName = 
-com.android.launcher.Launcher hasResumingActivity = true resumingPackageName = com.belma3qoul.pos resumingActivityName = com.belma3qoul.pos.MainActivity 
-resumingWindowMode = 1 isResumingMultiApp = false isResumingFirstStart = false extension = Bundle[mParcelledData.dataSize=764]}
-12-23 21:23:02.332  2327  2369 I statsd  : An anomaly (104240000001) (42)0x10000->10503[I] (42)0x20000->com.belma3qoul.pos[S] 
-(42)0x30000->.MainActivity[S] (42)0x40000->1[I]  has occurred! Informing subscribers.
-12-23 21:23:02.332  6377  6481 V WindowManagerShell: , mInRemoteScene=false, mInPreReady=false, mPreStart=false, mToken=null, 
-mAbortByRemoteFromHome=false, mShellApplyToken=null, mRequestTransitionTaskId=22665, mAbortTransitionOnShell=0, mStartFromShortcut=false, 
-mRemovedTaskId=-1, mTransitionInterruptType=0, mMergeSecondTaskId=-1, mIsStartAheadSpruce=false, mIsPreemptedByRecents=false, 
-mTaskIdStartFromRecents=22665, mTransitionId=2206, mPreReadyActivityRotation=-1, mCanUseSpringSlideAnim=true, mTransitionLaunchFrom=0, 
-mFoldChangeType=-1, mAnimStartingPosition=[0, 0, 0, 0], mIsOpeningStkDialogActivity=false, mSecondaryHomeToFrontWhenUnFolding=false, 
-mIsNeedApplyStartTForEmbedded=false
-12-23 21:23:02.332  6377  6481 D OplusShellTransition: dispatchReady, active:(#2206) android.os.BinderProxy@276923f@0, isSync=false, 
-track:com.android.wm.shell.transition.Transitions$Track@aad4194
-12-23 21:23:02.332  6377  6481 D OplusFlexibleTaskRotationController: , mInRemoteScene=false, mInPreReady=false, mPreStart=false, mToken=null, 
-mAbortByRemoteFromHome=false, mShellApplyToken=null, mRequestTransitionTaskId=22665, mAbortTransitionOnShell=0, mStartFromShortcut=false, 
-mRemovedTaskId=-1, mTransitionInterruptType=0, mMergeSecondTaskId=-1, mIsStartAheadSpruce=false, mIsPreemptedByRecents=false, 
-mTaskIdStartFromRecents=22665, mTransitionId=2206, mPreReadyActivityRotation=-1, mCanUseSpringSlideAnim=true, mTransitionLaunchFrom=0, 
-mFoldChangeType=-1, mAnimStartingPosition=[0, 0, 0, 0], mIsOpeningStkDialogActivity=false, mSecondaryHomeToFrontWhenUnFolding=false, 
-mIsNeedApplyStartTForEmbedded=false
-12-23 21:23:02.332  4333  4708 E OplusThermalStats: Error getting package info: com.belma3qoul.pos
-12-23 21:23:02.332  4333  4560 D CoreBackPreview: Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity}: Setting back callback 
-OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@14b5f18, mPriority=0, mIsAnimationCallback=true, 
-mOverrideBehavior=0}
-12-23 21:23:02.333  2628  2628 D AudioFlingerExtImpl: AudioFlingerExtImpl logSetParametersForDebug: keyvalue 
-onForegroundActivitiesChanged=com.belma3qoul.pos:foreground:1|10503:9817
-12-23 21:23:02.333  2628  2628 D AudioFlingerExtImpl: updateForegroundInfo, mapInf mForegroundMap(1)|[com.belma3qoul.pos]=1, uidPidMapInf 
-mForegroundUidPidMap(1)|[10503]=9817
-12-23 21:23:02.334  7816  9855 D MssPanelHelper: FOREGROUND_ACTIVITIES_CHANGED package: com.belma3qoul.pos hasForegroundActivities: 1
-12-23 21:23:02.334  3098  3130 D HoloAudio::SpecailizerPLService_Aidl: getMssEnable --- com.belma3qoul.pos[0]
-12-23 21:23:02.334  4333  8648 I ActivityRecordExtImpl: deprecated updateActivitySpecificConfig, ar=ActivityRecord{109422758 u0 
-com.belma3qoul.pos/.MainActivity t22665}, config={1.0 ??mcc??mnc [ar_DZ,ar_001,ar_EG,en_US,af_ZA,am_ET,ar_AE,ar_BH,ar_DJ,ar_EH,ar_ER,ar_IL,ar_IQ,ar_JO,ar
-_KM,ar_KW,ar_LB,ar_LY,ar_MA,ar_MR,ar_OM,ar_PS,ar_QA,ar_SA,ar_SD,ar_SO,ar_SS,ar_SY,ar_TD,ar_TN,ar_YE,az_AZ,be_BY,bg_BG,bn_BD,bn_IN,bs_BA,ca_ES,cs_CZ,da_DK
-,de_DE,de_AT,de_CH,de_BE,de_LU,el_GR,en_GB,en_AU,en_CA,en_IN,en_SG,en_NZ,en_ZA,en_IE,en_HK,es_ES,es_MX,es_AR,es_CO,es_CL,es_PE,es_UY,es_VE,es_US,et_EE,eu
-_ES,fa_IR,fi_FI,fil_PH,fr_FR,fr_BE,fr_CA,fr_CH,fr_LU,gl_ES,gu_IN,he_IL,hi_IN,hr_HR,hu_HU,hy_AM,id_ID,is_IS,it_IT,it_CH,ja_JP,ka_GE,kk_KZ,km_KH,kn_IN,ko_K
-R,ky_KG,lo_LA,lt_LT,lv_LV,mk_MK,ml_IN,mn_MN,mr_IN,ms_MY,my_MM,nb_NO,ne_NP,nl_NL,nl_BE,pa_IN,pl_PL,pt_PT,pt_BR,ro_RO,ru_RU,si_LK,sk_SK,sl_SI,sq_AL,sr_RS,s
-v_SE,sw_KE,ta_IN,ta_LK,ta_SG,te_IN,th_TH,tr_TR,uk_UA,ur_PK,uz_UZ,vi_VN,zh_CN,zh_HK,zh_TW] ldrtl sw428dp w428dp h941dp 476dpi nrml long compactNeeded hdr 
-widecg port night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1272, 2800) mAppBounds=Rect(0, 0 - 1272, 2800) mMaxBounds=Rect(0, 0 - 1272, 
-2800) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0} as.15 s.2 
-fontWeightAdjustment=0mThemeChanged= 0, mThemeChangedFlags= 0, mFlipFont= 0, mScenario= 0, mAccessibleChanged= -1, mUxIconConfig= 1e178115e00040, 
-mMaterialColor= 0, mUserId= 0, mFontUserId= 0, mFontVariationSettings= 226, mFoldingAngle = -1.0, mIconPackName= , mDarkModeBackgroundMaxL= 0.0, 
-mDarkModeDialogBgMaxL= 27.0, mDarkModeForegroundMinL= 100.0, mOplusConfigType= 1, mOplusChangedConfigs= 0, OpSans= -1, mBurmeseFontFlag= 2, mFlag= 0, 
-mExtraFlag= 0, mFlexibleActivitySuitable= -1, mPuttDisplayFlag= -1}
-12-23 21:23:02.334  4333  8648 D ActivityRecordExtImpl:  setIsWaitingForAppResume for ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity 
-t22665} isWaiting false
-12-23 21:23:02.335 22748 22760 D AONLog  : TopActivityMonitor: onAppExit: info = OplusAppExitInfo = {  targetName = com.android.launcher 
-hasResumingActivity = true resumingPackageName = com.belma3qoul.pos resumingActivityName = com.belma3qoul.pos.MainActivity resumingWindowMode = 1 
-isResumingMultiApp = false isResumingFirstStart = false extension = Bundle[mParcelledData.dataSize=708]}
-12-23 21:23:02.335  6976  7261 W Battery : AppSwitchDetectorV2: OnAppSwitchObserver: com.belma3qoul.pos.MainActivity lastReg=1798052889953
-12-23 21:23:02.335  6976  8966 W Battery : ThermalControlUtils: mForegroundPkg=com.belma3qoul.pos mLastWindowMode=1 earlyState=1
-12-23 21:23:02.335 22205 30606 D SceneSDK.1.0.4-SNAPSHOT.22205.DeepThinkerAppSwitchAbility: onAppSwitchEvent: AppSwitchEvent(timeStamp=1798057382335, 
-eventType=2, targetName=com.android.launcher, firstStart=false, multiApp=false, windowMode=0, resumingPackageName=com.belma3qoul.pos, 
-resumingActivityName=com.belma3qoul.pos.MainActivity, isResumingMultiApp=false, isResumingFirstStart=false)
-12-23 21:23:02.335  4333 11448 I OStatsManager_Calc: noteBeforePkgSwitch change = false, curTime = 165414508, com.belma3qoul.pos, fg = false
-12-23 21:23:02.335  4333 11448 I OStatsManager_OplusBatteryStatsManager: updateStateTime: PkgName = com.belma3qoul.pos, uid = 10503, state to fg, 
-mForegroundCnt = 1, isFg = true
-12-23 21:23:02.335 22205 30606 I ContextAware_AppRecommendAdapter: fenceCallbackForAlg receive app recommend from AppSwitchEvent(eventId=2, 
-switchInfo=AppSwitchInfo(targetName=com.android.launcher, firstStart=false, multiApp=false, windowMode=0, resumingPackageName=com.belma3qoul.pos, 
-resumingActivityName=com.belma3qoul.pos.MainActivity, isResumingFirstStart=false, isResumingMultiApp=false))
-12-23 21:23:02.335  4333 11448 I OStatsManager_OplusBatteryStatsManager: notePkgForeground [com.android.launcher10230, com.belma3qoul.pos10503], uid = 
-10503, pid = 9817, pkgName = com.belma3qoul.pos
-12-23 21:23:02.336 22205 28081 D SceneSDK.1.0.4-SNAPSHOT.22205.DeepThinkerAppSwitchAbility: onAppSwitchEvent: AppSwitchEvent(timeStamp=1798057382335, 
-eventType=2, targetName=com.android.launcher, firstStart=false, multiApp=false, windowMode=0, resumingPackageName=com.belma3qoul.pos, 
-resumingActivityName=com.belma3qoul.pos.MainActivity, isResumingMultiApp=false, isResumingFirstStart=false)
-12-23 21:23:02.336 22205 28081 I metis_v2_AppSwitchDataCollector: AppExitEvent =  com.android.launcher, NextAppName = com.belma3qoul.pos
-12-23 21:23:02.336 22205 28081 I ContextAware_Intelligent_DynamicDataManager: receive sensor data: [APP_SWITCH] [2026-12-23 
-21:23:02,ف║¤ق¤ذفêçµ ت,قé╣فç╗, com.belma3qoul.pos,com.android.launcher]
-12-23 21:23:02.336 22205 22205 I ContextAware_DirectClickLaunchGuard: pending pkg=com.belma3qoul.pos appType=0 delayMs=3000
-12-23 21:23:02.336  6569  6569 I [UAH_CLIENT]: UahEventAcquire, cmdid:85, pkg:com.belma3qoul.pos, identity:GpuBoost
-12-23 21:23:02.337  4333  6210 I FlexibleTaskPerformanceManager: updateFgAndFpsIfNeed currTaskCoverPropor= 0.0 currState=0 currProcessFg1Changed=false 
-currProcessFps=0 taskInfo=TaskInfo{userId=0 taskId=22665 effectiveUid=10503 displayId=0 isRunning=true baseIntent=Intent { 
-act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.belma3qoul.pos/.MainActivity mCallingUid=10230 } 
-baseActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} 
-topActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} origActivity=null 
-realActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} realActivityIsAppLockEnabled=false
-12-23 21:23:02.337  4333  6210 I FlexibleTaskPerformanceManager:  numActivities=1 lastActiveTime=165414492 supportsSplitScreenMultiWindow=true 
-supportsMultiWindow=true supportsPocketStudioMultiWindow=true isInFlexibleEmbedded = false uid = 10503 pid = 9817 
-supportsMultiWindowWithoutConstraints=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{521f7df 
-Task{d2e1e94 #22665 type=standard A=10503:com.belma3qoul.pos}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false 
-launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0)
-12-23 21:23:02.337  4333  6210 I FlexibleTaskPerformanceManager:  topActivityInfo=ActivityInfo{1cb91cc com.belma3qoul.pos.MainActivity} 
-launchCookies=[android.os.BinderProxy@2d570dc] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isInteractive=true isVisible=false 
-isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false 
-isActivityStackTransparent=false lastNonFullscreenBounds=Rect(327, 810 - 946, 2082) leafTaskBoundsFromOptions= false capturedLink=null 
-capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0
-12-23 21:23:02.337  4333  6210 I FlexibleTaskPerformanceManager:  mOplusExtraBundle = Bundle[{androidx.flexible.taskFrame=Rect(0, 0 - 0, 0), 
-topOpaqueSystemBarsAppearance=8, androidx.flexible.Alpha=1.0, androidx.activity.task.attach.blur=0, key_flexible_light_open_close_by_back=false, 
-androidx.flexible.task_snapshot_mode=1, oplus.pip.session_id=1, androidx.activity.LaunchInsensible=0, androidx.activity.LaunchCornerRadius=0, 
-key_flexible_task_state=0, topActivitySupportAppInnerSplit=false, key_flexible_task_animating_type=-1, 
-key_flexible_task_root_activity_processname=com.belma3qoul.pos, androidx.activity.LaunchScenario=0, is_oplus_clone_task=false, top_focused_display_id=0, 
-topRunningActivityHash=109422758, flexible.floatwindow.is_multi_instance=false, androidx.activity.LaunchScale=1.0, 
-androidx.activity.LaunchShadowRadius=0, is_transient_hide_for_task_info=false, androidx.activity.key_flexible_task_pending_exit_to=0, 
-key_flexible_task_root_activity_pid=9817, key_flexible_task_root_activity_uid=10503}]}
-12-23 21:23:02.337  4333  6210 D FlexibleTaskPerformanceManager: setAppFpsLow return reason is same= 0.0 maxFps=60 pkg=com.belma3qoul.pos pid=9817
-12-23 21:23:02.337  6377  6481 D WindowManagerShell: onActivityRestartAttempt: 
-topActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity}, wasVisible=false, displayId=0, pipDisplayLayoutState#displayId=0
-12-23 21:23:02.337  4333  6210 I FlexibleTaskPerformanceManager: updateFgAndFpsIfNeed currTaskCoverPropor= 0.0 currState=0 currProcessFg1Changed=false 
-currProcessFps=0 taskInfo=TaskInfo{userId=0 taskId=22665 effectiveUid=10503 displayId=0 isRunning=true baseIntent=Intent { 
-act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.belma3qoul.pos/.MainActivity mCallingUid=10230 } 
-baseActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} 
-topActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} origActivity=null 
-realActivity=ComponentInfo{com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} realActivityIsAppLockEnabled=false
-12-23 21:23:02.337  4333  6210 I FlexibleTaskPerformanceManager:  numActivities=1 lastActiveTime=165414492 supportsSplitScreenMultiWindow=true 
-supportsMultiWindow=true supportsPocketStudioMultiWindow=true isInFlexibleEmbedded = false uid = 10503 pid = 9817 
-supportsMultiWindowWithoutConstraints=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{521f7df 
-Task{d2e1e94 #22665 type=standard A=10503:com.belma3qoul.pos}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false 
-launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0)
-12-23 21:23:02.337  4333  6210 I FlexibleTaskPerformanceManager:  topActivityInfo=ActivityInfo{1cb91cc com.belma3qoul.pos.MainActivity} 
-launchCookies=[android.os.BinderProxy@2d570dc] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isInteractive=true isVisible=false 
-isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false 
-isActivityStackTransparent=false lastNonFullscreenBounds=Rect(327, 810 - 946, 2082) leafTaskBoundsFromOptions= false capturedLink=null 
-capturedLinkTimestamp=0 requestedVisibleTypes=503 topActivityRequestOpenInBrowserEducationTimestamp=0
-12-23 21:23:02.337  4333  6210 I FlexibleTaskPerformanceManager:  mOplusExtraBundle = Bundle[{androidx.flexible.taskFrame=Rect(0, 0 - 0, 0), 
-topOpaqueSystemBarsAppearance=8, androidx.flexible.Alpha=1.0, androidx.activity.task.attach.blur=0, key_flexible_light_open_close_by_back=false, 
-androidx.flexible.task_snapshot_mode=1, oplus.pip.session_id=1, androidx.activity.LaunchInsensible=0, androidx.activity.LaunchCornerRadius=0, 
-key_flexible_task_state=0, topActivitySupportAppInnerSplit=false, key_flexible_task_animating_type=-1, 
-key_flexible_task_root_activity_processname=com.belma3qoul.pos, androidx.activity.LaunchScenario=0, is_oplus_clone_task=false, top_focused_display_id=0, 
-topRunningActivityHash=109422758, flexible.floatwindow.is_multi_instance=false, androidx.activity.LaunchScale=1.0, 
-androidx.activity.LaunchShadowRadius=0, is_transient_hide_for_task_info=false, androidx.activity.key_flexible_task_pending_exit_to=0, 
-key_flexible_task_root_activity_pid=9817, key_flexible_task_root_activity_uid=10503}]}
-12-23 21:23:02.337  4333  6210 D FlexibleTaskPerformanceManager: setAppFpsLow return reason is same= 0.0 maxFps=60 pkg=com.belma3qoul.pos pid=9817
-12-23 21:23:02.338  9817  9817 I DynamicFramerate [AnimationInfoManager]: onWindowVisibilityChanged: viewRoot-android.view.ViewRootImpl@ef6777f 
-visibility changes to 0, activityName = com.belma3qoul.pos.MainActivity
-12-23 21:23:02.339  9817  9817 D ViewRootImplExtImpl: wrapConfigInfoIntoFlags rotation=0, smallestScreenWidthDp=428, isAutolayoutSwdpModified=false, 
-residentWS=false, scenario=0, bounds=Rect(0, 0 - 1272, 2800), isFirstDraw=false, relayoutAsync=true, flags=0, newFlags=1468020096, 
-title=com.belma3qoul.pos/com.belma3qoul.pos.MainActivity
-12-23 21:23:02.339  9817  9817 D VRI[MainActivity]: relayoutWindow result, sizeChanged:false, surfaceControlChanged:true, transformHintChanged:false, 
-mSurfaceSize:Point(1272, 2800), mLastSurfaceSize:Point(1272, 2800), mWidth:1272, mHeight:2800, requestedWidth:1272, requestedHeight:2800, 
-transformHint:0, installOrientation:0, displayRotation:0, isSurfaceValid:true, attr.flag:-2122252032, 
-tmpFrames:ClientWindowFrames{frame=[0,0][1272,2800] display=[0,0][1272,2800] parentFrame=[0,0][1272,2800]}, relayoutResult:3, relayoutAsync:true, 
-mSyncSeqId:0
-12-23 21:23:02.340  4333  4561 I BLASTSyncEngine: onCommitted syncId: 2206, timeout: false ran: false
-12-23 21:23:02.340  4333  7266 D WindowManager: setClientSurface Surface(name=VRI-com.belma3qoul.pos/com.belma3qoul.pos.MainActivity#33448)/@0x9dc03d7 
-for e9804a5 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity
-12-23 21:23:02.340  4333  7266 I WindowManager: Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} state from NO_SURFACE to 
-DRAW_PENDING; reason: resetDrawState
-12-23 21:23:02.341  4333 32427 D OplusLatencyOptimizerManager: enter pkg: com.belma3qoul.pos isPrevBlackAppTop: false mIsBlackAppTop: false
-12-23 21:23:02.341  6181 32750 V DCSEX-AppSwitchManager: OnAppSwitchObserver: onAppExit, resuming = com.belma3qoul.pos, target = com.android.launcher, 
-is ResumingFirstStart =  false, is ResumingMultiApp =  false, extensionInfo =  Bundle[mParcelledData.dataSize=708]
-12-23 21:23:02.341  6976  7261 I Athena  : AthenaDynamicReceiver: pre_app:com.android.launcher, next_app:com.belma3qoul.pos(10503|9817)
-12-23 21:23:02.342  4333  7266 D WindowManager: NFW_findFocusedWindowIfNeeded:Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} 
-mCurrentFocus:null
-12-23 21:23:02.342  4333  6104 D osense-refresh: eventId: 5
-12-23 21:23:02.342  4333  6104 D osense-refresh: is not inComplexScene
-12-23 21:23:02.342  6377  6377 D CommandQueueLogger: onSystemBarAttributesChanged displayId=0 appearance=8 packageName=com.belma3qoul.pos
-12-23 21:23:02.342  6181 24413 D DCSEX-AppLaunchEventRecorder: onAppSwitch from = com.android.launcher to = com.belma3qoul.pos
-12-23 21:23:02.342  4333  7266 V WindowManager: Changing focus from null to Window{e9804a5 u0 
-com.belma3qoul.pos/com.belma3qoul.pos.MainActivity},diplayid=0
-12-23 21:23:02.343  4333  4738 D VRR [OPlusRefreshRateService]: handleFrontAppChange pkgName: com.belma3qoul.pos
-12-23 21:23:02.343  4333  4738 D VRR [OPlusExternalRefreshRateManager]:  [OTI] handleTouchIdlePauseState: Force
-12-23 21:23:02.343  4333 32427 D OplusEapManager: mTargetEnterName :com.belma3qoul.pos
-12-23 21:23:02.343  2509  2509 I qspmHal : gpuProfName:com.belma3qoul.pos-gpu - gpu prof_info.path:/data/vendor/gaming/com.belma3qoul.pos-gpu
-12-23 21:23:02.343  9817  9899 I AdrenoVK-0: Process Name        : com.belma3qoul.pos
-12-23 21:23:02.343  9817  9899 I AdrenoVK-0: Api Version         : 0x00401000
-12-23 21:23:02.344 31901 32570 I DRS_LOG_DRS_SC_Collect_Trigger[70]: AppSwitch onAppExit target=com.android.launcher, resume=com.belma3qoul.pos, 
-hasResuming=true, resumeMulti=false
-12-23 21:23:02.344 26666 26721 D SmartSidebar.SystemBarAttributesHelper: (main)handleSystemBarAttributesChanged lightStatusBar=true size=1 
-pkg=com.belma3qoul.pos panelShowing=false
-12-23 21:23:02.344 31901 32570 I DRS_LOG_DRS_SC_Collect_Trigger[70]: launch-session switch pre=com.android.launcher, next=com.belma3qoul.pos, fg=, 
-screenOff=false, shouldRecord=false, write=false, duration=0, startElapsed=165414294, nowElapsed=165414516, startWall=1798057382122, skip=duration_lt_1s
-12-23 21:23:02.344 31901 32570 I DRS_LOG_DRS_SC_Collect_Trigger[70]: launch-session after fg=com.belma3qoul.pos, trackNext=true, elapsedReset=165414516
-12-23 21:23:02.344  6279  6479 I DRS_LOG_DRS_SC_Collect_Trigger[37]: AppSwitch onAppExit target=com.android.launcher, resume=com.belma3qoul.pos, 
-hasResuming=true, resumeMulti=false
-12-23 21:23:02.344  6279  6479 I DRS_LOG_DRS_SC_Collect_Trigger[37]: launch-session switch pre=com.android.launcher, next=com.belma3qoul.pos, fg=, 
-screenOff=false, shouldRecord=false, write=false, duration=0, startElapsed=165414292, nowElapsed=165414516, startWall=1798057382119, skip=duration_lt_1s
-12-23 21:23:02.344  6279  6479 I DRS_LOG_DRS_SC_Collect_Trigger[37]: launch-session after fg=com.belma3qoul.pos, trackNext=true, elapsedReset=165414516
-12-23 21:23:02.344  6181 32750 V DCSEX-AppSwitchManager: OnAppSwitchObserver: onAppEnter, launchedFrom =  com.android.launcher, target =  
-com.belma3qoul.pos, is firstStart =  false, is multiApp =  false, extensionInfo =  Bundle[{activity=com.belma3qoul.pos.MainActivity, 
-isTaskEmbedded=false, launch_source_traceid=, launchScenario=0, isGame=false, taskId=22665, exitActivityPkg=com.android.launcher, baseUserId=0, 
-exitBaseUserId=0, exitActivity=com.android.launcher.Launcher, basePkg=com.belma3qoul.pos, fix=false, pid=9817, uid=10503, label=null, exitTaskId=6, 
-exitScenario=0, displayid=0, versionCode=15, launch_source_type=launcherRecentTask, outSideScreen=false, exitBasePkg=com.android.launcher, 
-insensibleFlag=0}], launch_source_type =  launcherRecentTask, launch_source_traceid =  
-12-23 21:23:02.344  2327  2369 I statsd  : An anomaly (119840000001) (100198)0x10000->com.belma3qoul.pos[S] (100198)0x20000->10503[I]  has occurred! 
-Informing subscribers.
-12-23 21:23:02.345  7812 16936 I midasd  : app forground called:com.belma3qoul.pos
-12-23 21:23:02.340 30721 30761 W Battery : AppSwitchDetectorV2: OnAppSwitchObserver: com.belma3qoul.pos.MainActivity lastReg=1798052889607
-12-23 21:23:02.345 30721 30761 I Athena  : AthenaDynamicReceiver: pre_app:com.android.launcher, next_app:com.belma3qoul.pos(10503|9817)
-12-23 21:23:02.345  2518  2518 W android.hardware.power.stats-impl.oplus: PruneException: Unknown binder exception (2) pruned into EX_TRANSACTION_FAILED
-12-23 21:23:02.346  6279  6479 I DRS_LOG_DRS_SC_Collect_Trigger[37]: AppSwitch onAppEnter target=com.belma3qoul.pos, from=com.android.launcher (delay 
-2000ms)
-12-23 21:23:02.347  2486 25004 I gsl     : gsl_send_spf_cmd:225 sending pkt opcode 0x1001007 token 0x13f85000
-12-23 21:23:02.347  9817  9817 I SurfaceControl:  setExtendedRangeBrightness 
-sc=Surface(name=VRI-com.belma3qoul.pos/com.belma3qoul.pos.MainActivity#33448)/@0x177adb9,currentBufferRatio=1.0,desiredRatio=1.0
-12-23 21:23:02.347  2486 25004 I gsl     : gsl_send_spf_cmd:285 rcvd pkt token : 0x13f85000
-12-23 21:23:02.347 31901 32570 I DRS_LOG_DRS_SC_Collect_Trigger[70]: AppSwitch onAppEnter target=com.belma3qoul.pos, from=com.android.launcher (delay 
-2000ms)
-12-23 21:23:02.347 22205 30606 D SceneSDK.1.0.4-SNAPSHOT.22205.DeepThinkerAppSwitchAbility: onAppSwitchEvent: AppSwitchEvent(timeStamp=1798057382347, 
-eventType=1, targetName=com.belma3qoul.pos, firstStart=false, multiApp=false, windowMode=1, resumingPackageName=, resumingActivityName=, 
-isResumingMultiApp=false, isResumingFirstStart=false)
-12-23 21:23:02.347 22205 30606 I ContextAware_AppRecommendAdapter: fenceCallbackForAlg receive app recommend from AppSwitchEvent(eventId=1, 
-switchInfo=AppSwitchInfo(targetName=com.belma3qoul.pos, firstStart=false, multiApp=false, windowMode=1, resumingPackageName=, resumingActivityName=, 
-isResumingFirstStart=false, isResumingMultiApp=false))
-12-23 21:23:02.348 22205 28081 D SceneSDK.1.0.4-SNAPSHOT.22205.DeepThinkerAppSwitchAbility: onAppSwitchEvent: AppSwitchEvent(timeStamp=1798057382347, 
-eventType=1, targetName=com.belma3qoul.pos, firstStart=false, multiApp=false, windowMode=1, resumingPackageName=, resumingActivityName=, 
-isResumingMultiApp=false, isResumingFirstStart=false)
-12-23 21:23:02.348 22205 28081 I metis_v2_AppSwitchDataCollector: AppEnterEvent =  com.belma3qoul.pos, windowMode = 1,firstStart = false
-12-23 21:23:02.348 22205 28081 W metis_v2_AppSwitchDataCollector: fenceKey = com.oplus.metis:TOP_APPLICATION, getExits = [], getEnters = [] packageName 
-= com.belma3qoul.pos
-12-23 21:23:02.350 22205 28081 I metis_v2_AppSwitchDataCollector: write userId=0 pkg=com.belma3qoul.pos enterOrExit=1 multiApp=false
-12-23 21:23:02.356  9817  9899 D VRI[MainActivity]: Received frameCommittedCallback lastAttemptedDrawFrameNum=1 didProduceBuffer=true syncBuffer=false
-12-23 21:23:02.356  9817  9817 I DynamicFramerate [BackgroundVsyncManager]: updateSkipDoFrameState: mIsInDoFrameSkipState from true to false
-12-23 21:23:02.358  4333  4679 D SurfaceComposerClient: Transaction::apply InputWindowCommands.focusRequests timestamp=120786150106631, 
-windowName=e9804a5 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity
-12-23 21:23:02.359  4333  4561 I WindowManager: Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} state from DRAW_PENDING to 
-COMMIT_DRAW_PENDING; reason: finishDrawingLocked
-12-23 21:23:02.360  4333  4679 I WindowManager: Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} state from COMMIT_DRAW_PENDING to 
-READY_TO_SHOW; reason: commitFinishDrawingLocked
-12-23 21:23:02.360  4333  4679 D ActivityTaskManager: Clearing startingData for activity=ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity 
-t22665} mStartingData=null mStartingSurface=null
-12-23 21:23:02.360  4333  6898 I OPM-IO  : com.belma3qoul.pos hotStart activityFinish 1
-12-23 21:23:02.371  2650  2650 D SurfaceFlinger: latchBuffer notifyFrameDrawState... sequence=33448 ownerApp=com.belma3qoul.pos 
-name=VRI-com.belma3qoul.pos/com.belma3qoul.pos.MainActivity#33448
-12-23 21:23:02.373  2650  5236 D SurfaceFlinger: updateWinowInfo=1, setFocusedWindow timestamp=120786150106631, windowName=e9804a5 
-com.belma3qoul.pos/com.belma3qoul.pos.MainActivity
-12-23 21:23:02.373  4333  7266 I InputDispatcher: NFW_setFocusedWindow, e9804a5 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity on display 0, same as 
-the previous:0
-12-23 21:23:02.376  4333  4679 I Quality : LaunchTime2.0: com.belma3qoul.pos/.MainActivity 3 53 com.android.launcher -1 -1
-12-23 21:23:02.376  4333  4679 D QuickBackInputPolicy: setAppLaunchEndTime update timePair=Pair{ActivityRecord{109422758 u0 
-com.belma3qoul.pos/.MainActivity t22665} 120786183}
-12-23 21:23:02.377  4333  4679 I WindowManager: Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} state from READY_TO_SHOW to 
-HAS_DRAWN; reason: performShowLocked
-12-23 21:23:02.377  2327  2369 I statsd  : An anomaly (104840000001) (48)0x10000->10503[I] (48)0x20000->com.belma3qoul.pos[S] (48)0x30000->2[I]  has 
-occurred! Informing subscribers.
-12-23 21:23:02.399  2628  4102 D AudioPolicyEffects: releaseOutputSessionEffects: no output processing was attached to this stream
-12-23 21:23:02.399  2628  4102 D AudioPolicyInterfaceImpl: mSessionLatestHandleList removeItem on session 30729, port = 4437
-12-23 21:23:02.399  2628  4102 D APM_AudioPolicyManager: stopOutput() output 29, stream 3, session 30729
-12-23 21:23:02.399  2628  4120 D AudioFlinger_PlaybackThreadExtImpl: notifyAudioTrackRemove event:atlas_event_audio_track_distroy info:pid:17714,sessionI
-d:30729,streamType:3,sampleRate:48000,flags:8,isOffloadThread:0,deviceTypes:2,hasFastMixer:0,isSpatialized:0,stopvl:1.000,stopvr:1.000,metaAudioScene:0,w
-indow_rendering:0,mss_mode:0,mss_ratio_vocal:0,mss_ratio_other:0,volumeswitch:0,trackvolumepkg:com.google.android.youtube,fss_effect_on:0
-12-23 21:23:02.400  2628  4102 E AudioPolicyInterfaceImpl: checkSessionHasActiveClient mSessionLatestHandleList has no port for session = 30729
-12-23 21:23:02.401  2327  2369 I statsd  : An anomaly (2003000009) (100241)0x10000->0[I]  has occurred! Informing subscribers.
-12-23 21:23:02.401  2327  2369 I statsd  : An anomaly (2003000009) (100241)0x10000->0[I]  has occurred! Informing subscribers.
-12-23 21:23:02.401  2327 20617 I libincident: IncidentReportExtsion done
-12-23 21:23:02.401  2327 20618 I libincident: IncidentReportExtsion done
-12-23 21:23:02.401 10937 10993 I OCenterLog: OCenterManagerServer: reportIncident start, report=Incident(2003, 1 headers), privacy: 200 receiver pkg: 
-com.oplus.obrain receiver cls: com.oplus.ocenter.module.IncidentReceiver
-12-23 21:23:02.401  7816  9881 I OplusAtlasAudioDataRecorder:  stopPid:17714 stopSession:30729 containsKey:false mAllVolumpMap size:0 packageName: null 
-window_rendering: 0 mReduceVolumeMap size: 1 stopvl: 1.0 stopvr: 1.0 volumeswitch: 0
-12-23 21:23:02.401 10937 10993 I OCenterLog: OCenterManagerServer: reportIncident start, report=Incident(2003, 1 headers), privacy: 200 receiver pkg: 
-com.oplus.obrain receiver cls: com.oplus.ocenter.module.IncidentReceiver
-12-23 21:23:02.403  4333  4678 I AccessibilityWindowManager: mDisplayId=0, topFocusedDisplayId=0, currentUserId=0, visibleBgUsers=null
-12-23 21:23:02.403  4333  4678 I AccessibilityWindowManager: 1 windows changed: [{displayId=0, title=null}]
-12-23 21:23:02.407  4333  8648 I InputDispatcher: updateFocusedWindow, e9804a5 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity on display 0, reason: 
-Window became focusable. Previous reason: NOT_VISIBLE, result:   FocusedWindows:
-12-23 21:23:02.407  4333  8648 I InputDispatcher:     displayId=0, name='e9804a5 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity'
-12-23 21:23:02.410  4333  5272 D WindowManager: hasInputMethodClientFocus test: ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity 
-t22665}Display: 0
-12-23 21:23:02.410  4333  5272 D InputMethodManagerService: isSecurity: attribute.packageName = com.belma3qoul.pos mCurMethodId = 
-com.ziipin.softkeyboard.dz/com.ziipin.ime.SoftKeyboard isSecurity = false ( enable = true needShow = false inBlackList = false isExist = true )
-12-23 21:23:02.421  4333  4561 D ActivityTaskManager: after skip size:20,pre-Filtered:[com.zhiliaoapp.musically 22575, com.belma3qoul.pos 22665, 
-com.android.vending 22660, com.facebook.orca 22593, com.google.android.apps.translate 22664, com.coloros.filemanager 22662, com.android.settings 22572, 
-org.telegram.messenger 22589, com.facebook.katana 22584, com.truecaller 22581, com.google.android.dialer 22642, com.ziipin.softkeyboard.dz 22620, 
-com.facebook.pages.app 22661, com.anthropic.claude 22595, com.oplus.camera 22666, com.openai.chatgpt 22654, com.android.settings 22605, 
-com.google.chromeremotedesktop 22594, com.facebook.aura 22615, com.android.chrome 22656]
-12-23 21:23:02.425  7024 10032 D OsListenerWrapper: onUidObserverChanged: state:2 uid:10503 pid:-1 pkgName:com.belma3qoul.pos disabled:false
-12-23 21:23:02.449  7024  9939 D GameLatencyProbeMgr: syncForegroundGameUids skip, mBattleUid=-1, mInBatte=false
-12-23 21:23:02.450  7024  8993 D fastRecovery: preAction scene sync: appType=shortVideo, pkg=, loc=basement, move=*
-12-23 21:23:02.452  7024  8993 I fastrecovery: trace refreshAndDispatchPreAction rule=common, dispatchPkg=
-12-23 21:23:02.456  7024  8993 D fastrecovery: same rule name, effective config unchanged, skip refresh: common
-12-23 21:23:02.571  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[577.95, 356.48, 277.10, 
-704.32],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19746
-12-23 21:23:02.571  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[537.49, 331.02, 259.62, 
-654.01],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19746
-12-23 21:23:02.571  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[572.17, 370.63, 299.56, 
-698.40],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19746
-12-23 21:23:02.571  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[569.28, 345.16, 274.60, 
-692.48],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19746
-12-23 21:23:02.571  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[534.60, 325.36, 252.13, 
-654.01],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85282
-12-23 21:23:02.835  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7316.81, 2990.48, 1470.36, 
-10964.32],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19747
-12-23 21:23:02.835  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7380.39, 3004.63, 1485.34, 
-11029.43],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19747
-12-23 21:23:02.835  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7406.39, 3049.90, 1517.79, 
-11076.78],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19747
-12-23 21:23:02.835  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7351.49, 2982.00, 1465.37, 
-11002.80],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19747
-12-23 21:23:02.835  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7383.28, 3013.12, 1490.33, 
-11038.31],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85283
-12-23 21:23:02.835  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:217, high_pwm_light:lux 56.0,cct 2550.9,brl/algo/ir 1611.0/2.0/42.3,pwm/dc 
-0.0/0.0,rgbc 7383.275879/3013.117432/1490.332275/11038.307617,ts 165414863978988,cnt 3011,flag 85283
-12-23 21:23:02.841  4333  7266 I StatusBarManagerService: disableLocked, what:0, pkg:com.android.launcher userId: 0 token:android.os.BinderProxy@fad4562 
-net1:0 net2:0
-12-23 21:23:02.849  4333  7266 D WindowManager: NFW_setClientVisible:WallpaperWindowToken{1fc2577 showWhenLocked=true} clientVisible:false
-12-23 21:23:02.849  4333  7266 I OplusAppSwitchManagerService:  handleAppVisible , r = ActivityRecord{109422758 u0 com.belma3qoul.pos/.MainActivity 
-t22665}
-12-23 21:23:02.849  7980  7980 D Colorful_ColorfulWallpaperEngine_3: onVisibilityChanged [visible:false, flag:3, 
-wallpaperEventMessage:WallpaperEventMessage(flag=3, wallpaperEngineFlag=3, wallpaperEngineChangeFlag=3, wallpaperEngineFlagArray=[3], 
-renderFlagArray=[3], isExceptionFlag=false, description=, surfaceHolder=android.service.wallpaper.WallpaperService$Engine$1@5c98f81, width=1272, 
-height=2800, visible=true, currentScene=-1, isFoldDevice=false, isFoldSmallScreen=true)]
-12-23 21:23:02.851  4333  4678 D WindowManager: NFW_findFocusedWindowIfNeeded:Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} 
-mCurrentFocus:Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity}
-12-23 21:23:02.863  4333  7266 D WindowManager: NFW_findFocusedWindowIfNeeded:Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity} 
-mCurrentFocus:Window{e9804a5 u0 com.belma3qoul.pos/com.belma3qoul.pos.MainActivity}
-12-23 21:23:02.864  2643  2742 I GpuWorkeBPF: [GpuWorkReport] 10s | system:47.5% | 10108:com.heytap.colorfulengine:0.2% | 
-10177:com.coloros.assistantscreen:0.0% | 10222:com.oplus.blur:0.3% | 10230:com.android.launcher:28.7% | 10241:com.android.systemui:1.5% | 
-10385:com.google.android.youtube:21.1% | 10503:com.belma3qoul.pos:0.6%
-12-23 21:23:02.865 17592 17592 I DynamicFramerate [BackgroundVsyncManager]: updateSkipDoFrameState: mIsInDoFrameSkipState from false to true
-12-23 21:23:02.871  4333 28547 I OStatsManager_Calc: add screen power pkgName = com.belma3qoul.pos, uid = 10503, power = 107.70084999874234, is Fg = 
-true, fore count = 1, fore size = 2, mScale = 1.0
-12-23 21:23:02.871  4333 28547 I OStatsManager_OplusBatteryStatsManager: notePkgBackground [com.belma3qoul.pos10503], uid = 10230, pid = 6569, pkgName = 
-com.android.launcher
-12-23 21:23:02.949  7024  9939 I NotificationCenter: disconnectScoreCentersSync: unregistered from AppScoreCenter
-12-23 21:23:02.949  7024  9939 I NotificationCenter: disconnectScoreCentersSync: unregistered from LinkScoreCenter
-12-23 21:23:02.949  7024  9939 I NotificationCenter: disconnectScoreCentersSync: done
-12-23 21:23:02.951  3031  3150 E QmiVsClient: sendAsyncRequest QMI_VS_SET_QOS_CONFIG_REQ_MSG_V01 ret 0
-12-23 21:23:03.099  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7469.97, 3069.70, 1537.76, 
-11150.76],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19748
-12-23 21:23:03.099  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7495.98, 3066.87, 1537.76, 
-11162.60],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19748
-12-23 21:23:03.099  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7443.96, 3035.75, 1500.32, 
-11109.33],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19748
-12-23 21:23:03.099  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7458.41, 3055.56, 1515.30, 
-11150.76],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :19748
-12-23 21:23:03.099  2468 14035 I sensors-hal: handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7524.87, 3103.65, 1570.22, 
-11215.87],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :85284
-12-23 21:23:03.164  7024 10032 D ActivityAdapter: notifyActivityQuery: [com.belma3qoul.pos; com.belma3qoul.pos.MainActivity; 1; COMMON; 10503; 0; 
-0;false]
-12-23 21:23:03.164  7024 10032 D OPlusFrontAppManager: useAdapterResult, 
-pkg=com.belma3qoul.pos,activity=com.belma3qoul.pos.MainActivity,result=true,otherWayAppSense=COMMON
-12-23 21:23:03.164  7024 10032 D OPlusFrontAppManager: decide -->> [com.belma3qoul.pos; com.belma3qoul.pos.MainActivity; 1; COMMON; 10503; 0; 0;false]
-12-23 21:23:03.164  7024 10032 D ConferenceScene: pkg:com.belma3qoul.pos, activity:com.belma3qoul.pos.MainActivity, appSense:COMMON
-12-23 21:23:03.164  7024 10032 D CommonScene: handleActivityChanged pkg:com.belma3qoul.pos activity:com.belma3qoul.pos.MainActivity isFront:true
-12-23 21:23:03.164  7024  7024 D FrontAppsEvent: onAppSceneUpdate, 
-infoList:[{pkgName:com.belma3qoul.pos,activityName:,winMode:1,isStuck:false,event:COMMON,type:0,subEvent:0,pid:9817,uid:10503, hostPkgName:}]
-12-23 21:23:03.164  7024  7024 D AtomGameLatencyInfo: front app: com.belma3qoul.pos
-12-23 21:23:03.164  7024  9062 D EstManager: onAppSceneChanged, pkgName:com.belma3qoul.pos, type:0,event:0
-12-23 21:23:03.164  7024  7675 D NAS-DataSceneEvent: updateAppSenseChange 
-[{pkgName:com.belma3qoul.pos,activityName:,winMode:1,isStuck:false,event:COMMON,type:0,subEvent:0,pid:9817,uid:10503, hostPkgName:}]
-12-23 21:23:03.164  7024  7024 D SceneService: notifyAppSceneChanged original mode:{live:0,video:0,voice call:0,video call:0,live 
-host:0,game:0,meeting:0,news:0,file transfer:0,scan qr 
-code:0},appInfoUnit:[{pkgName:com.belma3qoul.pos,activityName:,winMode:1,isStuck:false,event:COMMON,type:0,subEvent:0,pid:9817,uid:10503, hostPkgName:}]
-12-23 21:23:03.164  7024  7024 D MultiFrontAppEvent: onAppSceneUpdate, 
-infoList:[{pkgName:com.belma3qoul.pos,activityName:,winMode:1,isStuck:false,event:COMMON,type:0,subEvent:0,pid:9817,uid:10503, hostPkgName:}]
-12-23 21:23:03.164  7024  7024 D AtomHighLoadSenseInfo: handleAppSenseChanged 
-appInfoUnit:{pkgName:com.belma3qoul.pos,activityName:,winMode:1,isStuck:false,event:COMMON,type:0,subEvent:0,pid:9817,uid:10503, hostPkgName:}
-12-23 21:23:03.164  7024  8955 D CellMap/GameLatencyMapService: handleAppSceneChange: 
-[{pkgName:com.belma3qoul.pos,activityName:,winMode:1,isStuck:false,event:COMMON,type:0,subEvent:0,pid:9817,uid:10503, hostPkgName:}]
-12-23 21:23:03.164  7024  8394 D NhsAppSenseListener: new event: event=0, state=1, pkg=com.belma3qoul.pos, type=0, subEvent=0
-12-23 21:23:03.164  7024  7024 D AtomFrontAppInfo: front app changed: com.belma3qoul.pos
-12-23 21:23:03.164  7024  7675 D NAS-DataSceneEvent: new event: event=0, state=1, pkg=com.belma3qoul.pos, type=0, subEvent=0
-12-23 21:23:03.164  7024 10032 D AppSenseService: notifySenseEvent: 
-{pkgName:com.belma3qoul.pos,activityName:com.belma3qoul.pos.MainActivity,winMode:1,isStuck:false,event:COMMON,type:0,subEvent:0,pid:9817,uid:10503, 
-hostPkgName:},
-12-23 21:23:03.165  4333  4333 D AppSenseClient: handleSenseEvent appInfoUnits: 
-{pkgName:com.belma3qoul.pos,activityName:com.belma3qoul.pos.MainActivity,winMode:1,isStuck:false,event:COMMON,type:0,subEvent:0,pid:9817,uid:10503, 
-hostPkgName:},
-12-23 21:23:03.165  6774  7144 D AppSenseClient: handleSenseEvent appInfoUnits: 
-{pkgName:com.belma3qoul.pos,activityName:com.belma3qoul.pos.MainActivity,winMode:1,isStuck:false,event:COMMON,type:0,subEvent:0,pid:9817,uid:10503, 
-hostPkgName:},
-12-23 21:23:03.166  7024  8955 D CellMap/AppMonitor: queryTopApp fallback: com.belma3qoul.pos
-12-23 21:23:03.166  7024  8955 D CellMap/QoeMapService: handleAppSceneChange: 
-[{pkgName:com.belma3qoul.pos,activityName:,winMode:1,isStuck:false,event:COMMON,type:0,subEvent:0,pid:9817,uid:10503, hostPkgName:}]
-12-23 21:23:03.178  4333  6352 E SettingsTelemetryUtils: PEAK_REFRESH_RATE value is null
-12-23 21:23:03.219  2486  4119 D PAL: StreamPCM: stop: 769: Enter. session handle - 0xb400007407309900K mStreamAttr->direction - 1 state 3
-12-23 21:23:03.219  2486  4119 D PAL: SessionAlsaPcm: stop: 1531: Enter
-12-23 21:23:03.219  2486  4119 I gsl     : gsl_send_spf_cmd:225 sending pkt opcode 0x1001003 token 0x13f86000
-12-23 21:23:03.223  2486  4119 I gsl     : gsl_send_spf_cmd:285 rcvd pkt token : 0x13f86000
-12-23 21:23:03.223  2486  4119 I AGM: session: session_obj_get_tag_with_module_info: 2062 : aif_id=16 , session mode=0
-12-23 21:23:03.223  2486  4119 I PAL: SessionAlsaUtils: getModuleInstanceId: 1133: tag_id 0xc000010b, MIID is 0x44f5
-12-23 21:23:03.223  2486  4119 I AGM: session: session_obj_get_tag_with_module_info: 2062 : aif_id=16 , session mode=0
-12-23 21:23:03.223  2486  4119 I PAL: SessionAlsaUtils: getModuleInstanceId: 1133: tag_id 0xc0000006, MIID is 0x4019
-12-23 21:23:03.224  2486  4119 D PAL: SessionAlsaPcm: stop: 1625: Exit status: 0
-12-23 21:23:03.224  2486  4119 I gsl     : gsl_send_spf_cmd:225 sending pkt opcode 0x1001007 token 0x13f87000
-12-23 21:23:03.224  2486  4119 I gsl     : gsl_send_spf_cmd:285 rcvd pkt token : 0x13f87000
-12-23 21:23:03.224  2486  4119 I gsl     : gsl_send_spf_cmd:225 sending pkt opcode 0x1001003 token 0x13f88000
-12-23 21:23:03.225  2486  4119 I gsl     : gsl_send_spf_cmd:285 rcvd pkt token : 0x13f88000
-12-23 21:23:03.225  2486  4119 I AGM: API: agm_session_aif_connect: 670 disconnecting aifid:17 with session id=121
-12-23 21:23:03.225  2486  4119 I gsl     : gsl_send_spf_cmd:225 sending pkt opcode 0x1001004 token 0x13f89000
-12-23 21:23:03.226  2486  4119 I gsl     : gsl_send_spf_cmd:285 rcvd pkt token : 0x13f89000
-12-23 21:23:03.226  2486  4119 I AgmIpc::Server: removeSessionHandle removing handle b4000074098b0b80 for session 121
-12-23 21:23:03.226  2486  4119 D AGM: session: session_close: 1478 enter
-12-23 21:23:03.226  2486  4119 D AGM: session: session_close: 1530 exit, ret 0
-12-23 21:23:03.226  2486  4119 I AGM: oplus_agm_fb: clearOpenedSessions: 81 i = 1, clear session_id = 121
-12-23 21:23:03.227  2486  4119 D PAL: StreamPCM: close: 338: Enter. session handle - 0xb400007407309900K device count - 1 state 6
-12-23 21:23:03.227  2486  4119 D PAL: SessionAlsaPcm: close: 1642: Enter
-12-23 21:23:03.227  2486  4119 D PAL: SessionAlsaPcm: close: 1717: backendname MI2S-LPAIF-RX-SECONDARY
-12-23 21:23:03.227  2486  4119 D PAL: SessionAlsaPcm: close: 1726: Rx dev not active
+--------- beginning of main
+12-23 21:42:02.340 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:02.340 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:02.340 D/SensorFeature( 3035): write 39 bytes:166553576672808,166554512551922,23497,0
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7723.24, 3189.30, 1635.52, 11455.39],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23497
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7645.20, 3138.36, 1588.08, 11375.47],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23497
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7648.09, 3135.53, 1588.08, 11378.43],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23497
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7682.78, 3166.66, 1598.06, 11443.55],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23497
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7674.11, 3172.32, 1628.03, 11393.23],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89033
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:217, high_pwm_light:lux 62.2,cct 2562.8,brl/algo/ir 1611.0/2.0/47.7,pwm/dc 0.0/0.0,rgbc 7674.106934/3172.321533/1628.026733/11393.226562,ts 166554486821783,cnt 21372,flag 89033
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7723.24, 3189.30, 1635.52, 11455.39],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23497
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7645.20, 3138.36, 1588.08, 11375.47],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23497
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7648.09, 3135.53, 1588.08, 11378.43],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23497
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21370)(cct, lux, ir)[2562.76, 62.20, 47.692657] (r, g, b, c)[7648.09, 3135.53, 1588.08, 11378.43]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23497
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7682.78, 3166.66, 1598.06, 11443.55],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23497
+12-23 21:42:02.507 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7674.11, 3172.32, 1628.03, 11393.23],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89033
+12-23 21:42:02.631 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:02.631 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:02.631 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:02.631 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:02.631 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:02.631 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:02.632 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:02.632 D/SensorFeature( 3035): write 39 bytes:166553576672808,166554803760932,23498,0
+12-23 21:42:02.640 W/OPLUS_LOG_LOAD( 7024): ==LOGS PROG INFO, prog(com.oplus.subsys) ==
+12-23 21:42:02.640 D/ModemStuckAnalyse( 7024): doExecute: rtt 5000 ul loss 80 dl loss 80
+12-23 21:42:02.640 D/LinkScorer( 7024): CeLinkQoe score=100 slot=0 mos=5 rat=4 rsrp=-85 snr=5 connState=0
+12-23 21:42:02.772 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7662.55, 3152.51, 1600.56, 11419.87],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23498
+12-23 21:42:02.772 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7636.53, 3124.21, 1575.59, 11351.79],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23498
+12-23 21:42:02.772 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7729.03, 3194.96, 1638.01, 11479.07],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23498
+12-23 21:42:02.772 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7659.66, 3149.68, 1600.56, 11416.91],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23498
+12-23 21:42:02.772 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7630.75, 3138.36, 1588.08, 11354.75],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89034
+12-23 21:42:02.772 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7662.55, 3152.51, 1600.56, 11419.87],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23498
+12-23 21:42:02.773 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7636.53, 3124.21, 1575.59, 11351.79],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23498
+12-23 21:42:02.773 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7729.03, 3194.96, 1638.01, 11479.07],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23498
+12-23 21:42:02.773 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21375)(cct, lux, ir)[2586.82, 62.40, 45.378105] (r, g, b, c)[7729.03, 3194.96, 1638.01, 11479.07]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23498
+12-23 21:42:02.773 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7659.66, 3149.68, 1600.56, 11416.91],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23498
+12-23 21:42:02.773 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7630.75, 3138.36, 1588.08, 11354.75],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89034
+12-23 21:42:02.773 W/OPLUS_LOG_LOAD( 4333): ==LOGS PROG INFO, prog(system_server) ==
+12-23 21:42:02.773 D/FusionLightNextGen( 4333): process end reported = 1, mode: 0, cnt: 5495, lux 0.0, cct 5300.0, r/g/b/c: 7630.8/3138.4/1588.1/11354.7, R/G/B: 234.0/180.0/98.0, bri 1611.0, match 1.00, ir 0.000000, conf 2.0, ts 166554784481054
+12-23 21:42:02.922 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:02.922 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:02.922 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:02.922 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:02.922 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:02.922 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:02.923 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:02.923 D/SensorFeature( 3035): write 39 bytes:166553576672808,166555095123224,23499,0
+12-23 21:42:02.930 I/sensors-hal( 2468): handle_sns_client_event:296, accel_sample: 0: ts=166554993611367 ns; value = [-0.264407, 0.716650, 9.800404], status=3
+12-23 21:42:03.037 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7703.01, 3172.32, 1615.54, 11452.43],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23499
+12-23 21:42:03.037 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7659.66, 3158.17, 1618.04, 11396.19],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23499
+12-23 21:42:03.037 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7659.66, 3141.19, 1598.06, 11405.07],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23499
+12-23 21:42:03.037 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7688.56, 3169.49, 1598.06, 11443.55],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23499
+12-23 21:42:03.037 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7645.20, 3135.53, 1590.57, 11360.67],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89035
+12-23 21:42:03.037 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:217, high_pwm_light:lux 62.5,cct 2584.4,brl/algo/ir 1611.0/2.0/46.8,pwm/dc 0.0/0.0,rgbc 7645.203125/3135.532715/1590.572021/11360.666016,ts 166555066100638,cnt 21382,flag 89035
+12-23 21:42:03.038 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7703.01, 3172.32, 1615.54, 11452.43],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23499
+12-23 21:42:03.038 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7659.66, 3158.17, 1618.04, 11396.19],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23499
+12-23 21:42:03.038 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7659.66, 3141.19, 1598.06, 11405.07],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23499
+12-23 21:42:03.038 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21380)(cct, lux, ir)[2584.44, 62.52, 46.794983] (r, g, b, c)[7659.66, 3141.19, 1598.06, 11405.07]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23499
+12-23 21:42:03.038 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7688.56, 3169.49, 1598.06, 11443.55],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23499
+12-23 21:42:03.038 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7645.20, 3135.53, 1590.57, 11360.67],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89035
+12-23 21:42:03.041 E/PERFHAL-PERFCTRL( 2500): PERFHAL-PERFCTRL: chk_core_online_poll_loop() 752: poll() has timed out for /sys/kernel/msm_performance/events/cpu_hotplug
+12-23 21:42:03.041 E/PERFHAL-PERFCTRL( 2500): PERFHAL-PERFCTRL: chk_core_online_poll_loop() 747: Block on poll()
+12-23 21:42:03.084 I/GpuWorkeBPF( 2643): [GpuWorkReport] 10s | system:38.0% | 10241:com.android.systemui:62.0%
+12-23 21:42:03.128 E/PERF-QAPE_COLLECTOR( 2500): PERF-QAPE_COLLECTOR: collectGPUStats() 59: Gathered mGpuUsage size 60
+12-23 21:42:03.131 I/sensors-hal( 2468): handle_sns_std_sensor_event:115, oplus rgb_rear sample: (cct, lux, ir, x, y)[5500, 0, 1000, 331, 347]
+12-23 21:42:03.132 I/sensors-hal( 2468): handle_sns_std_sensor_event:117, oplus rgb_rear sample: (r, g, b, c w)[0, 0, 0, 1, 0]
+12-23 21:42:03.134 D/QmiClient( 3031): qmiServiceEventCallback recv msg id 1099
+12-23 21:42:03.135 D/QmiClient( 3031): enter -mServiceType 4 onQmiServiceEventCallback msgId 1099
+12-23 21:42:03.135 D/QmiClient( 3031): onQmiServiceEventCallback - enter. msgId=1099
+12-23 21:42:03.135 D/QmiVsClientEvent( 3031): QosPeriodReportInd MSG IND data_len 2052
+12-23 21:42:03.135 D/QmiVsClientEvent( 3031): qmiVsClientNotifyQosPeriodReportIndEvent - RADIO_EVENT_QOS_PERIOD_REPORT_NOTIFY_IND
+12-23 21:42:03.135 D/VsProxy_0( 3031): handleMessage msg is 2420
+12-23 21:42:03.135 D/VsProxy_0( 3031): handleQosPeriodReportInd for instance 0 data_len 165
+12-23 21:42:03.136 D/SubsysRadioIndication[0]( 7024): radioQosPeriodReportInd result [8, -80, -17, -114, -91, 10, 18, 6, 80, -1, -1, -1, -1, 15, 26, 0, 34, 16, 24, 1, 32, 1, 40, -1, 1, 48, -1, 1, 88, -1, 1, 96, -1, 1, 58, 30, 24, -108, 2, 32, -16, 3, 40, -85, -1, -1, -1, -1, -1, -1, -1, -1, 1, 48, -11, -1, -1, -1, -1, -1, -1, -1, -1, 1, 56, 4, 66, 21, 16, 4, 24, 1, 34, 15, 8, -108, 2, 16, -16, 3, 24, 1, 32, 15, 40, -121, -120, -117, 48, 90, 0, 98, 2, 16, 3, 106, 66, 32, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 40, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 48, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 56, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 64, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 72, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 122, 0]
+12-23 21:42:03.137 D/RadioAtomTracker( 7024): parseQosPeriodData ModemQos:CellularQosInfo2{ModemTs=2762192816, 4G, 276/496, EndcState=1, Band=1, DLBW=15, Rsrp=-85, Rsrq=-11, Snr=4, Rssi=0, SvcStatus=3, ULPDCPNumDataPdu=0, ULPDCPNumDropPdu=0, ULPDCPTput=0, ULRLCNumDataPdu=0, ULRLCNumRetxPdu=0, ULGrant=0, ULBSR=0, ULBler=0, RlcUlTxDelay=-1, RlcUlRetxDelay=-1, RlcUlAckDelay=-1, RlcUlTotalDelay=-1, PdcpBufAvg=-1, PdcpBufMax=-1, PdcpBufPkt=-1, PdcpDiscardBytes=0, DLPDCPNumDataPdu=0, DLPDCPTput=0, DLRLCNumDataPdu=0, DLRLCNumRetxPdu=0, DLRLCNumDropPdu=0, DLMACPaddingBytes=0, DLPdcpNumMissToUppPdu=0, DLBler=0, RlfCount=0, CellChangeCount=0, IsRedirectionOccur=0, IsDualSimConflict=0, Latency=0, Sub1RrcState=1, Sub2RrcState=1, PreemptionStatus=255, IsC2kPreemption=255, Procedure0=0, Procedure1=0, Priority0=0, Priority1=0, GeminiState0=255, GeminiState1=255, RachCount=0, CalcPower=0, Mtpl=0, PathLoss=0, CellLoad=0}
+12-23 21:42:03.214 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:03.214 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:03.214 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:03.214 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:03.214 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:03.214 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:03.215 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:03.215 D/SensorFeature( 3035): write 39 bytes:166553576672808,166555386834161,23500,0
+12-23 21:42:03.215 I/sensors-hal( 2468): get_display_brightness:854, light_iface: set screenshot_info [166553576672808,166555386834161,23500,0]
+12-23 21:42:03.301 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7677.00, 3146.85, 1600.56, 11416.91],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23500
+12-23 21:42:03.301 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7633.64, 3127.04, 1578.09, 11351.79],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23500
+12-23 21:42:03.301 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7685.67, 3161.00, 1605.55, 11431.71],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23500
+12-23 21:42:03.301 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7700.12, 3186.47, 1638.01, 11440.59],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23500
+12-23 21:42:03.301 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7648.09, 3129.87, 1590.57, 11390.27],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89036
+12-23 21:42:03.302 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7677.00, 3146.85, 1600.56, 11416.91],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23500
+12-23 21:42:03.302 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7633.64, 3127.04, 1578.09, 11351.79],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23500
+12-23 21:42:03.302 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7685.67, 3161.00, 1605.55, 11431.71],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23500
+12-23 21:42:03.302 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21385)(cct, lux, ir)[2570.08, 62.33, 46.010696] (r, g, b, c)[7685.67, 3161.00, 1605.55, 11431.71]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23500
+12-23 21:42:03.302 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7700.12, 3186.47, 1638.01, 11440.59],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23500
+12-23 21:42:03.302 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7648.09, 3129.87, 1590.57, 11390.27],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89036
+12-23 21:42:03.506 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:03.506 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:03.506 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:03.506 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:03.506 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:03.506 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:03.506 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:03.506 D/SensorFeature( 3035): write 39 bytes:166553576672808,166555678273432,23501,0
+12-23 21:42:03.523 D/vendor.oplus.hardware.charger-V12-service( 2556): gmtime: 2026-12-23-21-42-03
+12-23 21:42:03.524 I/DRS_LOG_ChinaTimeWindowPolicy[48]( 6279): [DEFAULT] time=21:42, window=BASELINE, base=5m, scale=1,00, result=5m
+12-23 21:42:03.524 I/DRS_LOG_ThreadTimer[48]( 6279): PSEUDO triggered, next=5m, base=5m, config:5min,effective=5m,screen=ON, policy=ChinaTimeWindow(baseline 1.0x)
+12-23 21:42:03.528 I/DRS_LOG_UploadPipelineV2[48]( 6279): triggerPseudo() called, gate=UploadGateFacade{
+12-23 21:42:03.528 I/DRS_LOG_UploadPipelineV2[48]( 6279):   BusinessRuleGate{mode=DRS, isWifi=false, isDomestic=true, inNoBreakWindow=false, salesRestrictionReleased=true, ctaUeAllowed=true}
+12-23 21:42:03.528 I/DRS_LOG_UploadPipelineV2[48]( 6279):   NetworkGate{networkReady=true, isWifi=false}
+12-23 21:42:03.528 I/DRS_LOG_UploadPipelineV2[48]( 6279):   PerformanceGate{level=LOW, levelSkipBattery=LOW, details=Battery=[LOW, charging=true, percent=92, enabled=true], Osense=[LOW, cpu=0(UNKNOWN), load=-1, thermal=1(L1(~33C)), temp=32]}
+12-23 21:42:03.528 I/DRS_LOG_UploadPipelineV2[48]( 6279):   EnvRecoveryDetector: EnvRecoveryDetector{standalone=false, state=IDLE, snapshot=EnvSnapshot{net=true, normalOk=true, rtOk=true}, lastNormalOk=true, lastRtOk=true}
+12-23 21:42:03.528 I/DRS_LOG_UploadPipelineV2[48]( 6279):   envRecoveryListeners: 1
+12-23 21:42:03.528 I/DRS_LOG_UploadPipelineV2[48]( 6279): }
+12-23 21:42:03.528 I/DRS_LOG_GateStateManager[48]( 6279): resetCompensationBudget[Pseudo]: budget=2
+12-23 21:42:03.529 I/DRS_LOG_ChannelTaskRunner[48]( 6279): [PSEUDO] upload_trigger request=ChannelTaskRequest{channelType=Pseudo, triggerReason=PSEUDO_PERIODIC, requestTimeMs=1798058523528, skipGateCheck=false, scheduledRun=false}
+12-23 21:42:03.529 I/DRS_LOG_ThreadTimer[48]( 6279): PSEUDO thread scheduled, reason=loop, delay=5m
+12-23 21:42:03.530 I/DRS_LOG_ChannelTaskRunner[13223]( 6279): [PSEUDO] task_start submitMode=NEW_TASK request=ChannelTaskRequest{channelType=Pseudo, triggerReason=PSEUDO_PERIODIC, requestTimeMs=1798058523528, skipGateCheck=false, scheduledRun=false}
+12-23 21:42:03.537 I/DRS_LOG_UploadBatchAssembler[13223]( 6279): [PSEUDO] initial_snapshot round=1 appIdCount=0 appIds=[] wifi=false allowDcs=true cacheGen=3717
+12-23 21:42:03.537 I/DRS_LOG_UploadBatchAssembler[13223]( 6279): [PSEUDO] final_supplement previousRound=1 knownAppIds=0 supplementedAppIds=[]
+12-23 21:42:03.538 I/DRS_LOG_ChannelTaskRunner[13223]( 6279): [PSEUDO] prepare_empty hadSuccess=false claimMissStop=false allUploaded=false loop=1
+12-23 21:42:03.538 I/DRS_LOG_ChannelTaskRunner[13223]( 6279): [PSEUDO] task_finish completed=true stopReason=TASK_COMPLETED successApps=0 skippedBatches=0 appErrors=0 envScenario=null allUploaded=false newDataDuringTask=false
+12-23 21:42:03.548 I/DRS_LOG_ChinaTimeWindowPolicy[94](31901): [DEFAULT] time=21:42, window=BASELINE, base=5m, scale=1,00, result=5m
+12-23 21:42:03.548 I/DRS_LOG_ThreadTimer[94](31901): PSEUDO triggered, next=5m, base=5m, config:5min,effective=5m,screen=ON, policy=ChinaTimeWindow(baseline 1.0x)
+12-23 21:42:03.550 I/DRS_LOG_UploadPipelineV2[94](31901): triggerPseudo() called, gate=UploadGateFacade{
+12-23 21:42:03.550 I/DRS_LOG_UploadPipelineV2[94](31901):   BusinessRuleGate{mode=DRS, isWifi=false, isDomestic=true, inNoBreakWindow=false, salesRestrictionReleased=true, ctaUeAllowed=true}
+12-23 21:42:03.550 I/DRS_LOG_UploadPipelineV2[94](31901):   NetworkGate{networkReady=true, isWifi=false}
+12-23 21:42:03.550 I/DRS_LOG_UploadPipelineV2[94](31901):   PerformanceGate{level=LOW, levelSkipBattery=LOW, details=Battery=[LOW, charging=true, percent=92, enabled=true], Osense=[LOW, cpu=1(L1(load<80%)), load=0, thermal=1(L1(~33C)), temp=32]}
+12-23 21:42:03.550 I/DRS_LOG_UploadPipelineV2[94](31901):   EnvRecoveryDetector: EnvRecoveryDetector{standalone=false, state=IDLE, snapshot=EnvSnapshot{net=true, normalOk=true, rtOk=true}, lastNormalOk=true, lastRtOk=true}
+12-23 21:42:03.550 I/DRS_LOG_UploadPipelineV2[94](31901):   envRecoveryListeners: 1
+12-23 21:42:03.550 I/DRS_LOG_UploadPipelineV2[94](31901): }
+12-23 21:42:03.551 I/DRS_LOG_GateStateManager[94](31901): resetCompensationBudget[Pseudo]: budget=2
+12-23 21:42:03.551 I/DRS_LOG_ChannelTaskRunner[94](31901): [PSEUDO] upload_trigger request=ChannelTaskRequest{channelType=Pseudo, triggerReason=PSEUDO_PERIODIC, requestTimeMs=1798058523551, skipGateCheck=false, scheduledRun=false}
+12-23 21:42:03.551 I/DRS_LOG_ThreadTimer[94](31901): PSEUDO thread scheduled, reason=loop, delay=5m
+12-23 21:42:03.552 I/DRS_LOG_ChannelTaskRunner[7206](31901): [PSEUDO] task_start submitMode=NEW_TASK request=ChannelTaskRequest{channelType=Pseudo, triggerReason=PSEUDO_PERIODIC, requestTimeMs=1798058523551, skipGateCheck=false, scheduledRun=false}
+12-23 21:42:03.554 I/DRS_LOG_UploadBatchAssembler[7206](31901): [PSEUDO] initial_snapshot round=1 appIdCount=0 appIds=[] wifi=false allowDcs=true cacheGen=330
+12-23 21:42:03.555 I/DRS_LOG_UploadBatchAssembler[7206](31901): [PSEUDO] final_supplement previousRound=1 knownAppIds=0 supplementedAppIds=[]
+12-23 21:42:03.555 I/DRS_LOG_ChannelTaskRunner[7206](31901): [PSEUDO] prepare_empty hadSuccess=false claimMissStop=false allUploaded=false loop=1
+12-23 21:42:03.555 I/DRS_LOG_ChannelTaskRunner[7206](31901): [PSEUDO] task_finish completed=true stopReason=TASK_COMPLETED successApps=0 skippedBatches=0 appErrors=0 envScenario=null allUploaded=false newDataDuringTask=false
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7691.45, 3166.66, 1605.55, 11443.55],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23501
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7642.31, 3127.04, 1580.58, 11360.67],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23501
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7691.45, 3189.30, 1635.52, 11422.83],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23501
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7688.56, 3169.49, 1610.55, 11443.55],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23501
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7636.53, 3115.72, 1580.58, 11351.79],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89037
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:217, high_pwm_light:lux 62.3,cct 2566.4,brl/algo/ir 1611.0/2.0/47.7,pwm/dc 0.0/0.0,rgbc 7636.531250/3115.723389/1580.584106/11351.786133,ts 166555645342148,cnt 21392,flag 89037
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7691.45, 3166.66, 1605.55, 11443.55],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23501
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7642.31, 3127.04, 1580.58, 11360.67],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23501
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7691.45, 3189.30, 1635.52, 11422.83],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23501
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21390)(cct, lux, ir)[2566.40, 62.34, 47.651367] (r, g, b, c)[7691.45, 3189.30, 1635.52, 11422.83]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23501
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7688.56, 3169.49, 1610.55, 11443.55],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23501
+12-23 21:42:03.566 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7636.53, 3115.72, 1580.58, 11351.79],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89037
+12-23 21:42:03.641 D/ModemStuckAnalyse( 7024): doExecute: rtt 5000 ul loss 80 dl loss 80
+12-23 21:42:03.641 D/LinkScorer( 7024): CeLinkQoe score=100 slot=0 mos=5 rat=4 rsrp=-85 snr=4 connState=0
+12-23 21:42:03.797 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:03.797 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:03.797 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:03.797 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:03.797 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:03.797 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:03.798 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:03.799 D/SensorFeature( 3035): write 39 bytes:166553576672808,166555970073275,23502,0
+12-23 21:42:03.803 I/sensors-hal( 2468): handle_sns_client_event:296, accel_sample: 0: ts=166555842037148 ns; value = [-0.259622, 0.702294, 9.800404], status=3
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7694.34, 3172.32, 1630.52, 11437.63],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23502
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7694.34, 3172.32, 1630.52, 11437.63],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23502
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7627.86, 3129.87, 1585.58, 11336.99],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23502
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7627.86, 3129.87, 1585.58, 11336.99],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23502
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7679.89, 3161.00, 1610.55, 11431.71],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23502
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7679.89, 3161.00, 1610.55, 11431.71],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23502
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7650.98, 3141.19, 1585.58, 11366.59],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23502
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21395)(cct, lux, ir)[2585.24, 62.63, 44.844643] (r, g, b, c)[7679.89, 3161.00, 1610.55, 11431.71]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23502
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7662.55, 3169.49, 1630.52, 11393.23],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89038
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7650.98, 3141.19, 1585.58, 11366.59],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23502
+12-23 21:42:03.831 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7662.55, 3169.49, 1630.52, 11393.23],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89038
+12-23 21:42:04.089 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:04.089 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:04.089 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:04.089 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:04.089 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:04.089 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:04.090 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:04.090 D/SensorFeature( 3035): write 39 bytes:166553576672808,166556262059577,23503,0
+12-23 21:42:04.098 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7688.56, 3161.00, 1608.05, 11443.55],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23503
+12-23 21:42:04.098 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7624.97, 3127.04, 1578.09, 11331.07],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23503
+12-23 21:42:04.098 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7656.76, 3158.17, 1598.06, 11422.83],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23503
+12-23 21:42:04.098 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7720.35, 3192.13, 1638.01, 11449.47],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23503
+12-23 21:42:04.098 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7624.97, 3124.21, 1583.08, 11342.91],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89039
+12-23 21:42:04.098 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:217, high_pwm_light:lux 62.4,cct 2576.2,brl/algo/ir 1611.0/2.0/47.0,pwm/dc 0.0/0.0,rgbc 7624.969727/3124.213135/1583.081177/11342.906250,ts 166556224593190,cnt 21402,flag 89039
+12-23 21:42:04.099 D/FusionLightNextGen( 4333): process end reported = 1, mode: 0, cnt: 5500, lux 0.0, cct 5300.0, r/g/b/c: 7625.0/3124.2/1583.1/11342.9, R/G/B: 234.0/180.0/98.0, bri 1611.0, match 1.00, ir 0.000000, conf 2.0, ts 166556224593190
+12-23 21:42:04.100 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7688.56, 3161.00, 1608.05, 11443.55],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23503
+12-23 21:42:04.100 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7624.97, 3127.04, 1578.09, 11331.07],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23503
+12-23 21:42:04.100 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7656.76, 3158.17, 1598.06, 11422.83],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23503
+12-23 21:42:04.100 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21400)(cct, lux, ir)[2576.18, 62.38, 46.973946] (r, g, b, c)[7656.76, 3158.17, 1598.06, 11422.83]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23503
+12-23 21:42:04.100 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7720.35, 3192.13, 1638.01, 11449.47],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23503
+12-23 21:42:04.100 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7624.97, 3124.21, 1583.08, 11342.91],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89039
+12-23 21:42:04.129 E/PERF-QAPE_COLLECTOR( 2500): PERF-QAPE_COLLECTOR: collectGPUStats() 59: Gathered mGpuUsage size 60
+12-23 21:42:04.381 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:04.381 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:04.381 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:04.381 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:04.381 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:04.381 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:04.382 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:04.382 D/SensorFeature( 3035): write 39 bytes:166553576672808,166556553693171,23504,0
+12-23 21:42:04.385 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7619.19, 3121.38, 1583.08, 11342.91],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.385 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7691.45, 3166.66, 1608.05, 11449.47],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.385 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7642.31, 3141.19, 1588.08, 11375.47],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.385 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7674.11, 3169.49, 1625.53, 11402.11],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.385 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7688.56, 3158.17, 1600.56, 11431.71],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89040
+12-23 21:42:04.386 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7619.19, 3121.38, 1583.08, 11342.91],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.386 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7691.45, 3166.66, 1608.05, 11449.47],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.386 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7642.31, 3141.19, 1588.08, 11375.47],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.386 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21405)(cct, lux, ir)[2589.53, 62.73, 44.787354] (r, g, b, c)[7642.31, 3141.19, 1588.08, 11375.47]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23504
+12-23 21:42:04.386 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7674.11, 3169.49, 1625.53, 11402.11],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.386 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7688.56, 3158.17, 1600.56, 11431.71],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89040
+12-23 21:42:04.411 D/QmiClient( 3031): qmiServiceEventCallback recv msg id 1099
+12-23 21:42:04.411 D/QmiClient( 3031): enter -mServiceType 4 onQmiServiceEventCallback msgId 1099
+12-23 21:42:04.411 D/QmiClient( 3031): onQmiServiceEventCallback - enter. msgId=1099
+12-23 21:42:04.411 D/QmiVsClientEvent( 3031): QosPeriodReportInd MSG IND data_len 2052
+12-23 21:42:04.411 D/QmiVsClientEvent( 3031): qmiVsClientNotifyQosPeriodReportIndEvent - RADIO_EVENT_QOS_PERIOD_REPORT_NOTIFY_IND
+12-23 21:42:04.411 D/VsProxy_0( 3031): handleMessage msg is 2420
+12-23 21:42:04.411 D/VsProxy_0( 3031): handleQosPeriodReportInd for instance 0 data_len 176
+12-23 21:42:04.412 D/SubsysRadioIndication[0]( 7024): radioQosPeriodReportInd result [8, -84, -7, -114, -91, 10, 18, 6, 80, -1, -1, -1, -1, 15, 26, 0, 34, 16, 24, 1, 32, 1, 40, -1, 1, 48, -1, 1, 88, -1, 1, 96, -1, 1, 58, 41, 24, -108, 2, 32, -16, 3, 40, -86, -1, -1, -1, -1, -1, -1, -1, -1, 1, 48, -11, -1, -1, -1, -1, -1, -1, -1, -1, 1, 56, 7, 96, -58, -1, -1, -1, -1, -1, -1, -1, -1, 1, 66, 21, 16, 4, 24, 1, 34, 15, 8, -108, 2, 16, -16, 3, 24, 1, 32, 15, 40, -121, -120, -117, 48, 90, 0, 98, 2, 16, 3, 106, 66, 32, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 40, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 48, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 56, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 64, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 72, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, 122, 0]
+12-23 21:42:04.412 D/RadioAtomTracker( 7024): parseQosPeriodData ModemQos:CellularQosInfo2{ModemTs=2762194092, 4G, 276/496, EndcState=1, Band=1, DLBW=15, Rsrp=-86, Rsrq=-11, Snr=7, Rssi=-58, SvcStatus=3, ULPDCPNumDataPdu=0, ULPDCPNumDropPdu=0, ULPDCPTput=0, ULRLCNumDataPdu=0, ULRLCNumRetxPdu=0, ULGrant=0, ULBSR=0, ULBler=0, RlcUlTxDelay=-1, RlcUlRetxDelay=-1, RlcUlAckDelay=-1, RlcUlTotalDelay=-1, PdcpBufAvg=-1, PdcpBufMax=-1, PdcpBufPkt=-1, PdcpDiscardBytes=0, DLPDCPNumDataPdu=0, DLPDCPTput=0, DLRLCNumDataPdu=0, DLRLCNumRetxPdu=0, DLRLCNumDropPdu=0, DLMACPaddingBytes=0, DLPdcpNumMissToUppPdu=0, DLBler=0, RlfCount=0, CellChangeCount=0, IsRedirectionOccur=0, IsDualSimConflict=0, Latency=0, Sub1RrcState=1, Sub2RrcState=1, PreemptionStatus=255, IsC2kPreemption=255, Procedure0=0, Procedure1=0, Priority0=0, Priority1=0, GeminiState0=255, GeminiState1=255, RachCount=0, CalcPower=0, Mtpl=0, PathLoss=0, CellLoad=0}
+12-23 21:42:04.626 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7714.57, 3194.96, 1635.52, 11479.07],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.626 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7650.98, 3135.53, 1583.08, 11360.67],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.626 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7659.66, 3138.36, 1593.07, 11381.39],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.626 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7703.01, 3172.32, 1605.55, 11440.59],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.626 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7662.55, 3169.49, 1618.04, 11396.19],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89040
+12-23 21:42:04.626 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:217, high_pwm_light:lux 62.8,cct 2583.0,brl/algo/ir 1611.0/2.0/46.4,pwm/dc 0.0/0.0,rgbc 7662.545410/3169.491699/1618.038818/11396.186523,ts 166556605674283,cnt 21412,flag 89040
+12-23 21:42:04.626 I/sensors-hal( 2468): handle_sns_client_event:296, accel_sample: 0: ts=166556698946679 ns; value = [-0.226122, 0.654437, 9.824331], status=3
+12-23 21:42:04.627 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7714.57, 3194.96, 1635.52, 11479.07],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.627 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7650.98, 3135.53, 1583.08, 11360.67],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.627 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7659.66, 3138.36, 1593.07, 11381.39],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.627 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21410)(cct, lux, ir)[2582.99, 62.81, 46.431664] (r, g, b, c)[7659.66, 3138.36, 1593.07, 11381.39]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23504
+12-23 21:42:04.627 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7703.01, 3172.32, 1605.55, 11440.59],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23504
+12-23 21:42:04.627 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7662.55, 3169.49, 1618.04, 11396.19],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89040
+12-23 21:42:04.642 D/ModemStuckAnalyse( 7024): doExecute: rtt 5000 ul loss 80 dl loss 80
+12-23 21:42:04.643 D/LinkScorer( 7024): CeLinkQoe score=100 slot=0 mos=5 rat=4 rsrp=-86 snr=7 connState=0
+12-23 21:42:04.673 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:04.673 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:04.673 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:04.673 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:04.673 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:04.673 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:04.674 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:04.674 D/SensorFeature( 3035): write 39 bytes:166553576672808,166556845816348,23505,0
+12-23 21:42:04.891 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7648.09, 3152.51, 1600.56, 11384.35],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23505
+12-23 21:42:04.891 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7700.12, 3163.83, 1613.04, 11431.71],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23505
+12-23 21:42:04.891 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7691.45, 3166.66, 1598.06, 11413.95],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23505
+12-23 21:42:04.891 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7639.42, 3129.87, 1588.08, 11360.67],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23505
+12-23 21:42:04.891 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7729.03, 3206.28, 1645.51, 11482.03],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89041
+12-23 21:42:04.891 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7648.09, 3152.51, 1600.56, 11384.35],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23505
+12-23 21:42:04.892 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7700.12, 3163.83, 1613.04, 11431.71],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23505
+12-23 21:42:04.892 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7691.45, 3166.66, 1598.06, 11413.95],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23505
+12-23 21:42:04.892 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21415)(cct, lux, ir)[2576.84, 62.80, 44.658615] (r, g, b, c)[7691.45, 3166.66, 1598.06, 11413.95]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23505
+12-23 21:42:04.892 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7639.42, 3129.87, 1588.08, 11360.67],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23505
+12-23 21:42:04.892 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7729.03, 3206.28, 1645.51, 11482.03],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89041
+12-23 21:42:04.935 E/horae   ( 7792): 0: target_temp:29627, back:28483,frame:28401,frame_1:28107,frame_2:27575,front:28585,front_1:28827,front_2:29627, 21 1, +(657), 1 ,29300,31050,30345,31702,29181,29200,30882,30246,31543,29186,29200,30758,30158,31400,29235,29100,30648,30059,31301,29186, algo:0
+12-23 21:42:04.936 D/ShellSubscriberWorkerThread(10937): the first 8 bytes empty, and RestData length > 8 
+12-23 21:42:04.965 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:04.965 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:04.965 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:04.965 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:04.965 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:04.965 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:04.966 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:04.966 D/SensorFeature( 3035): write 39 bytes:166553576672808,166557137758015,23506,0
+12-23 21:42:05.130 E/PERF-QAPE_COLLECTOR( 2500): PERF-QAPE_COLLECTOR: collectGPUStats() 59: Gathered mGpuUsage size 60
+12-23 21:42:05.155 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7717.46, 3194.96, 1638.01, 11476.11],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23506
+12-23 21:42:05.155 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7642.31, 3141.19, 1593.07, 11363.63],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23506
+12-23 21:42:05.155 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7648.09, 3135.53, 1588.08, 11378.43],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23506
+12-23 21:42:05.155 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7703.01, 3166.66, 1610.55, 11464.27],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23506
+12-23 21:42:05.155 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7665.44, 3172.32, 1623.03, 11396.19],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89042
+12-23 21:42:05.155 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:217, high_pwm_light:lux 62.7,cct 2580.4,brl/algo/ir 1611.0/2.0/46.8,pwm/dc 0.0/0.0,rgbc 7665.436035/3172.321533/1623.032715/11396.186523,ts 166557135408919,cnt 21422,flag 89042
+12-23 21:42:05.156 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7717.46, 3194.96, 1638.01, 11476.11],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23506
+12-23 21:42:05.156 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7642.31, 3141.19, 1593.07, 11363.63],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23506
+12-23 21:42:05.156 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7648.09, 3135.53, 1588.08, 11378.43],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23506
+12-23 21:42:05.156 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21420)(cct, lux, ir)[2580.39, 62.66, 46.807293] (r, g, b, c)[7648.09, 3135.53, 1588.08, 11378.43]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23506
+12-23 21:42:05.156 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7703.01, 3166.66, 1610.55, 11464.27],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23506
+12-23 21:42:05.156 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7665.44, 3172.32, 1623.03, 11396.19],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89042
+12-23 21:42:05.257 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:05.257 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:05.257 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:05.258 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:05.258 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:05.258 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:05.258 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:05.258 D/SensorFeature( 3035): write 39 bytes:166553576672808,166557430153066,23507,0
+12-23 21:42:05.283 I/SystemUi--Statusbar( 6377): OplusNetworkSpeedControllExImpl-->updateNetworkSpeed: isConnected:true,isSwitchOn:true,isSuspend:false,isPause:false
+12-23 21:42:05.288 I/SystemUi--Statusbar( 6377): OplusNetworkSpeedControllExImpl-->getTotalByte: totalRxBytes:10047794761,totalTxBytes:898669268,loopbackTxBytes:294270159,loopbackRxBytes:294270159 ,totalBytes:10357923711
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7656.76, 3149.68, 1615.54, 11396.19],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23507
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7685.67, 3163.83, 1603.06, 11422.83],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23507
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7668.33, 3161.00, 1603.06, 11425.79],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23507
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7642.31, 3132.70, 1580.58, 11345.87],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23507
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:191, wise_rgb: (r, g, b, c)[7711.68, 3192.13, 1645.51, 11482.03],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89043
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7656.76, 3149.68, 1615.54, 11396.19],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23507
+12-23 21:42:05.422 D/FusionLightNextGen( 4333): process end reported = 1, mode: 0, cnt: 5505, lux 0.0, cct 5300.0, r/g/b/c: 7711.7/3192.1/1645.5/11482.0, R/G/B: 234.0/180.0/98.0, bri 1611.0, match 1.00, ir 0.000000, conf 2.0, ts 166557400637408
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7685.67, 3163.83, 1603.06, 11422.83],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23507
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7668.33, 3161.00, 1603.06, 11425.79],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23507
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:189, wise_rgb: (21425)(cct, lux, ir)[2589.34, 62.68, 45.006401] (r, g, b, c)[7668.33, 3161.00, 1603.06, 11425.79]                 (pwm, hbm, brl, algo)[0.0 0.0 1611.0 2.0], flag 23507
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7642.31, 3132.70, 1580.58, 11345.87],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :23507
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_oplus_wise_rgb_event:181, wise_rgb: (r, g, b, c)[7711.68, 3192.13, 1645.51, 11482.03],(r2,g2,b2,c2)[[0.00, 0.00, 0.00, 0.00], algo:2.0, flag :89043
+12-23 21:42:05.422 I/sensors-hal( 2468): handle_sns_client_event:296, accel_sample: 0: ts=166557547371731 ns; value = [-0.321835, 0.735793, 9.809975], status=3
+12-23 21:42:05.579 I/adbd    (25313): adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-d' '-v' 'time' '-t' '300''
+12-23 21:42:05.587 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 303
+12-23 21:42:05.587 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 303
+12-23 21:42:05.587 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 303 is not supported.
+12-23 21:42:05.587 I/SDM     ( 2497): QServiceBackend::notifyCallback: calling qservice command 304
+12-23 21:42:05.587 I/SDM     ( 2497): SDMServices::notifyCallback: sdmclient qservice command 304
+12-23 21:42:05.587 W/SDM     ( 2497): SDMServices::notifyCallback: Service command 304 is not supported.
+12-23 21:42:05.587 E/CwbService( 2497): Panel not support apl read or getDisplayPanelAplValue timeout 10ms.
+12-23 21:42:05.587 D/SensorFeature( 3035): name=ssc_screenshot_info ,index = 22
+12-23 21:42:05.587 D/SensorFeature( 3035): write 39 bytes:166557698462650,166557748784837,23508,0
