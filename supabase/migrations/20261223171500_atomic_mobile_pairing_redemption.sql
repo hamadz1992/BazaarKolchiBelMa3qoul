@@ -49,6 +49,8 @@ BEGIN
   SELECT * INTO v_pair
   FROM public.cloud_pairing_codes
   WHERE code_hash = p_code_hash
+  ORDER BY created_at DESC
+  LIMIT 1
   FOR UPDATE;
 
   IF NOT FOUND OR v_pair.expires_at <= now() THEN
