@@ -7,6 +7,7 @@ BEGIN;
 ALTER TABLE public.cloud_pairing_codes
   ADD COLUMN IF NOT EXISTS redemption_request_hash text,
   ADD COLUMN IF NOT EXISTS redemption_response_ciphertext text,
+  ADD COLUMN IF NOT EXISTS redemption_retry_until timestamptz,
   ADD COLUMN IF NOT EXISTS redemption_session_id uuid
     REFERENCES public.cloud_sessions(id) ON DELETE SET NULL;
 
@@ -78,6 +79,8 @@ BEGIN
     IF v_pair.used_device_id IS DISTINCT FROM p_device_id
        OR v_pair.redemption_request_hash IS DISTINCT FROM p_request_hash
        OR v_pair.redemption_response_ciphertext IS NULL
+       OR v_pair.redemption_retry_until IS NULL
+       OR v_pair.redemption_retry_until <= now()
        OR v_pair.redemption_session_id IS NULL THEN
       RETURN jsonb_build_object('outcome', 'invalid');
     END IF;
@@ -172,6 +175,7 @@ BEGIN
       used_device_id = p_device_id,
       redemption_request_hash = p_request_hash,
       redemption_response_ciphertext = p_response_ciphertext,
+      redemption_retry_until = now() + interval '10 minutes',
       redemption_session_id = v_session.id
   WHERE id = v_pair.id;
 
