@@ -160,14 +160,14 @@ export async function syncCloudAccounts() {
   const registration = await ensureCloudStoreRegistered();
   if (registration.skipped) return registration;
   const result = await query(
-    "SELECT u.id AS source_user_id,u.username,u.name AS display_name,u.password_hash,u.active," +
+    "SELECT u.id AS source_user_id,u.username,u.name AS display_name,u.active," +
     "COALESCE((SELECT jsonb_agg(r.name ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id),'[]'::jsonb) AS roles," +
     "COALESCE((SELECT jsonb_agg(x.code ORDER BY x.code) FROM (SELECT DISTINCT p.code FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=u.id) x),'[]'::jsonb) AS permissions," +
     "COALESCE(u.updated_at,now()) AS source_updated_at FROM users u WHERE u.password_hash IS NOT NULL ORDER BY u.id"
   );
   const accounts = result.rows.map(row => ({
     source_user_id: row.source_user_id, username: row.username, display_name: row.display_name,
-    password_hash: row.password_hash, active: row.active, roles: row.roles, permissions: row.permissions,
+    active: row.active, roles: row.roles, permissions: row.permissions,
     source_updated_at: new Date(row.source_updated_at).toISOString()
   }));
   return signedCloudRequest('sync_accounts', { accounts });

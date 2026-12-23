@@ -38,3 +38,25 @@ test('desktop synchronizes this installation accounts before creating a phone pa
   assert.ok(pairing.indexOf('await syncCloudAccounts()') < pairing.indexOf("signedCloudRequest('create_pairing'"));
   assert.match(pairing, /accountSync\?\.skipped/);
 });
+
+
+test('mobile password login is disabled and cloud account sync never uploads password hashes', () => {
+  assert.doesNotMatch(edge, /async function login\(/);
+  assert.match(edge, /action === "login"\) return json\(410/);
+  assert.match(edge, /password_hash:""/);
+  const syncStart = desktopSync.indexOf('export async function syncCloudAccounts');
+  const syncEnd = desktopSync.indexOf('export function normalizeRelayOperation', syncStart);
+  const sync = desktopSync.slice(syncStart, syncEnd);
+  assert.doesNotMatch(sync, /password_hash\s*:/);
+  assert.doesNotMatch(sync, /u\.password_hash,/);
+});
+
+
+test('mobile logout expires only the access token and leaves refresh sessions reusable', () => {
+  const start = edge.indexOf("async function logout(req: Request)");
+  const end = edge.indexOf("async function syncAccounts", start);
+  const logout = edge.slice(start, end);
+  assert.match(logout, /update\(\{ expires_at: new Date\(\)\.toISOString\(\) \}\)/);
+  assert.doesNotMatch(logout, /\.update\(\{\s*revoked_at:/);
+  assert.match(logout, /Keep the refresh token\/session/);
+});
