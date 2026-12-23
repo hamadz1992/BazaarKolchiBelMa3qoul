@@ -462,7 +462,14 @@ async function me(req: Request) {
 }
 async function logout(req: Request) {
   const h = req.headers.get("authorization") || "", token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
-  if (token) await db.from("cloud_sessions").update({ revoked_at: new Date().toISOString() }).eq("access_token_hash", digest(token)).is("revoked_at", null);
+  if (token) {
+    // End only the current access-token lifetime. Keep the refresh token/session
+    // and approved device so a locally logged-out phone can renew after device PIN.
+    await db.from("cloud_sessions")
+      .update({ expires_at: new Date().toISOString() })
+      .eq("access_token_hash", digest(token))
+      .is("revoked_at", null);
+  }
   return json(200, { ok: true });
 }
 async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody: string) {

@@ -50,3 +50,13 @@ test('mobile password login is disabled and cloud account sync never uploads pas
   assert.doesNotMatch(sync, /password_hash\s*:/);
   assert.doesNotMatch(sync, /u\.password_hash,/);
 });
+
+
+test('mobile logout expires only the access token and leaves refresh sessions reusable', () => {
+  const start = edge.indexOf("async function logout(req: Request)");
+  const end = edge.indexOf("async function syncAccounts", start);
+  const logout = edge.slice(start, end);
+  assert.match(logout, /update\(\{ expires_at: new Date\(\)\.toISOString\(\) \}\)/);
+  assert.doesNotMatch(logout, /revoked_at/);
+  assert.match(logout, /Keep the refresh token\/session and approved device/);
+});
