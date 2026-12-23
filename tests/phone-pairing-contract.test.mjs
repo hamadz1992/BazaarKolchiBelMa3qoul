@@ -129,3 +129,10 @@ test('new enrollment leaves unrelated approved devices untouched', () => {
   assert.match(replacement, /device_id = v_pair.replace_device_id/);
   assert.doesNotMatch(replacement, /UPDATE public\.cloud_devices\s+SET status = 'revoked'\s+WHERE store_id = v_store\.store_id\s*;/);
 });
+
+
+test('push-token registration is also bound to the phone installation signature', () => {
+  const fcm = fs.readFileSync('supabase/functions/payzina-fcm/index.ts', 'utf8');
+  assert.match(fcm, /verifyMobileSignature\(req, session, String\(device\.signing_public_key\)\)/);
+  assert.match(fcm, /consume_cloud_request_nonce/);
+});
