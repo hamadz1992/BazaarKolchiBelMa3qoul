@@ -536,10 +536,10 @@ async function startApiServer() {
       }
     } catch (error) {
       const detail = [error?.message, error?.stdout, error?.stderr].filter(Boolean).join('\n').slice(0, 6000);
-      writeApiLog(`[DB MIGRATION FAILED] ${detail}`);
       const safeDetail = detail
-        .replace(/(postgres(?:ql)?:\\/\\/)[^\\s]+/gi, '$1[REDACTED]')
-        .replace(/(password|passwd|secret|token)\\s*[:=]\\s*[^\\s,;]+/gi, '$1=[REDACTED]');
+        .replace(/(postgres(?:ql)?:\/\/)[^\s]+/gi, '$1[REDACTED]')
+        .replace(/(password|passwd|secret|token)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]');
+      writeApiLog(\`[DB MIGRATION FAILED] \${safeDetail}\`);
       throw new Error('تعذر إكمال تحديثات قاعدة البيانات المحلية 038-045. لم يتم تشغيل API لتجنب أخطاء المزامنة.\\n' + safeDetail, { cause: error });
     }
 
