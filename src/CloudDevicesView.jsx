@@ -5,9 +5,10 @@ import "./cloud-devices.css";
 
 const statusLabel={pending:"بانتظار الموافقة",approved:"مفعّل",rejected:"مرفوض",revoked:"ملغى"};
 
-function PairPhone(){
+function PairPhone({devices=[]}){
   const [users,setUsers]=useState([]);
   const [userId,setUserId]=useState("");
+  const [replaceDeviceId,setReplaceDeviceId]=useState("");
   const [pairing,setPairing]=useState(null);
   const [left,setLeft]=useState(0);
   const [busy,setBusy]=useState(false);
@@ -23,9 +24,10 @@ function PairPhone(){
     tick();const id=setInterval(tick,1000);return()=>clearInterval(id);
   },[pairing]);
   const create=async()=>{
+    if(replaceDeviceId&&!window.confirm("سيُلغى هذا الهاتف المحدد وجلساته ورموز إشعاراته عند إكمال الربط. هل تريد المتابعة؟"))return;
     setBusy(true);setError("");
     try{
-      const result=await api("/cloud/pairing",{method:"POST",body:JSON.stringify({sourceUserId:userId})});
+      const result=await api("/cloud/pairing",{method:"POST",body:JSON.stringify({sourceUserId:userId,replaceMode:replaceDeviceId?"replace":"none",replaceDeviceId:replaceDeviceId||null})});
       setPairing(result?.data||result);
     }catch(e){setError(e?.message||"تعذر إنشاء رمز الربط");}
     finally{setBusy(false);}
@@ -33,10 +35,14 @@ function PairPhone(){
   const code=pairing?.code||"";
   return <div className="cloudPairBox">
     <h3>ربط هاتف جديد بدون كلمة مرور</h3>
-    <p>إنشاء الرمز من هذا الكمبيوتر هو موافقة المالك. امسح QR أو أرسل الرمز للهاتف لإدخاله يدوياً؛ التفعيل مباشر ولمرة واحدة خلال دقيقتين.</p>
+    <p>اختر جهازاً قديماً لاستبداله، أو اترك الخيار على «جهاز جديد دون استبدال». إنشاء الرمز هو موافقة المالك؛ التفعيل مباشر لمرة واحدة خلال دقيقتين.</p>
     <div className="cloudPairRow">
       <select value={userId} onChange={e=>setUserId(e.target.value)} disabled={busy||!!pairing}>
         {users.map(u=><option key={u.id} value={u.id}>{u.name||u.username}</option>)}
+      </select>
+      <select aria-label="الجهاز القديم المراد استبداله" value={replaceDeviceId} onChange={e=>setReplaceDeviceId(e.target.value)} disabled={busy||!!pairing}>
+        <option value="">جهاز جديد دون استبدال</option>
+        {devices.filter(d=>d.platform==="android"&&d.status==="approved").map(d=><option key={d.device_id} value={d.device_id}>هاتف Android · {d.device_id}</option>)}
       </select>
       <button type="button" disabled={busy||!userId} onClick={create}>{busy?"جارٍ الإنشاء...":pairing?"رمز جديد":"إنشاء رمز ربط"}</button>
     </div>
@@ -76,7 +82,7 @@ export default function CloudDevicesView(){
   };
   return <section className="cloudDevicesView" dir="rtl">
     <header className="cloudDevicesHead"><div><h2>تفعيل هواتف Android</h2><p>إنشاء QR أو الرمز من هذا الكمبيوتر هو موافقة المالك؛ الهاتف يتفعّل مباشرة بعد المسح أو الإدخال.</p></div><button type="button" onClick={load} disabled={loading}>تحديث القائمة</button></header>
-    {registered!==false&&<PairPhone/>}
+    {registered!==false&&<PairPhone devices={devices}/>}
     {error&&<div className="cloudDevicesError">{error}</div>}
     {registered===false&&<div className="cloudDevicesEmpty">لم يُسجّل هذا المحل في السحابة بعد. تأكد من تحديث قاعدة البيانات والاتصال بالإنترنت.</div>}
     {loading?<div className="cloudDevicesEmpty">جارٍ تحميل الأجهزة...</div>:devices.length===0?<div className="cloudDevicesEmpty">لا توجد طلبات أو أجهزة مسجلة حالياً.</div>:<div className="cloudDevicesList">{devices.map(d=>{
