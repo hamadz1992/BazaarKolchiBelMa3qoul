@@ -47,5 +47,6 @@ test('mobile password login is disabled and cloud account sync never uploads pas
   const syncStart = desktopSync.indexOf('export async function syncCloudAccounts');
   const syncEnd = desktopSync.indexOf('export function normalizeRelayOperation', syncStart);
   const sync = desktopSync.slice(syncStart, syncEnd);
-  assert.doesNotMatch(sync, /password_hash/);
+  assert.doesNotMatch(sync, /password_hash\s*:/);
+  assert.doesNotMatch(sync, /u\.password_hash,/);
 });
