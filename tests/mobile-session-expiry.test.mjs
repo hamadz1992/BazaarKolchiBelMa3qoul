@@ -33,3 +33,20 @@ test('the atomic redemption contract and service-role-only execute grant are pre
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.redeem_mobile_pairing_atomic/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.redeem_mobile_pairing_atomic/);
 });
+
+test('mobile session refresh rotates token hashes and expiry atomically in PostgreSQL', () => {
+  const edge = fs.readFileSync('supabase/functions/payzina-sync-relay/index.ts', 'utf8');
+  const start = edge.indexOf('async function refresh');
+  const end = edge.indexOf('async function me', start);
+  assert.ok(start >= 0 && end > start);
+  const refresh = edge.slice(start, end);
+  assert.match(refresh, /db\.rpc\("rotate_mobile_session_tokens"/);
+  assert.match(refresh, /p_old_refresh_token_hash:digest\(token\)/);
+  assert.match(refresh, /expiresAt:rotated\.expiresAt/);
+  assert.doesNotMatch(refresh, /from\("cloud_sessions"\)\.update\(/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.rotate_mobile_session_tokens/);
+  assert.match(migration, /refresh_token_hash = p_old_refresh_token_hash/);
+  assert.match(migration, /expires_at = v_now \+ interval '15 minutes'/);
+  assert.match(migration, /refresh_expires_at = v_now \+ interval '30 days'/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.rotate_mobile_session_tokens/);
+});
