@@ -24,6 +24,7 @@ function PairPhone({devices=[]}){
     tick();const id=setInterval(tick,1000);return()=>clearInterval(id);
   },[pairing]);
   const create=async()=>{
+    if(replaceDeviceId&&!window.confirm("سيُلغى هذا الهاتف المحدد وجلساته ورموز إشعاراته عند إكمال الربط. هل تريد المتابعة؟"))return;
     setBusy(true);setError("");
     try{
       const result=await api("/cloud/pairing",{method:"POST",body:JSON.stringify({sourceUserId:userId,replaceMode:replaceDeviceId?"replace":"none",replaceDeviceId:replaceDeviceId||null})});
@@ -41,7 +42,7 @@ function PairPhone({devices=[]}){
       </select>
       <select aria-label="الجهاز القديم المراد استبداله" value={replaceDeviceId} onChange={e=>setReplaceDeviceId(e.target.value)} disabled={busy||!!pairing}>
         <option value="">جهاز جديد دون استبدال</option>
-        {devices.filter(d=>d.platform==="android"&&d.status==="approved").map(d=><option key={d.device_id} value={d.device_id}>{d.device_name||d.device_model||"هاتف Android"} · {String(d.device_id).slice(-5)}</option>)}
+        {devices.filter(d=>d.platform==="android"&&d.status==="approved").map(d=><option key={d.device_id} value={d.device_id}>هاتف Android · {d.device_id}</option>)}
       </select>
       <button type="button" disabled={busy||!userId} onClick={create}>{busy?"جارٍ الإنشاء...":pairing?"رمز جديد":"إنشاء رمز ربط"}</button>
     </div>
