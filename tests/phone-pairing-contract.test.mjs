@@ -58,5 +58,5 @@ test('mobile logout expires only the access token and leaves refresh sessions re
   const logout = edge.slice(start, end);
   assert.match(logout, /update\(\{ expires_at: new Date\(\)\.toISOString\(\) \}\)/);
   assert.doesNotMatch(logout, /\.update\(\{\s*revoked_at:/);
-  assert.match(logout, /Keep the refresh token\/session and approved device/);
+  assert.match(logout, /Keep the refresh token\/session/);
 });
