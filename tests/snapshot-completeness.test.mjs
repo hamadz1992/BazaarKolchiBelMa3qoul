@@ -25,6 +25,15 @@ test('snapshot completeness counts are queried independently inside one repeatab
   assert.match(cloudSync, /const recordCounts = \{\s*\.\.\.Object\.fromEntries\(Object\.entries\(independentCounts\)/);
 });
 
+test('cloud catalog snapshots include only active categories and units with matching independent counts', () => {
+  assert.match(cloudSync, /FROM categories WHERE active=true\) AS categories/);
+  assert.match(cloudSync, /FROM units WHERE active=true\) AS units/);
+  assert.match(cloudSync, /SELECT \* FROM categories WHERE active=true ORDER BY name,id/);
+  assert.match(cloudSync, /SELECT \* FROM units WHERE active=true ORDER BY name,id/);
+  assert.match(cloudSync, /categories: categories\.length/);
+  assert.match(cloudSync, /units: units\.length/);
+});
+
 test('nested sale, return and payment-allocation records are checked against source-table counts', () => {
   assert.match(cloudSync, /saleItems: saleItems\.length/);
   assert.match(cloudSync, /returnItems: returns\.reduce/);
