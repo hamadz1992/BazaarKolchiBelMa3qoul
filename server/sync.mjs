@@ -18,7 +18,7 @@ export function isValidZakatDateOnly(value) {
 // A synced sale already happened in the shop, so the recorded stock is what is
 // wrong. Top it up (same transaction, visible in stock movements) before the
 // sale is saved. Sales made on the PC never pass through here.
-async function coverPhoneSaleShortage(items, userId, client) {
+async function coverPhoneSaleShortage(items, userId, client, { allowInactiveProducts = false } = {}) {
   const wanted = new Map();
   for (const item of Array.isArray(items) ? items : []) {
     if (item?.itemType === 'direct_amount' || item?.isDirectAmount === true) continue;
@@ -29,7 +29,7 @@ async function coverPhoneSaleShortage(items, userId, client) {
   }
   for (const [productId, quantity] of wanted) {
     const row = (await client.query(
-      `SELECT GREATEST($2::numeric - current_stock, 0) AS shortage FROM products WHERE id=$1 AND active=true FOR UPDATE`,
+      `SELECT GREATEST($2::numeric - current_stock, 0) AS shortage FROM products WHERE id=$1 ${allowInactiveProducts ? '' : 'AND active=true'} FOR UPDATE`,
       [productId, Number(quantity.toFixed(6))]
     )).rows[0];
     if (Number(row?.shortage) > 0) {
@@ -117,8 +117,8 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
     else if (entityType === 'customer_update') data = await updateCustomer(payload.id, payload, userId, client);
     else if (entityType === 'sale') {
       const { invoiceNumber: _ignoredInvoiceNumber, ...salePayload } = payload || {};
-      await coverPhoneSaleShortage(salePayload.items, userId, client);
-      data = await createSale({ ...salePayload, userId }, client);
+      await coverPhoneSaleShortage(salePayload.items, userId, client, { allowInactiveProducts: true });
+      data = await createSale({ ...salePayload, userId }, client, { allowInactiveProducts: true });
     } else if (entityType === 'customer_payment') {
       data = await addCustomerPayment(payload.customerId, payload.amount, payload.note, userId, client, payload.paymentId || null);
     } else if (entityType === 'return') {
