@@ -23,6 +23,22 @@ async function checkSync() {
       FROM sync_events
     `);
     const { stuck, last_applied: lastApplied } = rows[0] || {};
+    const relay = await query(`
+      SELECT sequence,event_type,last_error,status
+      FROM sync_inbox
+      WHERE status='failed' OR (status='conflict' AND last_error LIKE 'RELAY_DEPENDENCY:%')
+      ORDER BY sequence LIMIT 1
+    `);
+    const relayRow = relay.rows[0];
+    if (relayRow) {
+      const { rows: deferredRows } = await query(`
+        SELECT COUNT(*)::int AS count FROM sync_inbox
+        WHERE status='conflict' AND last_error LIKE 'RELAY_DEPENDENCY:%'
+      `);
+      const reason = String(relayRow.last_error || 'سبب غير محدد').replace(/^RELAY_DEPENDENCY:\\s*/, '').slice(0, 180);
+      return check('مزامنة السحابة', 'warning',
+        `توقفت عند الحدث ${relayRow.sequence} (${relayRow.event_type}). السبب: ${reason}. العمليات التابعة المعلّقة: ${deferredRows[0]?.count || 0}. البيانات المستقلة يمكن أن تستمر بالمزامنة.`);
+    }
     if (stuck > 0) return check('المزامنة مع الهاتف', 'warning', `يوجد ${stuck} عملية عالقة منذ أكثر من 5 دقائق`);
     if (!lastApplied) return check('المزامنة مع الهاتف', 'warning', 'لم تُستلم أي عملية من الهاتف بعد');
     return check('المزامنة مع الهاتف', 'ok', `آخر عملية مستلمة: ${new Date(lastApplied).toLocaleString('ar-DZ')}`);

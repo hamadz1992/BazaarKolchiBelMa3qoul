@@ -12,6 +12,7 @@ import { listCategories, listUnits } from './catalog.mjs';
 import { getSettings } from './settings.mjs';
 import { applySyncOperation, SYNC_PERMISSIONS } from './sync.mjs';
 import { processRelayEventBatch } from './relay-event-processing.mjs';
+import { getRelayEventDependencyBlockers } from './relay-event-dependencies.mjs';
 import { getUserPermissions } from './auth.mjs';
 import { createUploadTracker, snapshotFingerprint } from './snapshot-change.mjs';
 import { canonical, diffSnapshot } from './snapshot-delta.mjs';
@@ -321,6 +322,35 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
           eventType,schemaVersion,aggregateVersion,payloadJson,actorUserId,sourceCreatedAt
         ]);
 
+        const unresolvedResult = await query(`
+          SELECT sequence,entity_type,entity_id,event_type,payload,status,last_error
+          FROM sync_inbox
+          WHERE store_id=$1 AND sequence<$2
+            AND (status='failed' OR (status='conflict' AND last_error LIKE 'RELAY_DEPENDENCY:%'))
+          ORDER BY sequence
+        `, [identity.storeId,sequence]);
+        const dependencyBlockers = getRelayEventDependencyBlockers(event, unresolvedResult.rows);
+        let dependencyBlocker = null;
+        for (const candidate of dependencyBlockers) {
+          if (candidate.resolvable) {
+            const table = ({ product:'products', customer:'customers', supplier:'suppliers' })[candidate.resolverEntityType];
+            const exists = table
+              ? await query(`SELECT id FROM ${table} WHERE id=$1 LIMIT 1`, [candidate.id])
+              : { rows: [] };
+            if (!exists.rows[0]) continue;
+          }
+          dependencyBlocker = candidate;
+          break;
+        }
+        if (dependencyBlocker) {
+          const dependencyMessage = `RELAY_DEPENDENCY: waiting for event ${dependencyBlocker.sequence} (${dependencyBlocker.key})`;
+          await query(`
+            UPDATE sync_inbox SET status='conflict',next_attempt_at=now()+interval '5 seconds',last_error=$4
+            WHERE store_id=$1 AND source_device_id=$2 AND operation_id=$3
+          `, [identity.storeId,deviceId,operationId,dependencyMessage]);
+          throw Object.assign(new Error(dependencyMessage), { code:'RELAY_DEPENDENCY_DEFERRED' });
+        }
+
         const requiredPermission = event.event_type === 'product.updated' ? 'products.update'
           : event.event_type === 'customer.updated' ? 'customers.update'
           : entityType === 'settings' ? 'settings.manage' : SYNC_PERMISSIONS[entityType];
@@ -391,11 +421,16 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
     applied += batch.applied;
     lastSequence = Math.max(lastSequence, Number(batch.lastSequence || 0));
     if (batch.blocked) {
-      console.warn('[BAZAAR-SYNC-RELAY-EVENT]', JSON.stringify({
+      const warning = {
         storeId:identity.storeId,sequence:batch.blocked.sequence,stage:batch.blocked.stage,
-        code:batch.blocked.code,at:new Date().toISOString()
-      }));
-      throw new Error(`Cloud relay event ${batch.blocked.sequence ?? 'with invalid sequence'} blocked during ${batch.blocked.stage}: ${batch.blocked.message}`);
+        code:batch.blocked.code,locallyApplied:batch.locallyApplied,deferred:batch.deferred,
+        lastAcknowledgedSequence:lastSequence,at:new Date().toISOString()
+      };
+      console.warn('[BAZAAR-SYNC-RELAY-EVENT]', JSON.stringify({ stage:'isolated_gap', ...warning }));
+      return {
+        applied, locallyApplied:batch.locallyApplied, deferred:batch.deferred,
+        pages:pages+1,lastSequence,blocked:batch.blocked
+      };
     }
     pages++;
     hasMore = events.length === 100;
@@ -587,6 +622,8 @@ async function uploadChanges(storeId) {
   await persistCloudCopy(cloudCopy);
   uploads.remember(snapshotFingerprint(storeId, snapshot));
   return { synced: true, partial: true, storeId, snapshotVersion, hasCloudCopy: true,
+    relayBlocked: drained.blocked || null,
+    warning: drained.blocked ? 'توجد عملية مزامنة معلّقة؛ تم رفع البيانات المستقلة دون تجاوز مؤشر التأكيد.' : null,
     counts: Object.fromEntries(Object.entries(changes).map(([name, change]) => [name, change.upsert.length + change.remove.length])) };
 }
 
@@ -658,7 +695,10 @@ async function performCloudStoreSnapshotSync({ skipUnchanged = false } = {}) {
   if (!token || !storeId) throw new Error('Cloud snapshot barrier response is incomplete.');
   let snapshotCompleted = false;
   try {
-    await syncCloudEventsFromRelay({ throughSequence: startSequence });
+    const drained = await syncCloudEventsFromRelay({ throughSequence: startSequence });
+    if (drained.blocked) {
+      throw new Error(`Full cloud snapshot held at relay event ${drained.blocked.sequence ?? 'unknown'}; refusing to advance the bootstrap barrier across an unresolved event.`);
+    }
     const snapshot = await readSnapshotData();
     const completed = await uploadSnapshotInChunks(snapshot, {
       bootstrapToken: token, storeId, expectedSnapshotVersion
