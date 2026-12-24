@@ -287,7 +287,8 @@ export async function processMobileBackupRequests() {
       });
       completed++;
     } catch (error) {
-      const message = String(error?.message || 'تعذر إنشاء النسخة الاحتياطية.').replace(/[\r\n]+/g, ' ').slice(0, 400);
+      console.error('[cloud-backup] local backup creation failed:', error?.message || error);
+      const message = 'تعذر إنشاء النسخة الاحتياطية على الكمبيوتر.';
       try {
         await signedCloudRequest('complete_mobile_backup_request', {
           requestId, status: 'failed', errorMessage: message
