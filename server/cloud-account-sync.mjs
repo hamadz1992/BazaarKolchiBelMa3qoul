@@ -1,4 +1,5 @@
 import { latestPhoneSeenAt } from './watchdog-core.mjs';
+import { createBackup } from './backup.mjs';
 import { pairingUserProblem } from './pairing-guard.mjs';
 import crypto from 'node:crypto';
 import os from 'node:os';
@@ -267,6 +268,37 @@ export function normalizeRelayOperation(event) {
     }};
   }
   throw new Error('Unsupported cloud relay entity type: ' + entityType);
+}
+
+export async function processMobileBackupRequests() {
+  if (!cloudConfig()) return { skipped: true, reason: 'Cloud sync environment is not configured' };
+  const pulled = await signedCloudRequest('pull_mobile_backup_requests', { limit: 3 });
+  const requests = Array.isArray(pulled) ? pulled : Array.isArray(pulled.requests) ? pulled.requests : [];
+  let completed = 0, failed = 0;
+  for (const request of requests) {
+    const requestId = String(request?.id || '');
+    if (!/^[0-9a-f-]{36}$/i.test(requestId)) continue;
+    try {
+      const backup = await createBackup();
+      await signedCloudRequest('complete_mobile_backup_request', {
+        requestId,
+        status: 'completed',
+        result: { fileName: backup.name, size: Number(backup.size), createdAt: backup.createdAt }
+      });
+      completed++;
+    } catch (error) {
+      const message = String(error?.message || 'تعذر إنشاء النسخة الاحتياطية.').replace(/[\r\n]+/g, ' ').slice(0, 400);
+      try {
+        await signedCloudRequest('complete_mobile_backup_request', {
+          requestId, status: 'failed', errorMessage: message
+        });
+      } catch (reportError) {
+        console.error('[cloud-backup] unable to report request failure:', reportError?.message || reportError);
+      }
+      failed++;
+    }
+  }
+  return { processed: completed + failed, completed, failed };
 }
 
 export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) {
