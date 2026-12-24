@@ -25,6 +25,8 @@ test('mobile can request and inspect only its own backup jobs with backup.manage
   assert.match(request, /includes\("backup\.manage"\)/);
   assert.match(request, /cloud_mobile_backup_requests/);
   assert.match(request, /status.*pending.*processing/);
+  assert.match(request, /انتهت مهلة الطلب/);
+  assert.match(request, /expires_at/);
   assert.match(list, /eq\("device_id", session\.device_id\)/);
   assert.match(list, /eq\("requested_by", session\.accountId\)/);
   assert.match(relay, /\/api\/mobile\/backup\/request/);
