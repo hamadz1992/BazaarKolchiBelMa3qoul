@@ -644,6 +644,56 @@ async function authenticatedSession(req: Request) {
   if(touchError)console.error("[mobile-sync-relay] last-seen update failed");
   return{...session,accountId:session.source_user_id,permissions:effectivePermissions||[],roles:account.roles||[],username:account.username,displayName:account.display_name};
 }
+async function requestMobileBackup(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  if (!(session.permissions as string[]).includes("backup.manage"))
+    return json(403, { ok: false, error: "لا تملك صلاحية طلب نسخة احتياطية." });
+  const { count, error: countError } = await db.from("cloud_mobile_backup_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("store_id", session.store_id)
+    .eq("device_id", session.device_id)
+    .eq("requested_by", session.accountId)
+    .in("status", ["pending", "processing"])
+    .gt("expires_at", new Date().toISOString());
+  if (countError) return json(503, { ok: false, error: "تعذر التحقق من طلبات النسخ الاحتياطي الحالية." });
+  if (Number(count || 0) > 0) return json(409, { ok: false, error: "لديك طلب نسخ احتياطي قيد التنفيذ بالفعل." });
+  const recentSince = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+  const { count: recentCount, error: recentError } = await db.from("cloud_mobile_backup_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("store_id", session.store_id)
+    .eq("device_id", session.device_id)
+    .eq("requested_by", session.accountId)
+    .gt("created_at", recentSince);
+  if (recentError) return json(503, { ok: false, error: "تعذر التحقق من حد الطلبات." });
+  if (Number(recentCount || 0) >= 3) return json(429, { ok: false, error: "تجاوزت عدد طلبات النسخ الاحتياطي المسموح بها مؤقتاً." });
+  const { data, error } = await db.from("cloud_mobile_backup_requests")
+    .insert({ store_id: session.store_id, device_id: session.device_id, requested_by: session.accountId })
+    .select("id,status,created_at,expires_at")
+    .single();
+  if (error || !data) return json(503, { ok: false, error: "تعذر تسجيل طلب النسخ الاحتياطي." });
+  return json(201, { ok: true, data: { id: data.id, status: data.status, createdAt: data.created_at, expiresAt: data.expires_at } });
+}
+async function listMobileBackupRequests(req: Request) {
+  const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  if (!(session.permissions as string[]).includes("backup.manage"))
+    return json(403, { ok: false, error: "لا تملك صلاحية عرض طلبات النسخ الاحتياطي." });
+  const { data, error } = await db.from("cloud_mobile_backup_requests")
+    .select("id,status,result,error_message,created_at,started_at,completed_at,expires_at")
+    .eq("store_id", session.store_id)
+    .eq("device_id", session.device_id)
+    .eq("requested_by", session.accountId)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  if (error) return json(503, { ok: false, error: "تعذر قراءة حالة طلبات النسخ الاحتياطي." });
+  return json(200, { ok: true, data: (data || []).map((row: Record<string, any>) => ({
+    id: row.id, status: row.status, result: row.result || {},
+    errorMessage: row.error_message || null, createdAt: row.created_at,
+    startedAt: row.started_at, completedAt: row.completed_at, expiresAt: row.expires_at
+  })) });
+}
+
 async function mobilePermissionDenied(req: Request, permission: string) {
   const session=await authenticatedSession(req);
   if(!session)return json(401,{ok:false,error:"الجلسة غير صالحة."});
@@ -1288,6 +1338,46 @@ async function pullWindowsEvents(body: Record<string, unknown>, req: Request, ra
   const {data:events,error}=await query.order("sequence",{ascending:true}).limit(limit);if(error)return json(503,{ok:false,error:"تعذر قراءة أحداث Windows."});
   return json(200,{ok:true,data:{after,events:events||[],nextCursor:events?.length?Number(events[events.length-1].sequence):after}});
 }
+async function pullMobileBackupRequests(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع Windows غير صالح." });
+  const store = await resolveWindowsStore(body);
+  if (!store) return json(403, { ok: false, error: "هوية متجر Windows غير مسجلة أو غير مطابقة." });
+  const installationId = String(body.installationId || "");
+  if (!isUuidV4(installationId)) return json(400, { ok: false, error: "معرّف تثبيت Windows غير صالح." });
+  const { data, error } = await db.rpc("claim_cloud_mobile_backup_requests", {
+    p_store_id: store.store_id, p_installation_id: installationId,
+    p_limit: Math.min(10, Math.max(1, Number(body.limit || 3)))
+  });
+  if (error) return json(503, { ok: false, error: "تعذر استلام طلبات النسخ الاحتياطي." });
+  return json(200, { ok: true, data: data || [] });
+}
+async function completeMobileBackupRequest(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok: false, error: "توقيع Windows غير صالح." });
+  const store = await resolveWindowsStore(body);
+  if (!store) return json(403, { ok: false, error: "هوية متجر Windows غير مسجلة أو غير مطابقة." });
+  const installationId = String(body.installationId || "");
+  const requestId = String(body.requestId || "");
+  const status = String(body.status || "");
+  if (!isUuidV4(installationId) || !isUuidV4(requestId) || !["completed", "failed"].includes(status))
+    return json(400, { ok: false, error: "بيانات إكمال طلب النسخ الاحتياطي غير صالحة." });
+  const result = body.result && typeof body.result === "object" && !Array.isArray(body.result) ? body.result : {};
+  const fileName = String((result as Record<string, unknown>).fileName || "");
+  const size = Number((result as Record<string, unknown>).size || 0);
+  const createdAt = String((result as Record<string, unknown>).createdAt || "");
+  if (status === "completed" && (!/^Backup_[A-Za-z0-9_.-]{1,120}\.dump$/i.test(fileName) ||
+      !Number.isSafeInteger(size) || size < 1 || !Number.isFinite(Date.parse(createdAt))))
+    return json(400, { ok: false, error: "ملخص النسخة الاحتياطية غير صالح." });
+  const safeResult = status === "completed" ? { fileName, size, createdAt } : {};
+  const errorMessage = status === "failed" ? String(body.errorMessage || "تعذر إنشاء النسخة الاحتياطية.").replace(/[\r\n]+/g, " ").slice(0, 400) : null;
+  const { data, error } = await db.rpc("complete_cloud_mobile_backup_request", {
+    p_request_id: requestId, p_store_id: store.store_id, p_installation_id: installationId,
+    p_status: status, p_result: safeResult, p_error_message: errorMessage
+  });
+  if (error) return json(503, { ok: false, error: "تعذر حفظ نتيجة النسخ الاحتياطي." });
+  if (data !== true) return json(409, { ok: false, error: "الطلب غير موجود أو انتهت صلاحيته أو تمت معالجته مسبقاً." });
+  return json(200, { ok: true, data: { requestId, status } });
+}
+
 async function ackWindowsEvents(body: Record<string, unknown>, req: Request, rawBody: string) {
   if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
@@ -1790,6 +1880,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/installation-rekey/approve")) return await approveInstallationRekey(req);
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/heartbeat")) return await mobileHeartbeat(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/permissions")) return await mobilePermissionCatalog(req);
+  if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/backup/requests")) return await listMobileBackupRequests(req);
+  if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/backup/request")) return await requestMobileBackup(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/users")) return await mobileUsers(req);
   const productDeleteMatch=requestUrl.pathname.match(/\/api\/products\/([0-9a-f-]{36})$/i);
   if (req.method === "DELETE" && productDeleteMatch) return await mobileDeleteProduct(req, productDeleteMatch[1]);
@@ -1836,6 +1928,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === "patch_snapshot") return await patchSnapshot(body, req, raw);
   if (action === "abort_snapshot") return await abortSnapshot(body, req, raw);
   if (action === "pull_windows_events") return await pullWindowsEvents(body, req, raw);
+  if (action === "pull_mobile_backup_requests") return await pullMobileBackupRequests(body, req, raw);
+  if (action === "complete_mobile_backup_request") return await completeMobileBackupRequest(body, req, raw);
   if (action === "ack_windows_events") return await ackWindowsEvents(body, req, raw);
   if (action === "append") return await appendEvent(body, req);
   if (action === "pull") return await pullEvents(body, req);
