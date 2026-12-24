@@ -4,7 +4,7 @@ import {logAuditTx} from './audit.mjs';
 import {recordCashMovement} from './cash.mjs';
 export async function createReturn(saleId,items,reason,userId,client=null,returnId=null,refundMethod=null){const work=async c=>{const sale=await c.query(`SELECT * FROM sales WHERE id=$1 FOR UPDATE`,[saleId]);if(!sale.rows[0]){const e=new Error('الفاتورة غير موجودة.');e.statusCode=404;throw e;}if(sale.rows[0].status==='cancelled'){const e=new Error('لا يمكن إرجاع فاتورة ملغاة.');e.statusCode=409;throw e;}const saleRow=sale.rows[0];
 const method=String(refundMethod||'').trim().toLowerCase();
-if(!['cash','customer_balance','legacy'].includes(method)) throw Object.assign(new Error('طريقة تسوية المرتجع غير صالحة.'),{statusCode:400});
+if(!['cash','card','transfer','customer_balance','legacy'].includes(method)) throw Object.assign(new Error('طريقة تسوية المرتجع غير صالحة.'),{statusCode:400});
 const saleSubtotal=Number(saleRow.subtotal||0);
 const saleTotal=Number(saleRow.total||0);
 const discountFactor=saleSubtotal>0?Math.max(0,Math.min(1,saleTotal/saleSubtotal)):0;
@@ -28,12 +28,12 @@ const outstandingBefore=Math.max(0,initialDebt-priorDebtReduction-allocatedPayme
 const debtReduction=method==='legacy'?0:Number(Math.min(total,outstandingBefore).toFixed(2));
 const refundAmount=method==='legacy'?total:Number(Math.max(0,total-debtReduction).toFixed(2));
 if(method==='customer_balance'&&(!saleRow.customer_id||customerIsDefault||debtReduction+0.009<total)) throw Object.assign(new Error('لا يمكن تحويل هذا المرتجع إلى رصيد عميل؛ لا يوجد دين كافٍ لتخفيضه.'),{statusCode:409});
-if(refundAmount>0&&method==='cash'){
+if(refundAmount>0&&['cash','card','transfer'].includes(method)){
  const paymentRows=(await c.query(`SELECT method,COALESCE(SUM(amount),0) AS amount FROM payments WHERE sale_id=$1 GROUP BY method`,[saleId])).rows;
  const classify=value=>{const v=String(value||'').toLowerCase();if(v.includes('cash')||v.includes('نقد'))return 'cash';if(v.includes('card')||v.includes('بطاق')||v.includes('edahab')||v.includes('ذهبي'))return 'card';if(v.includes('transfer')||v.includes('تحويل')||v.includes('barid')||v.includes('بريد')||v.includes('ccp')||v.includes('bank'))return 'transfer';return 'other';};
  let tenderPaid=paymentRows.filter(row=>classify(row.method)===method).reduce((sum,row)=>sum+Number(row.amount||0),0);
  if(!paymentRows.length&&classify(saleRow.payment_method)===method)tenderPaid=Number(saleRow.paid||0);
- const previouslyRefunded=Number((await c.query(`SELECT COALESCE(SUM(refund_amount),0) AS amount FROM returns WHERE sale_id=$1 AND refund_method IN ('cash','legacy')`,[saleId])).rows[0]?.amount||0);
+ const previouslyRefunded=Number((await c.query(`SELECT COALESCE(SUM(refund_amount),0) AS amount FROM returns WHERE sale_id=$1 AND (refund_method=$2 OR ($2='cash' AND refund_method='legacy'))`,[saleId,method])).rows[0]?.amount||0);
  const availableTender=Math.max(0,tenderPaid-previouslyRefunded);
  if(refundAmount>availableTender+0.009){const labels={cash:'النقدية',card:'البطاقة',transfer:'التحويل'};throw Object.assign(new Error(`مبلغ الرد أكبر من المبلغ المدفوع بهذه الطريقة في الفاتورة (${labels[method]}).`),{statusCode:409});}
 }
