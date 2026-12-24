@@ -671,6 +671,7 @@ async function requestMobileBackup(req: Request) {
     .insert({ store_id: session.store_id, device_id: session.device_id, requested_by: session.accountId })
     .select("id,status,created_at,expires_at")
     .single();
+  if (error?.code === "23505") return json(409, { ok: false, error: "لديك طلب نسخ احتياطي قيد التنفيذ بالفعل." });
   if (error || !data) return json(503, { ok: false, error: "تعذر تسجيل طلب النسخ الاحتياطي." });
   return json(201, { ok: true, data: { id: data.id, status: data.status, createdAt: data.created_at, expiresAt: data.expires_at } });
 }
