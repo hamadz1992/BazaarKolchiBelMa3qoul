@@ -649,6 +649,15 @@ async function requestMobileBackup(req: Request) {
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
   if (!(session.permissions as string[]).includes("backup.manage"))
     return json(403, { ok: false, error: "لا تملك صلاحية طلب نسخة احتياطية." });
+  const nowIso = new Date().toISOString();
+  const { error: expireError } = await db.from("cloud_mobile_backup_requests")
+    .update({ status: "failed", error_message: "انتهت مهلة الطلب.", completed_at: nowIso })
+    .eq("store_id", session.store_id)
+    .eq("device_id", session.device_id)
+    .eq("requested_by", session.accountId)
+    .in("status", ["pending", "processing"])
+    .lt("expires_at", nowIso);
+  if (expireError) return json(503, { ok: false, error: "تعذر تحديث الطلبات المنتهية." });
   const { count, error: countError } = await db.from("cloud_mobile_backup_requests")
     .select("id", { count: "exact", head: true })
     .eq("store_id", session.store_id)
@@ -688,11 +697,14 @@ async function listMobileBackupRequests(req: Request) {
     .order("created_at", { ascending: false })
     .limit(10);
   if (error) return json(503, { ok: false, error: "تعذر قراءة حالة طلبات النسخ الاحتياطي." });
-  return json(200, { ok: true, data: (data || []).map((row: Record<string, any>) => ({
-    id: row.id, status: row.status, result: row.result || {},
-    errorMessage: row.error_message || null, createdAt: row.created_at,
-    startedAt: row.started_at, completedAt: row.completed_at, expiresAt: row.expires_at
-  })) });
+  return json(200, { ok: true, data: (data || []).map((row: Record<string, any>) => {
+    const expired = new Date(row.expires_at).getTime() <= Date.now() && ["pending", "processing"].includes(String(row.status));
+    return {
+      id: row.id, status: expired ? "failed" : row.status, result: row.result || {},
+      errorMessage: row.error_message || (expired ? "انتهت مهلة الطلب قبل أن ينفذه الكمبيوتر." : null),
+      createdAt: row.created_at, startedAt: row.started_at, completedAt: row.completed_at, expiresAt: row.expires_at
+    };
+  }) });
 }
 
 async function mobilePermissionDenied(req: Request, permission: string) {
