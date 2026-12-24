@@ -30,26 +30,30 @@ export function emitDataChanged(domains, meta = {}) {
   return payload;
 }
 
-export function subscribeDataChanged(callback) {
+export function subscribeDataChanged(callback, options = {}) {
   if (typeof callback !== 'function') return () => {};
-  const handler = (event) => {
+  const includeLocal = options?.includeLocal === true;
+  const deliver = (event, allowLocal = false) => {
     const payload = event?.detail || event?.data || {};
-    // Ignore this renderer's own event; the originating view refreshes explicitly.
-    if (payload?.sourceId === LOCAL_SOURCE_ID) return;
+    // Same-renderer events may be useful to sibling views; cross-window echoes
+    // from this renderer are still ignored to avoid duplicate refreshes.
+    if (!allowLocal && payload?.sourceId === LOCAL_SOURCE_ID) return;
     callback(payload);
   };
-  window.addEventListener('bazaar:data-changed', handler);
-  const removeDesktop = window.desktopAPI?.onDataChanged?.(handler) || (() => {});
+  const localHandler = event => deliver(event, includeLocal);
+  const remoteHandler = event => deliver(event, false);
+  window.addEventListener('bazaar:data-changed', localHandler);
+  const removeDesktop = window.desktopAPI?.onDataChanged?.(remoteHandler) || (() => {});
   let channel = null;
   try {
     // Browser-only cross-tab fallback. Electron uses IPC to avoid duplicate events.
     if (!window.desktopAPI?.notifyDataChanged && 'BroadcastChannel' in window) {
       channel = new BroadcastChannel(CHANNEL);
-      channel.onmessage = (event) => { if (event?.data?.sourceId !== LOCAL_SOURCE_ID) handler(event); };
+      channel.onmessage = remoteHandler;
     }
   } catch {}
   return () => {
-    window.removeEventListener('bazaar:data-changed', handler);
+    window.removeEventListener('bazaar:data-changed', localHandler);
     try { removeDesktop?.(); } catch {}
     try { channel?.close(); } catch {}
   };
