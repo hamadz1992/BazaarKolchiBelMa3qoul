@@ -437,7 +437,9 @@ test('supplier creation, debt and payment relay operations are idempotent and en
 test('cloud relay preserves and validates cash and non-cash return settlement methods', async () => {
   const { normalizeRelayOperation } = await import('../server/cloud-account-sync.mjs');
   const cases = [
-    { method: 'cash', suffix: 'CASH' },
+    { method: 'cash', suffix: 'CASH', label: 'رد نقدي' },
+    { method: 'card', suffix: 'CARD', label: 'البطاقة' },
+    { method: 'transfer', suffix: 'TRANSFER', label: 'التحويل' },
   ];
   const created = [];
   try {
@@ -477,7 +479,7 @@ test('cloud relay preserves and validates cash and non-cash return settlement me
       created[created.length - 1].returnId = returnId;
 
       const saved = (await query('SELECT reason,total FROM returns WHERE id=$1', [returnId])).rows[0];
-      assert.match(saved.reason, new RegExp(item.method === 'cash' ? 'رد نقدي' : 'البطاقة'));
+      assert.match(saved.reason, new RegExp(item.label));
       assert.equal(Number(saved.total), 100);
     }
     assert.throws(() => normalizeRelayOperation({
