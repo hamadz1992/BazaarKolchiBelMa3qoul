@@ -505,7 +505,7 @@ const submitProductReturn = async () => {
       if (affectsDomains(event, [DATA_DOMAINS.CUSTOMERS])) {
         loadCustomerDebts().catch(() => {});
       }
-    });
+    }, { includeLocal: true });
     return () => unsubscribe?.();
   }, [remote]);
 
