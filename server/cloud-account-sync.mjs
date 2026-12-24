@@ -175,7 +175,7 @@ export async function syncCloudAccounts() {
 }
 
 
-export function normalizeRelayOperation(event) {
+export export function normalizeRelayOperation(event) {
   const p = event.payload || {};
   const entityType = String(event.entity_type || '');
   if (entityType === 'product') {
@@ -228,6 +228,7 @@ export function normalizeRelayOperation(event) {
   }
   if (entityType === 'expense') {
     const expense = p.expense || {};
+    if (event.event_type === 'expense.cancelled') return { entityType: 'expense_delete', payload: { id: expense.id || event.entity_id } };
     return { entityType, payload: {
       expenseId: expense.id, amount: expense.amount, category: expense.category,
       note: expense.note, createdAt: expense.created_at
@@ -355,6 +356,7 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
         const requiredPermission = event.event_type === 'product.deleted' ? 'products.delete'
           : event.event_type === 'product.updated' ? 'products.update'
           : event.event_type === 'customer.updated' ? 'customers.update'
+          : event.event_type === 'expense.cancelled' ? 'expenses.delete'
           : entityType === 'settings' ? 'settings.manage' : SYNC_PERMISSIONS[entityType];
         const userId = String(event.actor_user_id || '');
         if (!requiredPermission || !actorUserId || !event.device_id || !event.operation_id) {
