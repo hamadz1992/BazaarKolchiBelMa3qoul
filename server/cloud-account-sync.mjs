@@ -461,8 +461,8 @@ async function readSnapshotData() {
         (SELECT count(*)::int FROM customer_payment_allocations) AS "customerPaymentAllocations",
         (SELECT count(*)::int FROM stock_movements) AS "inventoryMovements",
         (SELECT count(*)::int FROM expenses) AS expenses,
-        (SELECT count(*)::int FROM categories) AS categories,
-        (SELECT count(*)::int FROM units) AS units,
+        (SELECT count(*)::int FROM categories WHERE active=true) AS categories,
+        (SELECT count(*)::int FROM units WHERE active=true) AS units,
         (SELECT count(*)::int FROM favorite_products) AS "favoriteProducts",
         (SELECT count(*)::int FROM cash_sessions) AS "cashSessions",
         (SELECT count(*)::int FROM cash_movements) AS "cashMovements",
@@ -512,8 +512,8 @@ async function readSnapshotData() {
       FROM customer_payments cp ORDER BY cp.created_at,cp.id`)).rows;
     const inventoryMovements = (await run(`SELECT sm.*,p.name AS product_name,p.barcode FROM stock_movements sm
       LEFT JOIN products p ON p.id=sm.product_id ORDER BY sm.created_at,sm.id`)).rows;
-    const categories = (await run('SELECT * FROM categories ORDER BY name,id')).rows;
-    const units = (await run('SELECT * FROM units ORDER BY name,id')).rows;
+    const categories = (await run('SELECT * FROM categories WHERE active=true ORDER BY name,id')).rows;
+    const units = (await run('SELECT * FROM units WHERE active=true ORDER BY name,id')).rows;
     const settings = await getSettings(client);
     const favoriteProducts = (await run('SELECT f.user_id,to_jsonb(p) AS product FROM favorite_products f JOIN products p ON p.id=f.product_id ORDER BY f.created_at,f.user_id,f.product_id')).rows;
     const payments = (await run('SELECT * FROM payments ORDER BY created_at,id')).rows;
