@@ -60,11 +60,11 @@ BEGIN
       AND request.expires_at > now()
       AND (
         request.status = 'pending'
-        OR (request.status = 'processing' AND request.started_at < now() - interval '10 minutes')
+        OR (request.status = 'processing' AND request.started_at < now() - interval '60 minutes')
       )
     ORDER BY request.created_at
-    FOR UPDATE SKIP LOCKED
     LIMIT LEAST(GREATEST(COALESCE(p_limit, 3), 1), 10)
+    FOR UPDATE SKIP LOCKED
   )
   UPDATE public.cloud_mobile_backup_requests AS request
   SET status = 'processing',
