@@ -38,7 +38,7 @@ async function removeSaleGeneratedCustomerPaymentTx(client, saleId) {
   return rows;
 }
 
-export async function createSale(payload, client = null) {
+export async function createSale(payload, client = null, { allowInactiveProducts = false } = {}) {
   if (!Array.isArray(payload.items) || payload.items.length === 0) {
     const error = new Error('الفاتورة لا تحتوي على عناصر.');
     error.statusCode = 400;
@@ -82,7 +82,7 @@ export async function createSale(payload, client = null) {
 
       const product = await client.query(`
         SELECT id, barcode, name, sale_price, purchase_price, current_stock
-        FROM products WHERE id = $1 AND active = true FOR UPDATE`, [raw.productId || raw.id]);
+        FROM products WHERE id = $1 ${allowInactiveProducts ? '' : 'AND active = true'} FOR UPDATE`, [raw.productId || raw.id]);
       if (!product.rows[0]) {
         const error = new Error(`المنتج غير موجود: ${raw.name || raw.id}`);
         error.statusCode = 404;
