@@ -2,7 +2,7 @@ import http from 'node:http';import https from 'node:https';import fs from 'node
 import { discoveryInfo } from './discovery.mjs';
 import {listSuppliers,createSupplier,addSupplierDebt,addSupplierPayment,supplierLedger,supplierDebtSummary} from './suppliers.mjs';import {dashboard,topProducts,dailySales,expenseSummary,debtorSummary,stagnantProducts} from './reports.mjs';import {ensureAdmin,login,requireAuth,requirePermission,logout,getUserPermissions} from './auth.mjs';import {listUsers,upsertUser,setUserRoles,setRolePermissions} from './users.mjs';import {importXlsx, previewXlsx} from './excel.mjs';import {getSettings,saveStoreSettings,saveZakatSettings} from './settings.mjs';import {getZakatOverview} from './zakat.mjs';import {getBackupInfo,createBackup,restoreBackup,verifyBackupRestore,getBackupSchedule,saveBackupSchedule,startBackupScheduler,stopBackupScheduler} from './backup.mjs';import {listCategories,createCategory,updateCategory,deleteCategory,listUnits,createUnit,updateUnit,deleteUnit} from './catalog.mjs';import {listFavorites,toggleFavorite} from './favorites.mjs';import {applySyncOperation,SYNC_PERMISSIONS,SUPPORTED_SYNC_TYPES} from './sync.mjs';
 import {getMobileChanges,getAppliedMobileOperationIds} from './mobile-sync.mjs';
-import {syncCloudAccounts,syncCloudEventsFromRelay,syncCloudStoreSnapshot,listCloudDevices,decideCloudDevice,createCloudPairing,requestCloudInstallationRekey} from './cloud-account-sync.mjs';
+import {syncCloudAccounts,syncCloudEventsFromRelay,syncCloudStoreSnapshot,listCloudDevices,decideCloudDevice,createCloudPairing,requestCloudInstallationRekey,processMobileBackupRequests} from './cloud-account-sync.mjs';
 import {sendSalePush} from './firebase-notifications.mjs';
 import {runDiagnostics} from './diagnostics.mjs';
 import {startWatchdog} from './watchdog.mjs';
@@ -450,6 +450,8 @@ async function runCloudSync(){
   try{
     // Phone operations first, so a later failure never delays them.
     const events=await syncCloudEventsFromRelay();
+    const mobileBackups=await processMobileBackupRequests();
+    if(mobileBackups?.processed)recordSyncMonitor({stage:'mobile_backup_requests_processed',...mobileBackups});
     if(events?.applied)recordSyncMonitor({stage:'relay_events_applied',count:Number(events.applied)||0,elapsedMs:Date.now()-startedAt});
     if(Date.now()-lastAccountSyncAt>=30*1000){await syncCloudAccounts();lastAccountSyncAt=Date.now();}
     const result=await syncCloudStoreSnapshot({skipUnchanged:true});
