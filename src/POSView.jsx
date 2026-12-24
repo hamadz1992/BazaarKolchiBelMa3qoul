@@ -18,6 +18,7 @@ import errorSound from "./sounds/error.wav";
 import warningSound from "./sounds/warning.wav";
 import InvoiceReceiptPreview from "./pos/components/InvoiceReceiptPreview.jsx";
 import DebtTicker from "./pos/components/DebtTicker.jsx";
+import { subscribeDataChanged, affectsDomains, DATA_DOMAINS } from "./data-events.js";
 
 export default function POSView() {
   const remote = apiEnabled();
@@ -495,6 +496,19 @@ const submitProductReturn = async () => {
       document.removeEventListener("visibilitychange", refreshOnResume);
     };
   }, [remote]);
+
+  // Refresh the debt ticker immediately when another Desktop window records,
+  // edits, or deletes a customer payment (or otherwise changes customer balances).
+  useEffect(() => {
+    if (!remote) return;
+    const unsubscribe = subscribeDataChanged(event => {
+      if (affectsDomains(event, [DATA_DOMAINS.CUSTOMERS])) {
+        loadCustomerDebts().catch(() => {});
+      }
+    });
+    return () => unsubscribe?.();
+  }, [remote]);
+
   const playPOSSound = type => {
     try {
       const nowMs = Date.now();
