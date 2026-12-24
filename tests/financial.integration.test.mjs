@@ -173,9 +173,11 @@ if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for financial t
   });
   saleIds.push(sale.id);
 
+  // Model a pre-settlement historical return explicitly: legacy records have
+  // no split-settlement metadata, so the three fields remain NULL.
   const legacyReturn = (await query(`
-    INSERT INTO returns(sale_id,customer_id,total,reason)
-    VALUES($1,$2,30,'historical return')
+    INSERT INTO returns(sale_id,customer_id,total,reason,debt_reduction,refund_amount,refund_method)
+    VALUES($1,$2,30,'historical return',NULL,NULL,NULL)
     RETURNING id
   `, [sale.id, customer.id])).rows[0];
   returnIds.push(legacyReturn.id);
