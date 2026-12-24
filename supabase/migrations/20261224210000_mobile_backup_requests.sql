@@ -22,6 +22,9 @@ CREATE INDEX IF NOT EXISTS cloud_mobile_backup_requests_pending_idx
   WHERE status IN ('pending','processing');
 CREATE INDEX IF NOT EXISTS cloud_mobile_backup_requests_device_idx
   ON public.cloud_mobile_backup_requests (store_id, device_id, requested_by, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS cloud_mobile_backup_requests_one_active_idx
+  ON public.cloud_mobile_backup_requests (store_id, device_id, requested_by)
+  WHERE status IN ('pending','processing');
 
 ALTER TABLE public.cloud_mobile_backup_requests ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.cloud_mobile_backup_requests FROM PUBLIC, anon, authenticated;
@@ -89,7 +92,7 @@ SET search_path = public
 AS $$
 BEGIN
   IF p_request_id IS NULL OR p_store_id IS NULL OR p_installation_id IS NULL
-     OR p_status NOT IN ('completed','failed')
+     OR p_status IS NULL OR p_status NOT IN ('completed','failed')
      OR p_result IS NULL OR jsonb_typeof(p_result) <> 'object'
      OR octet_length(p_result::text) > 8192
      OR length(coalesce(p_error_message,'')) > 400 THEN
