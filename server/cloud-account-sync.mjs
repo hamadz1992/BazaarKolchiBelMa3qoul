@@ -175,7 +175,7 @@ export async function syncCloudAccounts() {
 }
 
 
-export export function normalizeRelayOperation(event) {
+export function normalizeRelayOperation(event) {
   const p = event.payload || {};
   const entityType = String(event.entity_type || '');
   if (entityType === 'product') {
