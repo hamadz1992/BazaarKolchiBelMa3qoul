@@ -19,7 +19,7 @@ test('relay event batch applies and acknowledges events in sequence order', asyn
   assert.deepEqual(applied, [1,2]);
   assert.deepEqual(acknowledged, [1,2]);
   assert.deepEqual(failures, []);
-  assert.deepEqual(result, { applied:2, lastSequence:2, blocked:null });
+  assert.deepEqual(result, { applied:2, locallyApplied:2, deferred:0, lastSequence:2, blocked:null });
 });
 
 test('a failed event is recorded and blocks later events and acknowledgements', async () => {
