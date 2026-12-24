@@ -266,7 +266,7 @@ test('a product edit with untouched stock keeps the PC stock figure', () => {
 
 test('phone expenses are relayed and applied once under the phone id', () => {
   const read = file => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
-  assert.match(read('../supabase/functions/payzina-sync-relay/index.ts'), /expense: \["expense\.created"\]/);
+  assert.match(read('../supabase/functions/payzina-sync-relay/index.ts'), /expense: \["expense\.created", "expense\.cancelled"\]/);
   assert.match(read('../server/cloud-account-sync.mjs'), /expenseId: expense\.id/);
   assert.match(read('../server/expenses.mjs'), /ON CONFLICT\(id\) DO NOTHING/);
 });

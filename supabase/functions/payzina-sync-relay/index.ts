@@ -722,12 +722,13 @@ async function appendEvent(body: Record<string, unknown>, req: Request, authenti
   };
   const allowedTypes: Record<string, string[]> = {
     product: ["product.created", "product.updated", "product.deleted"], customer: ["customer.created", "customer.updated"], sale: ["sale.created"],
-    customer_payment: ["customer_payment.created"], return: ["return.created"], supplier: ["supplier.created"], supplier_debt: ["supplier.debt.created"], supplier_payment: ["supplier.payment.created"], expense: ["expense.created"],
+    customer_payment: ["customer_payment.created"], return: ["return.created"], supplier: ["supplier.created"], supplier_debt: ["supplier.debt.created"], supplier_payment: ["supplier.payment.created"], expense: ["expense.created", "expense.cancelled"],
     settings: ["settings.store.updated", "settings.stagnant.updated", "settings.zakat.updated"]
   };
   const required = type === "product.deleted" ? "products.delete"
     : type === "product.updated" ? "products.update"
-    : type === "customer.updated" ? "customers.update" : (requiredByEntity[entityType] || "");
+    : type === "customer.updated" ? "customers.update"
+    : type === "expense.cancelled" ? "expenses.delete" : (requiredByEntity[entityType] || "");
   if (!required || !(allowedTypes[entityType] || []).includes(type)) return json(400, { ok: false, error: "نوع عملية الهاتف غير مدعوم." });
   if (!(session.permissions as string[]).includes(required)) return json(403, { ok: false, error: "لا تملك صلاحية مزامنة هذا النوع من العمليات." });
   const payload = event.payload as Record<string, unknown>;
@@ -766,7 +767,8 @@ async function appendEvent(body: Record<string, unknown>, req: Request, authenti
       items.every(item => Boolean(item.saleItemId) && Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0);
   } else if (entityType === "expense") {
     const expense = (payload.expense && typeof payload.expense === "object" ? payload.expense : {}) as Record<string, unknown>;
-    validPayload = String(expense.id || "") === entityId && Number.isFinite(Number(expense.amount)) && Number(expense.amount) > 0;
+    validPayload = String(expense.id || "") === entityId && Number.isFinite(Number(expense.amount)) && Number(expense.amount) > 0 &&
+      (type !== "expense.cancelled" || expense.status === "cancelled");
   } else if (entityType === "supplier") {
     const supplier = (payload.supplier && typeof payload.supplier === "object" ? payload.supplier : {}) as Record<string, unknown>;
     validPayload = String(supplier.id || "") === entityId && Boolean(String(supplier.name || "").trim());

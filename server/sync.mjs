@@ -4,7 +4,7 @@ import { createCustomer, updateCustomer, addCustomerPayment } from './customers.
 import { createSale } from './sales.mjs';
 import { createReturn } from './returns.mjs';
 import { adjustStock } from './inventory.mjs';
-import { createExpense } from './expenses.mjs';
+import { createExpense, deleteExpense } from './expenses.mjs';
 import { toggleFavorite } from './favorites.mjs';
 
 export const SHORTAGE_NOTE = 'تسوية عجز بسبب بيعة من الهاتف';
@@ -49,6 +49,7 @@ export const SYNC_PERMISSIONS = {
   return: 'sales.return',
   inventory_adjustment: 'inventory.adjust',
   expense: 'expenses.create',
+  expense_delete: 'expenses.delete',
   favorite: 'products.view',
   supplier: 'expenses.create',
   supplier_debt: 'expenses.create',
@@ -126,6 +127,8 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
       data = await adjustStock(payload.productId, payload.quantity, payload.type, payload.note, userId, client);
     } else if (entityType === 'expense') {
       data = await createExpense(payload || {}, userId, client, { id: payload?.expenseId, createdAt: payload?.createdAt });
+    } else if (entityType === 'expense_delete') {
+      data = await deleteExpense(payload?.id, userId, client);
     } else if (entityType === 'supplier') {
       const result = await client.query(
         `INSERT INTO suppliers(id,name,phone,active,created_by)
