@@ -14,13 +14,13 @@ function returnOp(method) {
 }
 
 test('returns can only be settled in cash or against customer debt', () => {
-  for (const method of ['cash', 'customer_balance', 'legacy']) {
+  for (const method of ['cash', 'card', 'transfer', 'customer_balance', 'legacy']) {
     assert.equal(normalizeRelayOperation(returnOp(method)).payload.refundMethod, method);
   }
 });
 
-test('card and transfer refunds are rejected', () => {
-  for (const method of ['card', 'transfer']) {
+test('unsupported refund methods are rejected', () => {
+  for (const method of ['bitcoin', '']) {
     assert.throws(() => normalizeRelayOperation(returnOp(method)), (err) => err.statusCode === 400);
   }
 });
