@@ -50,7 +50,7 @@ async function notifyTelegram(title: string, fields: Record<string, unknown>) {
   } catch { console.warn("[telegram-audit] delivery unavailable"); }
 }
 
-const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature, x-bazaar-device-id, x-bazaar-store-id", "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS", "Vary": "Origin" };
+const corsHeaders = { "Access-Control-Allow-Origin": "https://appassets.androidplatform.net", "Access-Control-Allow-Headers": "content-type, authorization, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature, x-bazaar-device-id, x-bazaar-store-id", "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS", "Vary": "Origin" };
 function json(status: number, body: Record<string, unknown>) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
 function digest(value: string) { return createHash("sha256").update(value, "utf8").digest("hex"); }
 function credentialEncryptionKey() {
@@ -691,8 +691,24 @@ async function saveMobileUserPermissions(req: Request,userId: string) {
   if(error)return json(503,{ok:false,error:"تعذر حفظ صلاحيات المستخدم."});
   return json(200,{ok:true,data:{userId,permissions}});
 }
-async function appendEvent(body: Record<string, unknown>, req: Request) {
+async function mobileDeleteProduct(req: Request, productId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(productId)) return json(400, { ok: false, error: "معرّف السلعة غير صالح." });
   const session = await authenticatedSession(req);
+  if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json(400, { ok: false, error: "بيانات طلب الحذف غير صالحة." }); }
+  const operationId = String(body.operationId || "");
+  if (!/^[0-9a-f-]{36}$/i.test(operationId)) return json(400, { ok: false, error: "معرّف عملية الحذف غير صالح." });
+  const event = {
+    store_id: session.store_id, device_id: session.device_id, operation_id: operationId,
+    entity_type: "product", entity_id: productId, event_type: "product.deleted",
+    schema_version: 1, payload: { product: { id: productId }, barcodes: [] }
+  };
+  return await appendEvent({ event }, req, session);
+}
+
+async function appendEvent(body: Record<string, unknown>, req: Request, authenticated?: Record<string, any>) {
+  const session = authenticated || await authenticatedSession(req);
   if (!session) return json(401, { ok: false, error: "الجلسة غير صالحة." });
   const event = (body.event && typeof body.event === "object" ? body.event : {}) as Record<string, unknown>;
   if (String(event.store_id || "") !== String(session.store_id) || String(event.device_id || "") !== String(session.device_id) ||
@@ -705,11 +721,12 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
     settings: "settings.manage"
   };
   const allowedTypes: Record<string, string[]> = {
-    product: ["product.created", "product.updated"], customer: ["customer.created", "customer.updated"], sale: ["sale.created"],
+    product: ["product.created", "product.updated", "product.deleted"], customer: ["customer.created", "customer.updated"], sale: ["sale.created"],
     customer_payment: ["customer_payment.created"], return: ["return.created"], supplier: ["supplier.created"], supplier_debt: ["supplier.debt.created"], supplier_payment: ["supplier.payment.created"], expense: ["expense.created"],
     settings: ["settings.store.updated", "settings.stagnant.updated", "settings.zakat.updated"]
   };
-  const required = type === "product.updated" ? "products.update"
+  const required = type === "product.deleted" ? "products.delete"
+    : type === "product.updated" ? "products.update"
     : type === "customer.updated" ? "customers.update" : (requiredByEntity[entityType] || "");
   if (!required || !(allowedTypes[entityType] || []).includes(type)) return json(400, { ok: false, error: "نوع عملية الهاتف غير مدعوم." });
   if (!(session.permissions as string[]).includes(required)) return json(403, { ok: false, error: "لا تملك صلاحية مزامنة هذا النوع من العمليات." });
@@ -718,9 +735,11 @@ async function appendEvent(body: Record<string, unknown>, req: Request) {
   let validPayload = false;
   if (entityType === "product") {
     const product = (payload.product && typeof payload.product === "object" ? payload.product : {}) as Record<string, unknown>;
-    validPayload = String(product.id || "") === entityId && Boolean(String(product.name || "").trim()) &&
-      Number.isFinite(Number(product.current_stock)) && Number(product.current_stock) >= 0 &&
-      Array.isArray(payload.barcodes || []);
+    validPayload = type === "product.deleted"
+      ? String(product.id || "") === entityId
+      : String(product.id || "") === entityId && Boolean(String(product.name || "").trim()) &&
+        Number.isFinite(Number(product.current_stock)) && Number(product.current_stock) >= 0 &&
+        Array.isArray(payload.barcodes || []);
   } else if (entityType === "customer") {
     const customer = (payload.customer && typeof payload.customer === "object" ? payload.customer : {}) as Record<string, unknown>;
     validPayload = String(customer.id || "") === entityId && Boolean(String(customer.name || "").trim());
@@ -1770,6 +1789,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "POST" && requestUrl.pathname.endsWith("/api/mobile/heartbeat")) return await mobileHeartbeat(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/permissions")) return await mobilePermissionCatalog(req);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/users")) return await mobileUsers(req);
+  const productDeleteMatch=requestUrl.pathname.match(/\/api\/products\/([0-9a-f-]{36})$/i);
+  if (req.method === "DELETE" && productDeleteMatch) return await mobileDeleteProduct(req, productDeleteMatch[1]);
   const userPermissionsMatch=requestUrl.pathname.match(/\/api\/users\/([0-9a-f-]{36})\/permissions$/i);
   if (req.method === "POST" && userPermissionsMatch) return await saveMobileUserPermissions(req,userPermissionsMatch[1]);
   if (req.method === "GET" && requestUrl.pathname.endsWith("/api/mobile/bootstrap")) return await cloudBootstrap(req);

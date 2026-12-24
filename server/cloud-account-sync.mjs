@@ -180,6 +180,7 @@ export function normalizeRelayOperation(event) {
   const entityType = String(event.entity_type || '');
   if (entityType === 'product') {
     const product = p.product || {};
+    if (event.event_type === 'product.deleted') return { entityType: 'product_delete', payload: { id: product.id || event.entity_id } };
     return { entityType: event.event_type === 'product.updated' ? 'product_update' : entityType, payload: {
       id: product.id, name: product.name, barcode: product.barcode,
       barcodes: p.barcodes || [], categoryId: product.category_id, unitId: product.unit_id,
@@ -351,7 +352,8 @@ export async function syncCloudEventsFromRelay({ throughSequence = null } = {}) 
           throw Object.assign(new Error(dependencyMessage), { code:'RELAY_DEPENDENCY_DEFERRED' });
         }
 
-        const requiredPermission = event.event_type === 'product.updated' ? 'products.update'
+        const requiredPermission = event.event_type === 'product.deleted' ? 'products.delete'
+          : event.event_type === 'product.updated' ? 'products.update'
           : event.event_type === 'customer.updated' ? 'customers.update'
           : entityType === 'settings' ? 'settings.manage' : SYNC_PERMISSIONS[entityType];
         const userId = String(event.actor_user_id || '');

@@ -95,8 +95,8 @@ export async function updateProduct(id,d,userId,client=null){
   return withOptionalTransaction(client,work);
 }
 
-export async function deleteProduct(id, userId) {
-  return withTransaction(async c => {
+export async function deleteProduct(id, userId, client = null) {
+  return withOptionalTransaction(client, async c => {
     const r = await c.query(
       `SELECT id, current_stock
        FROM products
