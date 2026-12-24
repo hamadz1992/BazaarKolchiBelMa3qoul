@@ -35,7 +35,7 @@ test('PayZina function names and secret aliases preserve legacy compatibility', 
 
 test('mobile zakat and stocktake relay routes are permission checked and support PUT', async () => {
   const edge = await read('../supabase/functions/payzina-sync-relay/index.ts');
-  assert.match(edge, /GET, POST, PUT, OPTIONS/);
+  assert.match(edge, /GET, POST, PUT, DELETE, OPTIONS/);
   assert.match(edge, /\/api\/zakat\/overview/);
   assert.match(edge, /\/api\/inventory\/stocktake/);
   assert.match(edge, /includes\("inventory\.view"\)/);
