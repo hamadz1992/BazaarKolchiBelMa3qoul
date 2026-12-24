@@ -8,6 +8,7 @@ process.env.DATABASE_URL = databaseUrl;
 
 const { query, pool } = await import('../server/db.mjs');
 const { applySyncOperation } = await import('../server/sync.mjs');
+const { createSale } = await import('../server/sales.mjs');
 const { getMobileChanges } = await import('../server/mobile-sync.mjs');
 
 const tag = `SYNC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
@@ -527,6 +528,88 @@ test('incremental mobile sync requires a full snapshot after payment or return l
   });
   assert.equal(changes.mode, 'incremental');
   assert.equal(changes.fullSyncRequired, true, `expected ledger fallback: ${changes.fullSyncReason}`);
+});
+
+
+test('relay sale applies against an inactive historical product without reactivating it', async () => {
+  const inactiveProductId = crypto.randomUUID();
+  const operation = `${tag}-INACTIVE-HISTORICAL-SALE`;
+  let inactiveSaleId;
+  await query(`
+    INSERT INTO products(id,name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
+    VALUES($1,$2,NULL,12,55,3,0,false)
+  `, [inactiveProductId, `${tag}-inactive-historical-product`]);
+  try {
+    await assert.rejects(
+      createSale({
+        items: [{ productId: inactiveProductId, name: 'historical product', quantity: 1, price: 55, itemType: 'product' }],
+        paid: 55, paymentMethod: 'cash'
+      }),
+      /المنتج غير موجود/
+    );
+
+    const applied = await applySyncOperation({
+      deviceId: tag,
+      operationId: operation,
+      entityType: 'sale',
+      userId: null,
+      payload: {
+        id: crypto.randomUUID(),
+        invoiceNumber: `${tag}-inactive-invoice`,
+        items: [{
+          productId: inactiveProductId,
+          name: `${tag}-inactive-historical-product`,
+          quantity: 1,
+          price: 999,
+          purchasePrice: 999,
+          itemType: 'product'
+        }],
+        paid: 55,
+        discount: 0,
+        paymentMethod: 'cash',
+        payments: [{ method: 'cash', amount: 55 }]
+      }
+    });
+    assert.equal(applied.data.applied, true);
+    inactiveSaleId = applied.data.entityId;
+
+    const savedProduct = (await query(
+      'SELECT active,current_stock,sale_price FROM products WHERE id=$1',
+      [inactiveProductId]
+    )).rows[0];
+    assert.equal(savedProduct.active, false);
+    assert.equal(Number(savedProduct.current_stock), 2);
+    assert.equal(Number(savedProduct.sale_price), 55);
+
+    const item = (await query(
+      'SELECT product_id,product_name,unit_price,purchase_price,quantity FROM sale_items WHERE sale_id=$1',
+      [inactiveSaleId]
+    )).rows[0];
+    assert.equal(String(item.product_id), inactiveProductId);
+    assert.equal(item.product_name, `${tag}-inactive-historical-product`);
+    assert.equal(Number(item.unit_price), 55);
+    assert.equal(Number(item.purchase_price), 12);
+    assert.equal(Number(item.quantity), 1);
+
+    const visible = await query('SELECT id FROM products WHERE id=$1 AND active=true', [inactiveProductId]);
+    assert.equal(visible.rows.length, 0);
+    assert.equal((await applySyncOperation({
+      deviceId: tag, operationId: operation, entityType: 'sale',
+      userId: null, payload: { items: [] }
+    })).data.duplicate, true);
+    assert.equal(Number((await query('SELECT COUNT(*) n FROM sales WHERE id=$1', [inactiveSaleId])).rows[0].n), 1);
+  } finally {
+    if (inactiveSaleId) {
+      await query("DELETE FROM audit_logs WHERE entity_type='sale' AND entity_id=$1", [inactiveSaleId]);
+      await query('DELETE FROM payments WHERE sale_id=$1', [inactiveSaleId]);
+      await query('DELETE FROM sale_items WHERE sale_id=$1', [inactiveSaleId]);
+      await query('DELETE FROM sale_revisions WHERE sale_id=$1', [inactiveSaleId]);
+      await query('DELETE FROM sales WHERE id=$1', [inactiveSaleId]);
+    }
+    await query('DELETE FROM sync_events WHERE device_id=$1 AND operation_id=$2', [tag, operation]);
+    await query('DELETE FROM stock_movements WHERE product_id=$1', [inactiveProductId]);
+    await query('DELETE FROM products WHERE id=$1', [inactiveProductId]);
+  }
 });
 
 test.after(cleanup);
