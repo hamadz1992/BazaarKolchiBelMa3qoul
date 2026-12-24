@@ -33,12 +33,13 @@ test('a failed event is recorded and blocks later events and acknowledgements', 
     acknowledgeEvent: async sequence => { acknowledged.push(sequence); return {}; },
     recordFailure: async (item,error) => failures.push({sequence:item.sequence,message:error.message})
   });
-  assert.deepEqual(applied, [4]);
+  assert.deepEqual(applied, [4,5]);
   assert.deepEqual(acknowledged, []);
   assert.deepEqual(failures, [{sequence:4,message:'synthetic apply failure'}]);
   assert.equal(result.blocked.sequence, 4);
   assert.equal(result.blocked.stage, 'apply');
   assert.equal(result.applied, 0);
+  assert.equal(result.locallyApplied, 1);
 });
 
 test('a deferred retry is not counted as a new failure attempt', async () => {
@@ -63,9 +64,10 @@ test('an acknowledgement failure does not mark a successfully applied event as a
     acknowledgeEvent:async()=>{acknowledgements++;throw new Error('ack unavailable');},
     recordFailure:async()=>{failureWrites++;}
   });
-  assert.equal(applied,1);
+  assert.equal(applied,2);
   assert.equal(acknowledgements,1);
   assert.equal(failureWrites,0);
+  assert.equal(result.locallyApplied,2);
   assert.equal(result.blocked.sequence,10);
   assert.equal(result.blocked.stage,'acknowledgement');
 });
