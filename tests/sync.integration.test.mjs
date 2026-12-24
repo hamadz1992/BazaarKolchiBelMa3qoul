@@ -14,6 +14,8 @@ const tag = `SYNC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 let productId;
 let saleId;
 let relayProductId;
+const relayDeleteProductIds = [];
+const relayDeleteOperationIds = [];
 let relayCustomerId;
 let relayCreateProductId;
 let relaySupplierId;
@@ -59,6 +61,11 @@ async function cleanup() {
     if (relayCreateProductId) {
       await query('DELETE FROM stock_movements WHERE product_id=$1', [relayCreateProductId]);
       await query('DELETE FROM products WHERE id=$1', [relayCreateProductId]);
+    }
+    for (const operation of relayDeleteOperationIds) await query('DELETE FROM sync_events WHERE device_id=$1 AND operation_id=$2', [tag, operation]);
+    for (const id of relayDeleteProductIds) {
+      await query('DELETE FROM stock_movements WHERE product_id=$1', [id]);
+      await query('DELETE FROM products WHERE id=$1', [id]);
     }
     if (relayProductId) {
       await query('DELETE FROM stock_movements WHERE product_id=$1', [relayProductId]);
@@ -295,6 +302,41 @@ test('offline-created product keeps its client UUID and can be sold after reconn
     await query('DELETE FROM stock_movements WHERE product_id=$1', [offlineProductId]);
     await query('DELETE FROM products WHERE id=$1', [offlineProductId]);
   }
+});
+
+
+test('relay product deletion is idempotent and preserves historical products as inactive', async () => {
+  const hardId = crypto.randomUUID();
+  const softId = crypto.randomUUID();
+  const hardOperation = `${tag}-PRODUCT-DELETE-HARD`;
+  const softOperation = `${tag}-PRODUCT-DELETE-SOFT`;
+  relayDeleteProductIds.push(hardId, softId);
+  relayDeleteOperationIds.push(hardOperation, softOperation);
+  await query(`
+    INSERT INTO products(id,name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
+    VALUES($1,$2,$3,10,50,0,0,true)`,
+    [hardId, `${tag}-delete-hard`, `${tag}-delete-hard-barcode`]);
+  const hardResult = await applySyncOperation({ deviceId: tag, operationId: hardOperation, entityType: 'product_delete', payload: { id: hardId }, userId: null });
+  assert.equal(hardResult.data.applied, true);
+  assert.equal(hardResult.data.entity.deleted, 'hard');
+  const hardRetry = await applySyncOperation({ deviceId: tag, operationId: hardOperation, entityType: 'product_delete', payload: { id: hardId }, userId: null });
+  assert.equal(hardRetry.data.duplicate, true);
+  assert.equal(Number((await query('SELECT COUNT(*) n FROM products WHERE id=$1', [hardId])).rows[0].n), 0);
+  await query(`
+    INSERT INTO products(id,name,barcode,purchase_price,sale_price,current_stock,minimum_stock,active)
+    VALUES($1,$2,$3,10,50,2,0,true)`,
+    [softId, `${tag}-delete-soft`, `${tag}-delete-soft-barcode`]);
+  await query(`
+    INSERT INTO stock_movements(product_id,type,quantity,note)
+    VALUES($1,'OPENING',2,$2)`, [softId, `${tag}-historical-movement`]);
+  const softResult = await applySyncOperation({ deviceId: tag, operationId: softOperation, entityType: 'product_delete', payload: { id: softId }, userId: null });
+  assert.equal(softResult.data.applied, true);
+  assert.equal(softResult.data.entity.deleted, 'soft');
+  const saved = (await query('SELECT active,barcode FROM products WHERE id=$1', [softId])).rows[0];
+  assert.equal(saved.active, false);
+  assert.equal(saved.barcode, null);
+  const softRetry = await applySyncOperation({ deviceId: tag, operationId: softOperation, entityType: 'product_delete', payload: { id: softId }, userId: null });
+  assert.equal(softRetry.data.duplicate, true);
 });
 
 test('relay credit sale remaps a colliding sale item ID without overwriting the earlier sale', async () => {
