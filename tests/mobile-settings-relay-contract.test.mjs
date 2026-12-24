@@ -46,3 +46,18 @@ test('mobile zakat and stocktake relay routes are permission checked and support
   assert.ok(edge.includes('if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(text)) return "";'));
   assert.match(edge, /asOf !== rawDate/);
 });
+
+test('mobile product deletion is permission checked and applied through an idempotent Relay event', async () => {
+  const [edge, sync, cloud] = await Promise.all([
+    read('../supabase/functions/payzina-sync-relay/index.ts'),
+    read('../server/sync.mjs'), read('../server/cloud-account-sync.mjs')
+  ]);
+  assert.match(edge, /GET, POST, PUT, DELETE, OPTIONS/);
+  assert.match(edge, /productDeleteMatch/);
+  assert.match(edge, /products\.delete/);
+  assert.match(edge, /event_type: "product\.deleted"/);
+  assert.match(edge, /product: \["product\.created", "product\.updated", "product\.deleted"\]/);
+  assert.match(cloud, /event\.event_type === 'product\.deleted'[\s\S]*?product_delete/);
+  assert.match(sync, /product_delete: 'products\.delete'/);
+  assert.match(sync, /deleteProduct\(payload\.id, userId, client\)/);
+});

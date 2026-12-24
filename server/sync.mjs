@@ -1,5 +1,5 @@
 import { withTransaction } from './db.mjs';
-import { createProduct, updateProduct } from './products.mjs';
+import { createProduct, updateProduct, deleteProduct } from './products.mjs';
 import { createCustomer, updateCustomer, addCustomerPayment } from './customers.mjs';
 import { createSale } from './sales.mjs';
 import { createReturn } from './returns.mjs';
@@ -41,6 +41,7 @@ async function coverPhoneSaleShortage(items, userId, client) {
 export const SYNC_PERMISSIONS = {
   product: 'products.create',
   product_update: 'products.update',
+  product_delete: 'products.delete',
   sale: 'sales.create',
   customer: 'customers.create',
   customer_update: 'customers.update',
@@ -106,6 +107,12 @@ export async function applySyncOperation({ deviceId, operationId, entityType, pa
     }
     else if (entityType === 'customer') data = await createCustomer(payload || {}, client);
     else if (entityType === 'product_update') data = await updateProduct(payload.id, payload, userId, client);
+    else if (entityType === 'product_delete') {
+      const existingProduct = await client.query('SELECT id FROM products WHERE id=$1 FOR UPDATE', [payload.id]);
+      data = existingProduct.rows[0]
+        ? await deleteProduct(payload.id, userId, client)
+        : { ok: true, deleted: 'already_absent' };
+    }
     else if (entityType === 'customer_update') data = await updateCustomer(payload.id, payload, userId, client);
     else if (entityType === 'sale') {
       const { invoiceNumber: _ignoredInvoiceNumber, ...salePayload } = payload || {};

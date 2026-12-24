@@ -56,3 +56,18 @@ test('unknown event schemas fail closed rather than being assumed independent', 
   assert.equal(blockers.length, 1);
   assert.equal(blockers[0].resolvable, false);
 });
+
+test('product deletion keeps the product aggregate identity and blocks later sales that depend on it', () => {
+  const deleted = {
+    sequence: 121, entity_type: 'product', entity_id: 'product-1', event_type: 'product.deleted',
+    payload: { product: { id: 'product-1' }, barcodes: [] }
+  };
+  const graph = relayEventDependencyGraph(deleted);
+  assert.equal(graph.identityKey, 'product:product-1');
+  assert.deepEqual(graph.dependencyKeys, []);
+  assert.equal(graph.unknown, false);
+  const blockers = getRelayEventDependencyBlockers(sale(122), [deleted]);
+  assert.equal(blockers.length, 1);
+  assert.equal(blockers[0].key, 'product:product-1');
+  assert.equal(blockers[0].resolvable, false);
+});
