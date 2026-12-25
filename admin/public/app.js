@@ -23,14 +23,31 @@ function renderLogin(message="") {
   if (message) { const node=document.getElementById("login-error"); node.textContent=message; node.hidden=false; }
 }
 function metric(label,value,note="") { return `<article class="metric"><span>${label}</span><strong>${fmt(value)}</strong>${note?`<small>${note}</small>`:""}</article>`; }
-async function renderDashboard() {
+
+function sidebarMarkup(active) {
+  return `<aside class="sidebar"><div class="sidebar-brand"><span class="brand-mark small">PZ</span><div><b>PayZina</b><small>ADMIN CONSOLE</small></div></div><button type="button" class="nav-item ${active==="overview"?"active":""}" data-view="overview">▦ <span>نظرة عامة</span></button><button type="button" class="nav-item ${active==="stores"?"active":""}" data-view="stores">▤ <span>المتاجر</span></button><button type="button" class="nav-item ${active==="connections"?"active":""}" data-view="connections">⌁ <span>الاتصال والمزامنة</span></button><div class="sidebar-bottom"><span class="secure-dot"></span> مساحة إدارية خاصة</div></aside>`;
+}
+function bindShell(refresh) {
+  document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
+    const view = button.dataset.view;
+    if (view === "connections") renderConnections();
+    else renderDashboard(view);
+  }));
+  document.getElementById("refresh")?.addEventListener("click", refresh);
+  document.getElementById("logout")?.addEventListener("click", async () => {
+    try { await api("/api/logout", {method:"POST"}); }
+    finally { if (refreshTimer) clearInterval(refreshTimer); renderLogin(); }
+  });
+}
+async function renderDashboard(activeView="stores") {
   if (refreshTimer) clearInterval(refreshTimer);
   app.innerHTML='<div class="loading-screen">جارٍ جلب بيانات المتاجر...</div>';
   try {
     const data=await api("/api/stores"); const stores=data.stores||[];
     const devices=stores.reduce((n,s)=>n+s.devicesCount,0);
     const active=stores.filter(s=>s.status==="active").length;
-    app.innerHTML=`<div class="app-shell"><aside class="sidebar"><div class="sidebar-brand"><span class="brand-mark small">PZ</span><div><b>PayZina</b><small>ADMIN CONSOLE</small></div></div><div class="nav-item active">▦ <span>نظرة عامة</span></div><div class="nav-item">▤ <span>المتاجر</span></div><div class="nav-item">⌁ <span>الاتصال والمزامنة</span></div><div class="sidebar-bottom"><span class="secure-dot"></span> مساحة إدارية خاصة</div></aside><main class="main-area"><header class="topbar"><div><span class="eyebrow">مركز المراقبة</span><h2>لوحة الإدارة</h2></div><div class="top-actions"><span class="live"><i></i> متصل</span><button id="refresh" class="ghost">تحديث</button><button id="logout" class="ghost">خروج</button></div></header><div class="content"><div class="page-heading"><div><h1>المتاجر المسجلة</h1><p class="muted">مراقبة الهوية والأجهزة ومؤشرات المزامنة السحابية.</p></div><span class="updated">آخر قراءة: ${dt(data.generatedAt)}</span></div><section class="metric-grid">${metric("إجمالي المتاجر",stores.length)}${metric("متاجر نشطة",active)}${metric("الأجهزة المسجلة",devices)}${metric("متاجر لها أجهزة",stores.filter(s=>s.devicesCount>0).length)}</section><section class="panel"><div class="panel-heading"><div><h2>دليل المتاجر</h2><p class="muted">اضغط على أي متجر لعرض ملفه التشخيصي.</p></div><span id="result-count" class="count">${fmt(stores.length)} متجر</span></div><div class="filters"><input id="search" placeholder="ابحث بالاسم أو Store ID..."><select id="status"><option value="all">كل الحالات</option><option value="active">نشط</option><option value="archived">مؤرشف</option><option value="pending">قيد التسجيل</option></select><select id="sort"><option value="updated">الأحدث تحديثاً</option><option value="name">الاسم</option><option value="products">عدد المنتجات</option></select></div><div class="table-wrap"><table><thead><tr><th>المتجر</th><th>Store ID</th><th>الحالة</th><th>المستخدمون</th><th>الأجهزة</th><th>إجمالي المنتجات*</th><th>العملاء*</th><th>آخر اتصال هاتف</th><th>آخر تحديث</th></tr></thead><tbody id="stores-body"></tbody></table></div><p class="notice">* أعداد المنتجات والعملاء مأخوذة من آخر لقطة سحابية، وليست قراءة مباشرة من قاعدة PostgreSQL المحلية لدى العميل.</p></section></div></main></div>`;
+    app.innerHTML=`<div class="app-shell">${sidebarMarkup(activeView)}<main class="main-area"><header class="topbar"><div><span class="eyebrow">مركز المراقبة</span><h2>لوحة الإدارة</h2></div><div class="top-actions"><span class="live"><i></i> متصل</span><button id="refresh" class="ghost">تحديث</button><button id="logout" class="ghost">خروج</button></div></header><div class="content"><div class="page-heading"><div><h1>المتاجر المسجلة</h1><p class="muted">مراقبة الهوية والأجهزة ومؤشرات المزامنة السحابية.</p></div><span class="updated">آخر قراءة: ${dt(data.generatedAt)}</span></div><section class="metric-grid">${metric("إجمالي المتاجر",stores.length)}${metric("متاجر نشطة",active)}${metric("الأجهزة المسجلة",devices)}${metric("متاجر لها أجهزة",stores.filter(s=>s.devicesCount>0).length)}</section><section class="panel"><div class="panel-heading"><div><h2>دليل المتاجر</h2><p class="muted">اضغط على أي متجر لعرض ملفه التشخيصي.</p></div><span id="result-count" class="count">${fmt(stores.length)} متجر</span></div><div class="filters"><input id="search" placeholder="ابحث بالاسم أو Store ID..."><select id="status"><option value="all">كل الحالات</option><option value="active">نشط</option><option value="archived">مؤرشف</option><option value="pending">قيد التسجيل</option></select><select id="sort"><option value="updated">الأحدث تحديثاً</option><option value="name">الاسم</option><option value="products">عدد المنتجات</option></select></div><div class="table-wrap"><table><thead><tr><th>المتجر</th><th>Store ID</th><th>الحالة</th><th>المستخدمون</th><th>الأجهزة</th><th>إجمالي المنتجات*</th><th>العملاء*</th><th>آخر اتصال هاتف</th><th>آخر تحديث</th></tr></thead><tbody id="stores-body"></tbody></table></div><p class="notice">* أعداد المنتجات والعملاء مأخوذة من آخر لقطة سحابية، وليست قراءة مباشرة من قاعدة PostgreSQL المحلية لدى العميل.</p></section></div></main></div>`;
+    bindShell(()=>renderDashboard(activeView));
     const body=document.getElementById("stores-body");
     const draw=()=>{
       const q=document.getElementById("search").value.toLowerCase(), st=document.getElementById("status").value, sort=document.getElementById("sort").value;
@@ -42,11 +59,32 @@ async function renderDashboard() {
     };
     ["search","status","sort"].forEach(id=>document.getElementById(id).addEventListener(id==="search"?"input":"change",draw));
     draw();
-    document.getElementById("refresh").addEventListener("click",renderDashboard);
-    document.getElementById("logout").addEventListener("click",async()=>{await api("/api/logout",{method:"POST"});if(refreshTimer)clearInterval(refreshTimer);renderLogin();});
-    refreshTimer=setInterval(()=>{if(document.querySelector(".app-shell"))renderDashboard();},60000);
+    refreshTimer=setInterval(()=>{if(document.querySelector(".app-shell") && !document.querySelector(".connections-page"))renderDashboard(activeView);},60000);
   } catch(error) { renderLogin(error.message); }
 }
+
+async function renderConnections() {
+  if (refreshTimer) clearInterval(refreshTimer);
+  app.innerHTML='<div class="loading-screen">جارٍ تحميل بيانات الاتصال والمزامنة...</div>';
+  try {
+    const data=await api("/api/connections");
+    const devices=data.devices||[], events=data.recentSyncEvents||[];
+    const active=devices.filter(x=>x.status==="active"||x.status==="approved").length;
+    const pending=devices.filter(x=>x.status==="pending").length;
+    app.innerHTML=`<div class="app-shell">${sidebarMarkup("connections")}<main class="main-area"><header class="topbar"><div><span class="eyebrow">مركز المراقبة</span><h2>الاتصال والمزامنة</h2></div><div class="top-actions"><span class="live"><i></i> متصل</span><button id="refresh" class="ghost">تحديث</button><button id="logout" class="ghost">خروج</button></div></header><div class="content connections-page"><div class="page-heading"><div><h1>حالة الاتصال والمزامنة</h1><p class="muted">متابعة الأجهزة وآخر أحداث المزامنة المسجلة سحابياً.</p></div><span class="updated">آخر قراءة: ${dt(data.generatedAt)}</span></div><section class="metric-grid">${metric("إجمالي الأجهزة",devices.length)}${metric("أجهزة نشطة",active)}${metric("أجهزة قيد التسجيل",pending)}${metric("أحداث المزامنة المعروضة",events.length)}</section><section class="panel"><div class="panel-heading"><div><h2>الأجهزة والاتصال</h2><p class="muted">بيانات قراءة فقط من سجل الأجهزة السحابي.</p></div></div><div class="filters"><input id="connection-search" placeholder="ابحث باسم المتجر أو معرّف الجهاز..."></div><div class="table-wrap"><table><thead><tr><th>المتجر</th><th>الجهاز</th><th>النظام</th><th>إصدار التطبيق</th><th>الحالة</th><th>آخر اتصال</th></tr></thead><tbody id="connections-devices"></tbody></table></div></section><section class="panel"><h2>أحدث أحداث المزامنة</h2><div class="table-wrap"><table><thead><tr><th>المتجر</th><th>الحدث</th><th>الكيان</th><th>معرّف الكيان</th><th>وقت الاستقبال</th><th>وقت التطبيق</th></tr></thead><tbody>${events.length?events.map(x=>`<tr><td>${esc(x.storeName)}</td><td>${esc(x.eventType)}</td><td>${esc(x.entityType)}</td><td><code>${esc(x.entityId||"—")}</code></td><td>${dt(x.receivedAt)}</td><td>${x.appliedAt?dt(x.appliedAt):"لم يطبق بعد"}</td></tr>`).join(""):'<tr><td colspan="6">لا توجد أحداث مزامنة مسجلة.</td></tr>'}</tbody></table></div></section></div></main></div>`;
+    const deviceBody=document.getElementById("connections-devices");
+    const draw=()=>{
+      const q=document.getElementById("connection-search").value.toLowerCase();
+      const filtered=devices.filter(x=>`${x.storeName||""} ${x.deviceId||""} ${x.platform||""}`.toLowerCase().includes(q));
+      deviceBody.innerHTML=filtered.length?filtered.map(x=>`<tr><td>${esc(x.storeName)}</td><td><code>${esc((x.deviceId||"").slice(0,14))}…</code></td><td>${esc(x.platform)}</td><td>${esc(x.appVersion)}</td><td><span class="status ${esc(x.status)}">${esc(statusText(x.status))}</span></td><td>${dt(x.lastSeenAt)}</td></tr>`).join(""):'<tr><td colspan="6">لا توجد أجهزة مطابقة للبحث.</td></tr>';
+    };
+    document.getElementById("connection-search").addEventListener("input",draw);
+    draw();
+    bindShell(renderConnections);
+    refreshTimer=setInterval(()=>{if(document.querySelector(".connections-page"))renderConnections();},60000);
+  } catch(error) { renderLogin(error.message); }
+}
+
 async function renderDetail(id) {
   if (refreshTimer) clearInterval(refreshTimer);
   app.innerHTML='<div class="loading-screen">جارٍ تحميل ملف المتجر...</div>';
