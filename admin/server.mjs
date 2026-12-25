@@ -119,7 +119,7 @@ async function supabaseInsert(table, row) {
 }
 
 function generateTemporaryPassword() {
-  return Array.from({length:10}, () => String(randomInt(0,10))).join("");
+  return Array.from({length:6}, () => String(randomInt(0,10))).join("");
 }
 
 async function supabaseRows(table, select, filters = {}, order = null, limit = 1000) {
