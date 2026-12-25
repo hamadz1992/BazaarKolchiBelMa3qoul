@@ -1430,6 +1430,10 @@ async function pullPasswordResetRequests(body: Record<string, unknown>, req: Req
       String(store.installation_id || "") !== installationId) {
     return json(400, { ok:false, error:"هوية مفتاح الاستعادة غير صالحة." });
   }
+  const now = new Date().toISOString();
+  await db.from("cloud_password_reset_requests").update({
+    status:"expired", encrypted_password:"", completed_at:now, error_code:"RESET_EXPIRED"
+  }).eq("store_id",store.store_id).in("status",["pending","processing"]).lt("expires_at",now);
   const { data, error } = await db.rpc("claim_cloud_password_reset_requests", {
     p_store_id:store.store_id, p_installation_id:installationId,
     p_key_fingerprint:fingerprint.toLowerCase(), p_limit:Math.min(5,Math.max(1,Number(body.limit||3)))
