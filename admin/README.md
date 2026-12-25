@@ -32,7 +32,7 @@ The console reads only cloud metadata and projections:
 - `cloud_store_snapshots`, `cloud_store_sync_state`
 - `sync_events`, `cloud_mobile_backup_requests`
 
-Product/customer/sales counts are derived from the last cloud snapshot. They are explicitly labelled as snapshot counts and are **not** claimed to be live totals in a customer's local PostgreSQL database. This first version does not fetch raw customer, product, sale, or payment records.
+Product/customer/sales counts are derived from the last cloud snapshot; the detail view also displays a limited summary of the latest 50 invoices from that snapshot. They are explicitly labelled as snapshot counts and are **not** claimed to be live totals in a customer's local PostgreSQL database. This first version does not fetch raw customer, product, sale, or payment records.
 
 ## Security boundary
 
