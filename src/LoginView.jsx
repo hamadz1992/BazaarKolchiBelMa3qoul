@@ -9,7 +9,7 @@ export default function LoginView({ onSuccess }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const normalizePin = value => String(value || "").replace(/[^0-9]/g, "").slice(0, 6);
+  const normalizePin = value => String(value || "").replace(/[^0-9]/g, "").slice(0, 15);
   const submit = async e => {
     e.preventDefault();
     if (!username.trim() || !password) return;
