@@ -122,6 +122,26 @@ function generateTemporaryPassword() {
   return Array.from({length:6}, () => String(randomInt(0,10))).join("");
 }
 
+async function supabasePatch(table, filters, row) {
+  const base = required("SUPABASE_URL").replace(/\\/+$/, "");
+  const url = new URL(base + "/rest/v1/" + table);
+  for (const [key,value] of Object.entries(filters)) url.searchParams.set(key,value);
+  const response = await fetch(url, {
+    method:"PATCH",
+    headers:{
+      apikey:required("SUPABASE_SERVICE_ROLE_KEY"),
+      authorization:"Bearer " + required("SUPABASE_SERVICE_ROLE_KEY"),
+      "content-type":"application/json",
+      prefer:"return=minimal"
+    },
+    body:JSON.stringify(row),
+    signal:AbortSignal.timeout(15000)
+  });
+  if(!response.ok) {
+    const detail=await response.text();
+    throw new Error("supabase_" + response.status + ": " + detail.slice(0,240));
+  }
+}
 async function supabaseRows(table, select, filters = {}, order = null, limit = 1000) {
   const base = required("SUPABASE_URL").replace(/\/+$/, "");
   const url = new URL(`${base}/rest/v1/${table}`);
@@ -324,6 +344,10 @@ export function createAppServer() {
           oaepHash: "sha256"
         }, Buffer.from(temporaryPassword, "utf8")).toString("base64url");
         try {
+          const now = new Date().toISOString();
+          await supabasePatch("cloud_password_reset_requests", {
+            store_id:"eq." + storeId, status:"in.(pending,processing)", expires_at:"lt." + now
+          }, { status:"expired", encrypted_password:"", completed_at:now, error_code:"RESET_EXPIRED" });
           await supabaseInsert("cloud_password_reset_requests", {
             store_id: storeId,
             source_user_id: sourceUserId,
