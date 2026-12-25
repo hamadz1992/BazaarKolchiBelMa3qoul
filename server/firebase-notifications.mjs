@@ -6,12 +6,7 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const INSTALLATION_SECRET = /^[A-Za-z0-9_-]{40,128}$/;
 
 async function readRegisteredInstallationId() {
-  const result = await query(\`
-    SELECT installation_id,store_id,registration_state
-    FROM cloud_store_identity
-    WHERE singleton=true
-    LIMIT 1
-  \`);
+  const result = await query('SELECT installation_id, store_id, registration_state FROM cloud_store_identity WHERE singleton = true LIMIT 1');
   const row = result.rows[0];
   const installationId = String(row?.installation_id || '');
   if (row?.registration_state !== 'registered' || !row?.store_id || !UUID_V4.test(installationId)) {
