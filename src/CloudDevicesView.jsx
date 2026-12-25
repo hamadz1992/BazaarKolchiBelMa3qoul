@@ -77,7 +77,7 @@ function CloudInstallationRekey(){
     try{
       const result=await api("/cloud/installation-rekey",{method:"POST",body:"{}"});
       const data=result?.data||result;
-      if(!/^\\d{8}$/.test(String(data?.code||""))||!data?.expiresAt)throw new Error("الخادم لم يُرجع رمز إعادة اعتماد صالحاً.");
+      if(!/^\d{8}$/.test(String(data?.code||""))||!data?.expiresAt)throw new Error("الخادم لم يُرجع رمز إعادة اعتماد صالحاً.");
       setRequest(data);
     }catch(e){setError(e?.message||"تعذر إنشاء طلب إعادة اعتماد Windows.");}
     finally{setBusy(false);}
