@@ -37,6 +37,27 @@ function renderTotpLogin(message="") {
   });
   if(message){const node=document.getElementById("totp-error");node.textContent=message;node.hidden=false;}
 }
+
+async function renderMfaSetup() {
+  app.innerHTML='<div class="loading-screen">جارٍ تجهيز Authenticator...</div>';
+  try {
+    const setup=await api("/api/mfa/setup",{method:"POST"});
+    app.innerHTML=`<main class="login-shell"><section class="login-card"><div class="brand-mark">PZ</div><p class="eyebrow">إعداد الحماية الإضافية</p><h1>اربط تطبيق Authenticator</h1><p class="muted">افتح Google Authenticator أو Microsoft Authenticator، واختر إضافة حساب بإدخال مفتاح الإعداد يدوياً.</p><label>مفتاح الإعداد الخاص بك<input class="mfa-secret" readonly dir="ltr" value="${esc(setup.secret)}"></label><p class="notice">اسم الحساب: PayZina Admin<br>النوع: Time-based (TOTP)<br>الخوارزمية: SHA1 • 6 أرقام • 30 ثانية</p><p class="muted">بعد إضافة المفتاح، أدخل الرمز الظاهر في التطبيق لتأكيد الربط.</p><form id="mfa-confirm-form"><label>رمز التأكيد<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><p id="mfa-error" class="error" hidden></p><button class="primary full">تأكيد وتفعيل الحماية</button></form><p class="tiny">لن تُفتح لوحة الإدارة قبل إكمال هذه الخطوة.</p></section></main>`;
+    const form=document.getElementById("mfa-confirm-form");
+    form.addEventListener("submit",async event=>{
+      event.preventDefault();const button=form.querySelector("button");button.disabled=true;button.textContent="جارٍ تفعيل الحماية...";
+      try{const result=await api("/api/mfa/confirm",{method:"POST",body:JSON.stringify({code:new FormData(form).get("code")})});renderRecoveryCodes(result.recoveryCodes||[]);}
+      catch(error){const node=document.getElementById("mfa-error");node.textContent=error.message;node.hidden=false;}
+      finally{if(button.isConnected){button.disabled=false;button.textContent="تأكيد وتفعيل الحماية";}}
+    });
+  } catch(error) { renderLogin(error.message); }
+}
+function renderRecoveryCodes(codes) {
+  const content=codes.map(code=>`<code dir="ltr">${esc(code)}</code>`).join("");
+  app.innerHTML=`<main class="login-shell"><section class="login-card"><div class="brand-mark">PZ</div><p class="eyebrow">اكتمل إعداد الحماية</p><h1>احفظ رموز الاسترداد</h1><p class="muted">كل رمز يُستخدم مرة واحدة فقط عند فقدان الهاتف. احفظها في مكان آمن خارج هذا الجهاز؛ لن تظهر مجدداً.</p><div class="recovery-grid">${content}</div><button id="continue-admin" class="primary full" type="button">حفظتها — فتح لوحة الإدارة</button></section></main>`;
+  document.getElementById("continue-admin").addEventListener("click",renderDashboard);
+}
+
 function metric(label,value,note="") { return `<article class="metric"><span>${label}</span><strong>${fmt(value)}</strong>${note?`<small>${note}</small>`:""}</article>`; }
 
 function bindShell(refresh) {
@@ -116,4 +137,4 @@ async function renderDetail(id) {
     });
   } catch(error) { renderDashboard(); alert(error.message); }
 }
-(async()=>{try{const state=await api("/api/me");state.authenticated?renderDashboard():renderLogin();}catch{renderLogin();}})();
+(async()=>{try{const state=await api("/api/me");if(state.setupRequired)renderMfaSetup();else if(state.authenticated)renderDashboard();else renderLogin();}catch{renderLogin();}})();
