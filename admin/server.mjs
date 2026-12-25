@@ -467,12 +467,18 @@ export function createAppServer() {
         if (mfa?.enabled) {
           const challenge = makeChallenge(username, sessionSecret);
           return sendJson(res, 202, { requiresTotp: true }, {
-            "set-cookie": `${CHALLENGE_COOKIE}=${encodeURIComponent(challenge)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${CHALLENGE_SECONDS}`
+            "set-cookie": [
+              `${CHALLENGE_COOKIE}=${encodeURIComponent(challenge)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${CHALLENGE_SECONDS}`,
+              `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
+            ]
           });
         }
         const token = makeSession(username, sessionSecret, { setupRequired: true });
         return sendJson(res, 200, { ok: true, setupRequired: true }, {
-          "set-cookie": `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`
+          "set-cookie": [
+            `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`,
+            `${CHALLENGE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
+          ]
         });
       }
       if (req.method === "POST" && path === "/api/login/totp") {
