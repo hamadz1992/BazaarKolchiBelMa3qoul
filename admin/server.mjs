@@ -127,8 +127,11 @@ function countCollection(payload, key) {
 
 function snapshotMetrics(snapshot) {
   const payload = snapshot?.payload || { recordCounts: snapshot?.record_counts || {} };
+  const products = Array.isArray(payload.products) ? payload.products : Array.isArray(snapshot?.products) ? snapshot.products : null;
   return {
     products: countCollection(payload, "products"),
+    activeProducts: products ? products.filter(product => product?.active === true).length : null,
+    inactiveProducts: products ? products.filter(product => product?.active === false).length : null,
     customers: countCollection(payload, "customers"),
     sales: countCollection(payload, "sales"),
     debtors: countCollection(payload, "debtors"),
@@ -149,7 +152,7 @@ function latest(values, field) {
 async function getStores() {
   const [stores, snapshots, devices, accounts] = await Promise.all([
     supabaseRows("cloud_stores", "store_id,display_name,store_key,status,installation_id,created_at,updated_at,registered_at", {}, "updated_at.desc", 2000),
-    supabaseRows("cloud_store_snapshots", "store_id,record_counts:payload->recordCounts,snapshot_version,updated_at", {}, "updated_at.desc", 2000),
+    supabaseRows("cloud_store_snapshots", "store_id,record_counts:payload->recordCounts,products:payload->products,snapshot_version,updated_at", {}, "updated_at.desc", 2000),
     supabaseRows("cloud_devices", "store_id,device_id,platform,app_version,status,last_seen_at,first_seen_at", {}, "last_seen_at.desc", 5000),
     supabaseRows("cloud_accounts", "store_id,source_user_id,active,synced_at", {}, "synced_at.desc", 5000)
   ]);
