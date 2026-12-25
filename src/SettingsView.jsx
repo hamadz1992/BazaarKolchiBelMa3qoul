@@ -189,15 +189,18 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
     finally{setPasswordBusy(false);}
   };
 
-  if(mustChangePassword)return <main className="settingsView" dir="rtl">
-    <section className="settingsHeader"><h1>تغيير كلمة المرور المؤقتة</h1><p>هذه كلمة مرور مؤقتة. يجب تعيين كلمة مرور جديدة قبل متابعة استخدام البرنامج.</p></section>
-    <section className="panel" style={{maxWidth:520,margin:'24px auto',padding:24}}>
-      <form onSubmit={submitPasswordChange} className="settingsForm">
+  if(mustChangePassword)return <main className="temporaryPasswordScreen" dir="rtl">
+    <section className="temporaryPasswordCard" aria-labelledby="temporary-password-title">
+      <header className="temporaryPasswordHeader">
+        <h1 id="temporary-password-title">تغيير كلمة المرور المؤقتة</h1>
+        <p>هذه كلمة مرور مؤقتة. يجب تعيين كلمة مرور جديدة قبل متابعة استخدام البرنامج.</p>
+      </header>
+      <form onSubmit={submitPasswordChange} className="temporaryPasswordForm">
         <label>كلمة المرور المؤقتة<input type="password" inputMode="numeric" autoComplete="current-password" value={passwordForm.currentPassword} onChange={e=>setPasswordForm(v=>({...v,currentPassword:e.target.value.replace(/[^0-9]/g,'').slice(0,15)}))} required /></label>
         <label>كلمة المرور الجديدة<input type="password" inputMode="numeric" autoComplete="new-password" value={passwordForm.newPassword} onChange={e=>setPasswordForm(v=>({...v,newPassword:e.target.value.replace(/[^0-9]/g,'').slice(0,15)}))} required /></label>
         <label>تأكيد كلمة المرور الجديدة<input type="password" inputMode="numeric" autoComplete="new-password" value={passwordForm.confirmPassword} onChange={e=>setPasswordForm(v=>({...v,confirmPassword:e.target.value.replace(/[^0-9]/g,'').slice(0,15)}))} required /></label>
-        <button type="submit" disabled={passwordBusy}>{passwordBusy?'جارٍ الحفظ...':'حفظ كلمة المرور الجديدة'}</button>
-        {passwordMsg&&<p role="status">{passwordMsg}</p>}
+        <button className="temporaryPasswordSubmit" type="submit" disabled={passwordBusy}>{passwordBusy?'جارٍ الحفظ...':'حفظ كلمة المرور الجديدة'}</button>
+        {passwordMsg&&<p className="temporaryPasswordMessage" role="status" aria-live="polite">{passwordMsg}</p>}
       </form>
     </section>
   </main>;
