@@ -619,15 +619,13 @@ async function syncAccounts(body: Record<string, unknown>, req: Request, rawBody
   for(const item of accounts){const a=item as Record<string,unknown>,username=String(a.username||"");if(!/^[0-9a-f-]{36}$/i.test(String(a.source_user_id||""))||!username.trim()||username.length>80||/[\u0000-\u001f]/.test(username)||typeof a.active!=="boolean"||!Array.isArray(a.roles)||!Array.isArray(a.permissions))return json(400,{ok:false,error:"بيانات حساب غير صالحة."});}
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
   const ids=accounts.map((a:Record<string,unknown>)=>String(a.source_user_id));
-  const {data:identityCollisions,error:collisionError}=await db.from("cloud_accounts").select("source_user_id,store_id").in("source_user_id",ids);
-  if(collisionError)return json(503,{ok:false,error:"تعذر التحقق من هوية حسابات المتجر."});
-  if((identityCollisions||[]).some((row:Record<string,unknown>)=>String(row.store_id)!==String(store.store_id)))
-    return json(409,{ok:false,error:"تعارض في معرّف حساب محلي بين متجرين. أوقفنا المزامنة لمنع نقل الحساب أو خلط البيانات."});
+  // User IDs originate in independent local databases. They are only unique
+  // within a store tenant, so never compare or mutate another store's account.
   const {data:allExisting}=await db.from("cloud_accounts").select("source_user_id").eq("store_id",store.store_id);
   const {data:previous}=await db.from("cloud_accounts").select("source_user_id,active,roles,permissions").eq("store_id",store.store_id).in("source_user_id",ids);
   const oldById=new Map((previous||[]).map((row:Record<string,unknown>)=>[String(row.source_user_id),row])),revokeIds:string[]=[];
   const rows=accounts.map((a:Record<string,unknown>)=>{const old=oldById.get(String(a.source_user_id)) as Record<string,unknown>|undefined;if(old&&(old.active!==a.active||JSON.stringify(old.roles||[])!==JSON.stringify(a.roles||[])||JSON.stringify(old.permissions||[])!==JSON.stringify(a.permissions||[])))revokeIds.push(String(a.source_user_id));return{store_id:store.store_id,source_user_id:a.source_user_id,username:a.username,display_name:String(a.display_name||a.username).slice(0,160),password_hash:"",active:a.active,roles:a.roles,permissions:a.permissions,source_updated_at:a.source_updated_at||new Date().toISOString(),synced_at:new Date().toISOString()};});
-  const {error}=await db.from("cloud_accounts").upsert(rows,{onConflict:"source_user_id"});if(error)return json(503,{ok:false,error:"تعذر حفظ حسابات Windows في السحابة."});
+  const {error}=await db.from("cloud_accounts").upsert(rows,{onConflict:"store_id,source_user_id"});if(error)return json(503,{ok:false,error:"تعذر حفظ حسابات Windows في السحابة."});
   const incoming=new Set(ids),removedIds=(allExisting||[]).map((row:Record<string,unknown>)=>String(row.source_user_id)).filter((id:string)=>!incoming.has(id)),revoke=[...new Set([...revokeIds,...removedIds])];
   if(removedIds.length)await db.from("cloud_accounts").update({active:false,synced_at:new Date().toISOString()}).eq("store_id",store.store_id).in("source_user_id",removedIds);
   if(revoke.length)await db.from("cloud_sessions").update({revoked_at:new Date().toISOString()}).eq("store_id",store.store_id).in("source_user_id",revoke).is("revoked_at",null);
