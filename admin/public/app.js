@@ -7,20 +7,35 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;"
 async function api(path, options={}) {
   const response = await fetch(path, {cache:"no-store", ...options, headers:{"content-type":"application/json", ...(options.headers||{})}});
   const body = await response.json().catch(()=>({}));
-  if (response.status === 401 && path !== "/api/login") { renderLogin(); throw new Error("انتهت الجلسة، سجل الدخول مجدداً."); }
+  if (response.status === 401 && !["/api/login", "/api/login/totp"].includes(path)) { renderLogin(); throw new Error("انتهت الجلسة، سجل الدخول مجدداً."); }
   if (!response.ok) throw new Error(body.error || "تعذر تنفيذ الطلب.");
   return body;
 }
 function renderLogin(message="") {
-  app.innerHTML = `<main class="login-shell"><section class="login-card"><div class="brand-mark">PZ</div><p class="eyebrow">منصة الإدارة المركزية</p><h1>PayZina Admin</h1><p class="muted">دخول خاص بمسؤول النظام. هذه اللوحة غير متاحة لحسابات المتاجر.</p><form id="login-form"><label>اسم المستخدم<input name="username" autocomplete="username" required></label><label>كلمة المرور<input name="password" type="password" autocomplete="current-password" required></label><p id="login-error" class="error" hidden></p><button class="primary full">تسجيل الدخول</button></form><p class="tiny">اتصال مشفر • جلسة آمنة • إجراءات إدارية محدودة</p></section></main>`;
+  app.innerHTML = `<main class="login-shell"><section class="login-card"><div class="brand-mark">PZ</div><p class="eyebrow">منصة الإدارة المركزية</p><h1>PayZina Admin</h1><p class="muted">دخول خاص بمسؤول النظام. هذه اللوحة غير متاحة لحسابات المتاجر.</p><form id="login-form"><label>اسم المستخدم<input name="username" autocomplete="username" required></label><label>كلمة المرور<input name="password" type="password" autocomplete="current-password" required></label><p id="login-error" class="error" hidden></p><button class="primary full">متابعة</button></form><p class="tiny">كلمة المرور ثم رمز Authenticator • جلسة آمنة</p></section></main>`;
   const form = document.getElementById("login-form");
   form.addEventListener("submit", async event => {
     event.preventDefault(); const button=form.querySelector("button"); button.disabled=true; button.textContent="جارٍ التحقق...";
-    try { await api("/api/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(form)))}); await renderDashboard(); }
-    catch(error) { const node=document.getElementById("login-error"); node.textContent=error.message; node.hidden=false; }
-    finally { button.disabled=false; button.textContent="تسجيل الدخول"; }
+    try {
+      const result=await api("/api/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+      if(result.requiresTotp) return renderTotpLogin();
+      if(result.setupRequired) return renderMfaSetup();
+      await renderDashboard();
+    } catch(error) { const node=document.getElementById("login-error"); if(node){node.textContent=error.message;node.hidden=false;} }
+    finally { if(button.isConnected){button.disabled=false;button.textContent="متابعة";} }
   });
-  if (message) { const node=document.getElementById("login-error"); node.textContent=message; node.hidden=false; }
+  if(message){const node=document.getElementById("login-error");node.textContent=message;node.hidden=false;}
+}
+function renderTotpLogin(message="") {
+  app.innerHTML = `<main class="login-shell"><section class="login-card"><div class="brand-mark">PZ</div><p class="eyebrow">التحقق بخطوتين</p><h1>افتح تطبيق Authenticator</h1><p class="muted">أدخل الرمز المكوّن من 6 أرقام، أو أحد رموز الاسترداد الاحتياطية.</p><form id="totp-login-form"><label>رمز التحقق<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required></label><p id="totp-error" class="error" hidden></p><button class="primary full">تحقق ودخول</button></form><p class="tiny">الرمز صالح لفترة قصيرة ولا يمكن استخدامه مرتين.</p></section></main>`;
+  const form=document.getElementById("totp-login-form");
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();const button=form.querySelector("button");button.disabled=true;button.textContent="جارٍ التحقق...";
+    try{await api("/api/login/totp",{method:"POST",body:JSON.stringify({code:new FormData(form).get("code")})});await renderDashboard();}
+    catch(error){const node=document.getElementById("totp-error");if(node){node.textContent=error.message;node.hidden=false;}}
+    finally{if(button.isConnected){button.disabled=false;button.textContent="تحقق ودخول";}}
+  });
+  if(message){const node=document.getElementById("totp-error");node.textContent=message;node.hidden=false;}
 }
 function metric(label,value,note="") { return `<article class="metric"><span>${label}</span><strong>${fmt(value)}</strong>${note?`<small>${note}</small>`:""}</article>`; }
 
