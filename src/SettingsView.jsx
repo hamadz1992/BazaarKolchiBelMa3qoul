@@ -48,7 +48,7 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
 
 
   const load=async()=>{
-    if(!remote)return;
+    if(!remote||mustChangePassword)return;
     try{
       const setup=await api('/setup/status');
       setFirstSetup(Boolean(setup?.needsSetup));
@@ -61,7 +61,7 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
     load();
     try{window.desktopAPI?.getInfo?.().then(x=>{setUpdateInfo(v=>({...v,version:x?.version||''}));setDeviceInfo(x||{});}).catch(()=>{});}catch{}
     try{window.desktopAPI?.listPreviousVersions?.().then(x=>setUpdateInfo(v=>({...v,versions:Array.isArray(x)?x:[]}))).catch(()=>{});}catch{}
-  },[remote]);
+  },[remote,mustChangePassword]);
 
   const save=async()=>{
     if(saving)return;
@@ -177,7 +177,7 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
   const submitPasswordChange=async event=>{
     event.preventDefault();
     if(passwordBusy)return;
-    if(!/^\\d{4,15}$/.test(passwordForm.newPassword)){setPasswordMsg('كلمة المرور الجديدة يجب أن تتكون من 4 إلى 15 رقماً.');return;}
+    if(!/^\d{4,15}$/.test(passwordForm.newPassword)){setPasswordMsg('كلمة المرور الجديدة يجب أن تتكون من 4 إلى 15 رقماً.');return;}
     if(passwordForm.newPassword!==passwordForm.confirmPassword){setPasswordMsg('تأكيد كلمة المرور غير مطابق.');return;}
     try{
       setPasswordBusy(true);setPasswordMsg('جارٍ تغيير كلمة المرور...');
