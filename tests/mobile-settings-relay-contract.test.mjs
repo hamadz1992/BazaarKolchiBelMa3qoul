@@ -28,7 +28,7 @@ test('PayZina function names and secret aliases preserve legacy compatibility', 
   assert.ok(cloud.includes('/functions/v1/payzina-sync-relay'));
   assert.ok(cloud.includes('PAYZINA_CLOUD_SYNC_SECRET || process.env.BAZAAR_CLOUD_SYNC_SECRET'));
   assert.ok(notifications.includes("const FUNCTION_NAME = 'payzina-fcm'"));
-  assert.ok(notifications.includes('PAYZINA_CLOUD_SYNC_SECRET || process.env.BAZAAR_CLOUD_SYNC_SECRET'));
+  assert.ok(notifications.includes('BAZAAR_CLOUD_INSTALLATION_SECRET'));
   assert.ok(relay.includes('PAYZINA_CLOUD_SYNC_SECRET') && relay.includes('BAZAAR_CLOUD_SYNC_SECRET'));
   assert.ok(fcm.includes('PAYZINA_FIREBASE_SERVICE_ACCOUNT_JSON') && fcm.includes('FIREBASE_SERVICE_ACCOUNT_JSON'));
 });
