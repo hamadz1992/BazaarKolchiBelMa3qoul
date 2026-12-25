@@ -492,7 +492,7 @@ export function createAppServer() {
             username: `eq.${username}`, last_used_step: `lt.${step}`
           }, { last_used_step: step, failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString() });
           accepted = updated.length === 1;
-        } else if (Array.isArray(mfa.recovery_code_hashes)) {
+        } else if (/^[A-F0-9]{16}$/.test(code) && Array.isArray(mfa.recovery_code_hashes)) {
           const index = mfa.recovery_code_hashes.findIndex(hash => verifyPassword(code, hash));
           if (index >= 0) {
             const hashes = mfa.recovery_code_hashes.filter((_, i) => i !== index);
