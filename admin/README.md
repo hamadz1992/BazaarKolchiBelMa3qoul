@@ -36,13 +36,17 @@ Product/customer/sales counts are derived from the last cloud snapshot; the deta
 
 ## Security boundary
 
-- Login uses a dedicated administrator username plus a scrypt password hash.
-- Session is a signed, expiring, HttpOnly, Secure, SameSite=Strict cookie.
-- Login attempts are rate limited in-process.
+- Login uses a dedicated administrator username plus a scrypt password hash, followed by TOTP from Google Authenticator, Microsoft Authenticator, or another compatible app.
+- First successful password login requires one-time Authenticator enrollment before any store/admin data routes are available.
+- TOTP secrets are encrypted with AES-256-GCM using a key derived from the server-only session secret; recovery codes are stored as scrypt hashes and consumed once.
+- Signed, expiring, HttpOnly, Secure, SameSite=Strict cookies separate the short-lived MFA challenge from the authenticated admin session.
+- TOTP time steps cannot be replayed; failed MFA attempts are rate limited and temporarily locked.
 - All Supabase requests execute on the server with the service-role key. It is never returned to the browser.
-- API responses are read-only; no insert, update, delete, RPC, pairing, rekey, or device-management routes exist.
-- Do not expose this service publicly until its Railway secrets are configured and the service is reviewed. Add MFA/IP restrictions before broad operational use.
+- The only database write introduced by MFA is to the isolated `payzina_admin_mfa` table; it does not read or modify store identities, installations, devices, users, sales, stock, or other operational data.
+- The MFA table has RLS enabled and grants Data API access only to the server-side `service_role`; browser roles receive no privileges.
+- Existing store APIs remain read-only apart from the pre-existing temporary-password reset request route.
+- Do not expose this service publicly until its Railway secrets are configured and the service is reviewed. IP restrictions remain a separate optional hardening measure.
 
 ## Scope
 
-No Supabase schema, data, Edge Function, Railway service, custom domain, production deployment, Desktop app, Android app, or existing customer store is changed by this code.
+No store/customer records, store identities, installations, devices, sales, stock, Edge Functions, Railway service configuration, custom domain, Desktop app, or Android app is changed by this code. The dedicated administrator MFA schema is the only database addition.

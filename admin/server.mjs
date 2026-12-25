@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { createHmac, publicEncrypt, randomBytes, randomInt, scryptSync, timingSafeEqual, constants } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, publicEncrypt, randomBytes, randomInt, scryptSync, timingSafeEqual, constants } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const PUBLIC = resolve(ROOT, "public");
 const COOKIE = "__Host-payzina_admin";
+const CHALLENGE_COOKIE = "__Host-payzina_admin_challenge";
 const SESSION_SECONDS = 8 * 60 * 60;
+const CHALLENGE_SECONDS = 5 * 60;
 const attempts = new Map();
 
 function required(name) {
@@ -39,22 +41,41 @@ function sign(value, secret) {
   return createHmac("sha256", secret).update(value).digest("base64url");
 }
 
-function makeSession(username, secret) {
-  const payload = Buffer.from(JSON.stringify({ sub: username, exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS, nonce: randomBytes(12).toString("hex") })).toString("base64url");
+function makeSignedToken(username, secret, type, claims = {}, lifetime = SESSION_SECONDS) {
+  const payload = Buffer.from(JSON.stringify({
+    sub: username, typ: type, exp: Math.floor(Date.now() / 1000) + lifetime,
+    nonce: randomBytes(12).toString("hex"), ...claims
+  })).toString("base64url");
   return `${payload}.${sign(payload, secret)}`;
 }
 
-function validSession(token, secret, username) {
-  if (!token || typeof token !== "string") return false;
+function makeSession(username, secret, claims = {}) {
+  return makeSignedToken(username, secret, "session", claims);
+}
+
+function makeChallenge(username, secret) {
+  return makeSignedToken(username, secret, "mfa-challenge", {}, CHALLENGE_SECONDS);
+}
+
+function readSignedToken(token, secret, username, type) {
+  if (!token || typeof token !== "string") return null;
   const [payload, signature, extra] = token.split(".");
-  if (!payload || !signature || extra) return false;
-  if (!safeEqual(sign(payload, secret), signature)) return false;
+  if (!payload || !signature || extra || !safeEqual(sign(payload, secret), signature)) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    return data.sub === username && Number.isInteger(data.exp) && data.exp > Math.floor(Date.now() / 1000);
+    if (data.sub !== username || data.typ !== type || !Number.isInteger(data.exp) || data.exp <= Math.floor(Date.now() / 1000)) return null;
+    return data;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function validSession(token, secret, username) {
+  return readSignedToken(token, secret, username, "session");
+}
+
+function validChallenge(token, secret, username) {
+  return readSignedToken(token, secret, username, "mfa-challenge");
 }
 
 function parseCookies(header = "") {
@@ -86,14 +107,43 @@ function assertSameOrigin(req) {
   if (parsed.host !== host || !["https:", "http:"].includes(parsed.protocol)) throw new Error("origin_denied");
 }
 
-function rateLimit() {
-  const key = "admin-login";
+function rateLimit(key = "admin-login", maximum = 8) {
   const now = Date.now();
   const current = attempts.get(key) || { count: 0, reset: now + 15 * 60_000 };
   if (now > current.reset) { current.count = 0; current.reset = now + 15 * 60_000; }
   current.count += 1;
   attempts.set(key, current);
-  return current.count <= 8;
+  return current.count <= maximum;
+}
+
+async function supabaseUpsert(table, row, conflictColumn) {
+  const base = required("SUPABASE_URL").replace(/\/+$/, "");
+  const url = new URL(`${base}/rest/v1/${table}`);
+  url.searchParams.set("on_conflict", conflictColumn);
+  const key = required("SUPABASE_SERVICE_ROLE_KEY");
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", prefer: "resolution=merge-duplicates,return=representation" },
+    body: JSON.stringify(row),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new Error(`supabase_${response.status}: ${(await response.text()).slice(0, 240)}`);
+  return response.json();
+}
+
+async function supabasePatchReturning(table, filters, row) {
+  const base = required("SUPABASE_URL").replace(/\/+$/, "");
+  const url = new URL(`${base}/rest/v1/${table}`);
+  for (const [key, value] of Object.entries(filters)) url.searchParams.set(key, value);
+  const key = required("SUPABASE_SERVICE_ROLE_KEY");
+  const response = await fetch(url, {
+    method: "PATCH",
+    headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", prefer: "return=representation" },
+    body: JSON.stringify(row),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new Error(`supabase_${response.status}: ${(await response.text()).slice(0, 240)}`);
+  return response.json();
 }
 
 async function supabaseInsert(table, row) {
@@ -116,6 +166,103 @@ async function supabaseInsert(table, row) {
     throw error;
   }
   return response.json();
+}
+
+const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+export function encodeBase32(buffer) {
+  let bits = 0, value = 0, output = "";
+  for (const byte of buffer) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) { output += BASE32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+    value &= (1 << bits) - 1;
+  }
+  if (bits) output += BASE32[(value << (5 - bits)) & 31];
+  return output;
+}
+
+function decodeBase32(input) {
+  const clean = String(input).toUpperCase().replace(/=+$/g, "").replace(/\s/g, "");
+  let bits = 0, value = 0;
+  const output = [];
+  for (const char of clean) {
+    const index = BASE32.indexOf(char);
+    if (index < 0) throw new Error("invalid_totp_secret");
+    value = (value << 5) | index;
+    bits += 5;
+    if (bits >= 8) { output.push((value >>> (bits - 8)) & 255); bits -= 8; }
+    value &= (1 << bits) - 1;
+  }
+  return Buffer.from(output);
+}
+
+export function generateTotpSecret() {
+  return encodeBase32(randomBytes(20));
+}
+
+export function totpCode(secret, step = Math.floor(Date.now() / 30000)) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step));
+  const digest = createHmac("sha1", decodeBase32(secret)).update(counter).digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  const binary = ((digest[offset] & 0x7f) << 24) | ((digest[offset + 1] & 0xff) << 16) | ((digest[offset + 2] & 0xff) << 8) | (digest[offset + 3] & 0xff);
+  return String(binary % 1_000_000).padStart(6, "0");
+}
+
+export function verifyTotp(secret, code, now = Date.now(), lastUsedStep = -1) {
+  if (!/^\d{6}$/.test(String(code || ""))) return null;
+  const current = Math.floor(now / 30000);
+  for (const step of [current, current - 1, current + 1]) {
+    if (step > lastUsedStep && safeEqual(totpCode(secret, step), String(code))) return step;
+  }
+  return null;
+}
+
+function mfaEncryptionKey(sessionSecret) {
+  return createHash("sha256").update("PayZina Admin TOTP encryption v1:").update(sessionSecret).digest();
+}
+
+function encryptTotpSecret(secret, sessionSecret) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", mfaEncryptionKey(sessionSecret), iv);
+  const encrypted = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+  return [iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
+}
+
+function decryptTotpSecret(encoded, sessionSecret) {
+  const [iv, tag, ciphertext] = String(encoded || "").split(".");
+  if (!iv || !tag || !ciphertext) throw new Error("invalid_encrypted_totp_secret");
+  const decipher = createDecipheriv("aes-256-gcm", mfaEncryptionKey(sessionSecret), Buffer.from(iv, "base64url"));
+  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  return Buffer.concat([decipher.update(Buffer.from(ciphertext, "base64url")), decipher.final()]).toString("utf8");
+}
+
+async function getAdminMfa(username) {
+  const rows = await supabaseRows("payzina_admin_mfa",
+    "username,secret_ciphertext,pending_secret_ciphertext,recovery_code_hashes,enabled,last_used_step,failed_attempts,locked_until",
+    { username: `eq.${username}` }, null, 1);
+  return rows[0] || null;
+}
+
+async function recordMfaFailure(username, row) {
+  const failures = Number(row?.failed_attempts || 0) + 1;
+  const now = new Date();
+  await supabasePatch("payzina_admin_mfa", { username: `eq.${username}` }, {
+    failed_attempts: failures,
+    locked_until: failures >= 5 ? new Date(now.getTime() + 15 * 60_000).toISOString() : row?.locked_until || null,
+    updated_at: now.toISOString()
+  });
+}
+
+async function clearMfaFailures(username) {
+  await supabasePatch("payzina_admin_mfa", { username: `eq.${username}` }, {
+    failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString()
+  });
+}
+
+function generateRecoveryCodes() {
+  return Array.from({ length: 10 }, () => randomBytes(8).toString("hex").toUpperCase());
 }
 
 function generateTemporaryPassword() {
@@ -305,26 +452,137 @@ export function createAppServer() {
     try {
       const path = new URL(req.url, "http://localhost").pathname;
       const cookies = parseCookies(req.headers.cookie);
-      const authenticated = validSession(cookies[COOKIE], sessionSecret, username);
+      const session = validSession(cookies[COOKIE], sessionSecret, username);
 
       if (req.method === "GET" && path === "/api/health") return sendJson(res, 200, { ok: true });
       if (req.method === "POST" && path === "/api/login") {
         assertSameOrigin(req);
-        if (!rateLimit()) return sendJson(res, 429, { error: "محاولات كثيرة. حاول بعد 15 دقيقة." });
+        if (!rateLimit("admin-login", 8)) return sendJson(res, 429, { error: "محاولات كثيرة. حاول بعد 15 دقيقة." });
         const body = await readJson(req);
         const validUser = safeEqual(body.username || "", username);
         const validPass = verifyPassword(body.password || "", passwordHash);
         if (!validUser || !validPass) return sendJson(res, 401, { error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
         attempts.delete("admin-login");
-        const token = makeSession(username, sessionSecret);
-        return sendJson(res, 200, { ok: true }, { "set-cookie": `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}` });
+        const mfa = await getAdminMfa(username);
+        if (mfa?.enabled) {
+          const challenge = makeChallenge(username, sessionSecret);
+          return sendJson(res, 202, { requiresTotp: true }, {
+            "set-cookie": [
+              `${CHALLENGE_COOKIE}=${encodeURIComponent(challenge)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${CHALLENGE_SECONDS}`,
+              `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
+            ]
+          });
+        }
+        const token = makeSession(username, sessionSecret, { setupRequired: true });
+        return sendJson(res, 200, { ok: true, setupRequired: true }, {
+          "set-cookie": [
+            `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`,
+            `${CHALLENGE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
+          ]
+        });
+      }
+      if (req.method === "POST" && path === "/api/login/totp") {
+        assertSameOrigin(req);
+        if (!rateLimit("admin-mfa-login", 5)) return sendJson(res, 429, { error: "محاولات كثيرة. انتظر 15 دقيقة ثم حاول." });
+        const challenge = validChallenge(cookies[CHALLENGE_COOKIE], sessionSecret, username);
+        if (!challenge) return sendJson(res, 401, { error: "انتهت مهلة التحقق. أعد تسجيل الدخول بكلمة المرور." });
+        const body = await readJson(req);
+        const mfa = await getAdminMfa(username);
+        if (!mfa?.enabled) return sendJson(res, 409, { error: "إعداد Authenticator غير مكتمل. أعد تسجيل الدخول." });
+        if (mfa.locked_until && new Date(mfa.locked_until).getTime() > Date.now()) {
+          return sendJson(res, 429, { error: "تم إيقاف محاولات الرمز مؤقتاً. حاول بعد 15 دقيقة." });
+        }
+        const code = String(body.code || "").trim().toUpperCase();
+        let accepted = false;
+        const step = verifyTotp(decryptTotpSecret(mfa.secret_ciphertext, sessionSecret), code, Date.now(), Number(mfa.last_used_step ?? -1));
+        if (step !== null) {
+          const updated = await supabasePatchReturning("payzina_admin_mfa", {
+            username: `eq.${username}`, last_used_step: `lt.${step}`
+          }, { last_used_step: step, failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString() });
+          accepted = updated.length === 1;
+        } else if (/^[A-F0-9]{16}$/.test(code) && Array.isArray(mfa.recovery_code_hashes)) {
+          const index = mfa.recovery_code_hashes.findIndex(hash => verifyPassword(code, hash));
+          if (index >= 0) {
+            const hashes = mfa.recovery_code_hashes.filter((_, i) => i !== index);
+            const updated = await supabasePatchReturning("payzina_admin_mfa", {
+              username: `eq.${username}`, recovery_code_hashes: `eq.${JSON.stringify(mfa.recovery_code_hashes)}`
+            }, { recovery_code_hashes: hashes, failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString() });
+            accepted = updated.length === 1;
+          }
+        }
+        if (!accepted) {
+          await recordMfaFailure(username, mfa);
+          return sendJson(res, 401, { error: "رمز Authenticator أو رمز الاسترداد غير صحيح." });
+        }
+        attempts.delete("admin-mfa-login");
+        const token = makeSession(username, sessionSecret, { mfaVerified: true });
+        return sendJson(res, 200, { ok: true }, {
+          "set-cookie": [
+            `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`,
+            `${CHALLENGE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
+          ]
+        });
       }
       if (req.method === "POST" && path === "/api/logout") {
         assertSameOrigin(req);
-        return sendJson(res, 200, { ok: true }, { "set-cookie": `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` });
+        return sendJson(res, 200, { ok: true }, { "set-cookie": [
+          `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
+          `${CHALLENGE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
+        ] });
       }
-      if (req.method === "GET" && path === "/api/me") return sendJson(res, 200, { authenticated });
-      if (!authenticated) return sendJson(res, 401, { error: "يلزم تسجيل الدخول." });
+      if (req.method === "GET" && path === "/api/me") return sendJson(res, 200, {
+        authenticated: Boolean(session), setupRequired: Boolean(session?.setupRequired), mfaEnabled: Boolean(session?.mfaVerified)
+      });
+      if (!session) return sendJson(res, 401, { error: "يلزم تسجيل الدخول." });
+      if (req.method === "POST" && path === "/api/mfa/setup") {
+        assertSameOrigin(req);
+        if (!session.setupRequired) return sendJson(res, 409, { error: "المصادقة الثنائية مفعّلة بالفعل." });
+        const existing = await getAdminMfa(username);
+        if (existing?.enabled) return sendJson(res, 409, { error: "المصادقة الثنائية مفعّلة بالفعل." });
+        const secret = generateTotpSecret();
+        await supabaseUpsert("payzina_admin_mfa", {
+          username, pending_secret_ciphertext: encryptTotpSecret(secret, sessionSecret),
+          updated_at: new Date().toISOString()
+        }, "username");
+        const label = encodeURIComponent(`PayZina Admin:${username}`);
+        const issuer = encodeURIComponent("PayZina Admin");
+        const otpauthUri = `otpauth://totp/${label}?secret=${secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+        return sendJson(res, 200, { secret, otpauthUri });
+      }
+      if (req.method === "POST" && path === "/api/mfa/confirm") {
+        assertSameOrigin(req);
+        if (!session.setupRequired) return sendJson(res, 409, { error: "المصادقة الثنائية مفعّلة بالفعل." });
+        if (!rateLimit("admin-mfa-enroll", 5)) return sendJson(res, 429, { error: "محاولات كثيرة. انتظر 15 دقيقة ثم أعد المحاولة." });
+        const body = await readJson(req);
+        const mfa = await getAdminMfa(username);
+        if (!mfa?.pending_secret_ciphertext || mfa.enabled) return sendJson(res, 409, { error: "ابدأ إعداد Authenticator من جديد." });
+        if (mfa.locked_until && new Date(mfa.locked_until).getTime() > Date.now()) {
+          return sendJson(res, 429, { error: "تم إيقاف محاولات الإعداد مؤقتاً. حاول بعد 15 دقيقة." });
+        }
+        const secret = decryptTotpSecret(mfa.pending_secret_ciphertext, sessionSecret);
+        const step = verifyTotp(secret, String(body.code || "").trim(), Date.now(), -1);
+        if (step === null) {
+          await recordMfaFailure(username, mfa);
+          return sendJson(res, 400, { error: "الرمز غير صحيح. تحقق من الوقت في الهاتف ثم أعد المحاولة." });
+        }
+        const recoveryCodes = generateRecoveryCodes();
+        const hashes = recoveryCodes.map(code => createPasswordHash(code));
+        const updated = await supabasePatchReturning("payzina_admin_mfa", {
+          username: `eq.${username}`, enabled: "eq.false", pending_secret_ciphertext: `eq.${mfa.pending_secret_ciphertext}`
+        }, {
+          secret_ciphertext: mfa.pending_secret_ciphertext, pending_secret_ciphertext: null,
+          recovery_code_hashes: hashes, enabled: true, last_used_step: step,
+          failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString()
+        });
+        if (updated.length !== 1) return sendJson(res, 409, { error: "تغير إعداد المصادقة. أعد المحاولة." });
+        attempts.delete("admin-mfa-enroll");
+        const token = makeSession(username, sessionSecret, { mfaVerified: true });
+        return sendJson(res, 200, { ok: true, recoveryCodes }, {
+          "set-cookie": `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`
+        });
+      }
+      if (session.setupRequired) return sendJson(res, 403, { error: "أكمل إعداد تطبيق Authenticator أولاً.", setupRequired: true });
+      if (session.mfaVerified !== true) return sendJson(res, 401, { error: "يلزم التحقق بتطبيق Authenticator." });
       if (req.method === "GET" && path === "/api/stores") {
         const stores = await getStores();
         return sendJson(res, 200, { stores, generatedAt: new Date().toISOString(), source: "Supabase cloud relay projections; counts are snapshots, not local PostgreSQL totals." });
