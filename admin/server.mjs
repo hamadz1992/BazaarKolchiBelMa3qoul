@@ -195,6 +195,14 @@ function latest(values, field) {
   return values.map(row => row[field]).filter(Boolean).sort().at(-1) || null;
 }
 
+function latestActivityTimestamp(values) {
+  return values
+    .map(value => value ? new Date(value).getTime() : NaN)
+    .filter(Number.isFinite)
+    .sort((a, b) => b - a)
+    .map(timestamp => new Date(timestamp).toISOString())[0] || null;
+}
+
 async function getStores() {
   const [stores, snapshots, devices, accounts] = await Promise.all([
     supabaseRows("cloud_stores", "store_id,display_name,store_key,status,installation_id,created_at,updated_at,registered_at", {}, "updated_at.desc", 2000),
@@ -206,9 +214,19 @@ async function getStores() {
   return stores.map(store => {
     const storeDevices = devices.filter(row => row.store_id === store.store_id);
     const storeAccounts = accounts.filter(row => row.store_id === store.store_id);
+    const snapshot = snapshotByStore.get(store.store_id);
+    const lastActivityAt = latestActivityTimestamp([
+      store.updated_at,
+      snapshot?.updated_at,
+      ...storeDevices.map(row => row.last_seen_at),
+      ...storeAccounts.map(row => row.synced_at)
+    ]);
     return {
       ...store,
-      metrics: snapshotMetrics(snapshotByStore.get(store.store_id)),
+      // The directory's "last updated" value reflects the newest recorded store activity,
+      // not only edits to the cloud_stores metadata row.
+      updated_at: lastActivityAt || store.updated_at,
+      metrics: snapshotMetrics(snapshot),
       usersCount: storeAccounts.length,
       devicesCount: storeDevices.length,
       activeDevicesCount: storeDevices.filter(row => row.status === "approved" || row.status === "active").length,
