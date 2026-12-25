@@ -12,7 +12,7 @@ async function api(path, options={}) {
   return body;
 }
 function renderLogin(message="") {
-  app.innerHTML = `<main class="login-shell"><section class="login-card"><div class="brand-mark">PZ</div><p class="eyebrow">منصة الإدارة المركزية</p><h1>PayZina Admin</h1><p class="muted">دخول خاص بمسؤول النظام. هذه اللوحة غير متاحة لحسابات المتاجر.</p><form id="login-form"><label>اسم المستخدم<input name="username" autocomplete="username" required></label><label>كلمة المرور<input name="password" type="password" autocomplete="current-password" required></label><p id="login-error" class="error" hidden></p><button class="primary full">تسجيل الدخول</button></form><p class="tiny">اتصال مشفر • جلسة آمنة • صلاحيات قراءة فقط</p></section></main>`;
+  app.innerHTML = `<main class="login-shell"><section class="login-card"><div class="brand-mark">PZ</div><p class="eyebrow">منصة الإدارة المركزية</p><h1>PayZina Admin</h1><p class="muted">دخول خاص بمسؤول النظام. هذه اللوحة غير متاحة لحسابات المتاجر.</p><form id="login-form"><label>اسم المستخدم<input name="username" autocomplete="username" required></label><label>كلمة المرور<input name="password" type="password" autocomplete="current-password" required></label><p id="login-error" class="error" hidden></p><button class="primary full">تسجيل الدخول</button></form><p class="tiny">اتصال مشفر • جلسة آمنة • إجراءات إدارية محدودة</p></section></main>`;
   const form = document.getElementById("login-form");
   form.addEventListener("submit", async event => {
     event.preventDefault(); const button=form.querySelector("button"); button.disabled=true; button.textContent="جارٍ التحقق...";
