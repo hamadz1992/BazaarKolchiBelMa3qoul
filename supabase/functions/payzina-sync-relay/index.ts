@@ -260,16 +260,20 @@ async function findLegacySingleStore() {
 }
 async function resolveWindowsStore(body: Record<string, unknown>) {
   const installationId = String(body.installationId || "");
-  if (!String(body.storeName || "").trim() && !installationId) {
+  if (!installationId && !String(body.storeName || "").trim()) {
     const legacy = await findLegacySingleStore();
     return legacy.store;
   }
   if (!isUuidV4(installationId)) return null;
+
+  // Every installationId-based caller must verify the Windows HMAC signature
+  // before resolving this identity. The signed body binds installationId to
+  // the active per-installation credential; storeName is mutable display data
+  // and must not be used as a second identity check.
   const { data: store, error } = await db.from("cloud_stores")
     .select("store_id,store_key,display_name,installation_id,owner_source_user_id,status")
     .eq("installation_id", installationId).maybeSingle();
-  const expectedKey = normalizeStoreKey(body.storeName);
-  if (error || !store || store.status !== "active" || store.store_key !== expectedKey) return null;
+  if (error || !store || store.status !== "active") return null;
   return store;
 }
 async function bindExistingCloudStore(args: {
