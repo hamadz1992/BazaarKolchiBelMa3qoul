@@ -72,7 +72,7 @@ const relayFunction = fs.readFileSync(path.join(root, 'supabase', 'functions', '
 test('Windows relay resolves registered identity by signed installation ID, not mutable store name', () => {
   const resolver = relayFunction.match(/async function resolveWindowsStore\(body: Record<string, unknown>\) \{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(resolver, /isUuidV4\(installationId\)/);
-  assert.match(resolver, /\.eq\('installation_id', installationId\)/);
+  assert.match(resolver, /\.eq\(["']installation_id["'], installationId\)/);
   assert.match(resolver, /store\.status !== "active"/);
   assert.doesNotMatch(resolver, /normalizeStoreKey\(body\.storeName\)/);
   assert.doesNotMatch(resolver, /store\.store_key !==/);
