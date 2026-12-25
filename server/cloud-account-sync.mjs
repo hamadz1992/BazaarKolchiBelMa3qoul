@@ -352,7 +352,7 @@ export async function processCloudPasswordResetRequests() {
         const passwordHash = 'scrypt:' + salt + ':' +
           crypto.scryptSync(temporaryPassword, salt, 64).toString('hex');
         await client.query(
-          'UPDATE users SET password_hash=$2,must_change_password=true,password_changed_at=now() WHERE id=$1',
+          'UPDATE users SET password_hash=$2,must_change_password=true,temporary_password_expires_at=now()+interval \'30 minutes\',password_changed_at=now() WHERE id=$1',
           [sourceUserId, passwordHash]
         );
         await client.query('DELETE FROM auth_sessions WHERE user_id=$1', [sourceUserId]);
