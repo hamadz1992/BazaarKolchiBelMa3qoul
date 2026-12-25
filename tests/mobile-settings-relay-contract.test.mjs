@@ -20,7 +20,7 @@ test('mobile settings are queued as permission-checked relay events', async () =
 });
 
 
-test('PayZina function names and secret aliases preserve legacy compatibility', async () => {
+test('PayZina function names preserve relay compatibility without legacy FCM secret fallback', async () => {
   const [cloud, notifications, relay, fcm] = await Promise.all([
     read('../server/cloud-account-sync.mjs'), read('../server/firebase-notifications.mjs'),
     read('../supabase/functions/payzina-sync-relay/index.ts'), read('../supabase/functions/payzina-fcm/index.ts')
@@ -28,7 +28,8 @@ test('PayZina function names and secret aliases preserve legacy compatibility', 
   assert.ok(cloud.includes('/functions/v1/payzina-sync-relay'));
   assert.ok(cloud.includes('PAYZINA_CLOUD_SYNC_SECRET || process.env.BAZAAR_CLOUD_SYNC_SECRET'));
   assert.ok(notifications.includes("const FUNCTION_NAME = 'payzina-fcm'"));
-  assert.ok(notifications.includes('PAYZINA_CLOUD_SYNC_SECRET || process.env.BAZAAR_CLOUD_SYNC_SECRET'));
+  assert.ok(notifications.includes('BAZAAR_CLOUD_INSTALLATION_SECRET'));
+  assert.ok(!notifications.includes('PAYZINA_CLOUD_SYNC_SECRET || process.env.BAZAAR_CLOUD_SYNC_SECRET'));
   assert.ok(relay.includes('PAYZINA_CLOUD_SYNC_SECRET') && relay.includes('BAZAAR_CLOUD_SYNC_SECRET'));
   assert.ok(fcm.includes('PAYZINA_FIREBASE_SERVICE_ACCOUNT_JSON') && fcm.includes('FIREBASE_SERVICE_ACCOUNT_JSON'));
 });
