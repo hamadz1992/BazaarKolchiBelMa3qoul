@@ -23,6 +23,9 @@ import { createCloudCopyCache } from './cloud-copy-cache.mjs';
 function isUuidV4(value) {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+function isUuid(value) {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
 const CLOUD_FUNCTION = '/functions/v1/payzina-sync-relay';
 // Registration is an enrollment operation, not a periodic sync operation.
 let registrationRetryAfter = 0;
@@ -324,7 +327,7 @@ export async function processCloudPasswordResetRequests() {
   for (const request of requests) {
     const requestId = String(request?.id || '');
     const sourceUserId = String(request?.source_user_id || request?.sourceUserId || '');
-    if (!isUuidV4(requestId) || !isUuidV4(sourceUserId)) continue;
+    if (!isUuidV4(requestId) || !isUuid(sourceUserId)) continue;
     let status = 'completed', errorCode = null;
     try {
       if (String(request.key_fingerprint || '') !== passwordResetPublicKeyFingerprint) {
