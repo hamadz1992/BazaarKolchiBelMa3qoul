@@ -21,6 +21,8 @@ test("Windows decrypts the request locally and forces password replacement", asy
   const schema = await read("database/migrations/046_temporary_password_reset.sql");
   assert.match(sync, /generateKeyPairSync\('rsa'/);
   assert.match(sync, /crypto\.privateDecrypt/);
+  assert.match(sync, /function isUuid\(value\)/);
+  assert.match(sync, /!isUuidV4\(requestId\) \|\| !isUuid\(sourceUserId\)/);
   assert.match(sync, /must_change_password=true/);
   assert.ok(sync.includes('temporary_password_expires_at=now()'));
   assert.ok(sync.includes('30 minutes'));
