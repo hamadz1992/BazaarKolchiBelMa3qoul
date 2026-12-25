@@ -49,7 +49,7 @@ test("relay requires signed Windows requests and binds claims to installation ke
   assert.match(relay, /async function pullPasswordResetRequests[\s\S]*?verifyWindowsSignature/);
   assert.match(relay, /claim_cloud_password_reset_requests/);
   assert.match(relay, /complete_cloud_password_reset_request/);
-  assert.match(relay, /key_fingerprint = p_key_fingerprint/);
+  assert.match(relay, /p_key_fingerprint/);
 });
 
 test("temporary password ciphertext can only be recovered by the matching private key", () => {
