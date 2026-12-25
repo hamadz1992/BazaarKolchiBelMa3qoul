@@ -176,6 +176,7 @@ export function encodeBase32(buffer) {
     value = (value << 8) | byte;
     bits += 8;
     while (bits >= 5) { output += BASE32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+    value &= (1 << bits) - 1;
   }
   if (bits) output += BASE32[(value << (5 - bits)) & 31];
   return output;
@@ -191,6 +192,7 @@ function decodeBase32(input) {
     value = (value << 5) | index;
     bits += 5;
     if (bits >= 8) { output.push((value >>> (bits - 8)) & 255); bits -= 8; }
+    value &= (1 << bits) - 1;
   }
   return Buffer.from(output);
 }
