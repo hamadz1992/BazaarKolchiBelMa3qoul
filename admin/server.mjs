@@ -123,7 +123,7 @@ function generateTemporaryPassword() {
 }
 
 async function supabasePatch(table, filters, row) {
-  const base = required("SUPABASE_URL").replace(/\\/+$/, "");
+  const base = required("SUPABASE_URL").replace(/\/+$/, "");
   const url = new URL(base + "/rest/v1/" + table);
   for (const [key,value] of Object.entries(filters)) url.searchParams.set(key,value);
   const response = await fetch(url, {
