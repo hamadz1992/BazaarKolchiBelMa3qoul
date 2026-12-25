@@ -40,6 +40,8 @@ test("admin reset is scoped to the selected store and account", async () => {
   assert.match(admin, /cloud_accounts/);
   assert.match(admin, /store_id/);
   assert.match(admin, /source_user_id/);
+  assert.match(admin, /!\/\^\[0-9a-f\]\{8\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{12\}\$\/i\.test\(sourceUserId\)/);
+  assert.doesNotMatch(admin, /\[1-8\]\[0-9a-f\]\{3\}-\[89ab\]\[0-9a-f\]\{12\}.*sourceUserId/);
   assert.match(admin, /publicEncrypt\(/);
   assert.match(admin, /password_reset_public_key/);
   assert.match(ui, /password-reset-form/);
