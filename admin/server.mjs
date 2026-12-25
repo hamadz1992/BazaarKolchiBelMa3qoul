@@ -536,7 +536,7 @@ export function createAppServer() {
         const secret = generateTotpSecret();
         await supabaseUpsert("payzina_admin_mfa", {
           username, pending_secret_ciphertext: encryptTotpSecret(secret, sessionSecret),
-          enabled: false, last_used_step: -1, failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString()
+          updated_at: new Date().toISOString()
         }, "username");
         const label = encodeURIComponent(`PayZina Admin:${username}`);
         const issuer = encodeURIComponent("PayZina Admin");
@@ -546,12 +546,19 @@ export function createAppServer() {
       if (req.method === "POST" && path === "/api/mfa/confirm") {
         assertSameOrigin(req);
         if (!session.setupRequired) return sendJson(res, 409, { error: "المصادقة الثنائية مفعّلة بالفعل." });
+        if (!rateLimit("admin-mfa-enroll", 5)) return sendJson(res, 429, { error: "محاولات كثيرة. انتظر 15 دقيقة ثم أعد المحاولة." });
         const body = await readJson(req);
         const mfa = await getAdminMfa(username);
         if (!mfa?.pending_secret_ciphertext || mfa.enabled) return sendJson(res, 409, { error: "ابدأ إعداد Authenticator من جديد." });
+        if (mfa.locked_until && new Date(mfa.locked_until).getTime() > Date.now()) {
+          return sendJson(res, 429, { error: "تم إيقاف محاولات الإعداد مؤقتاً. حاول بعد 15 دقيقة." });
+        }
         const secret = decryptTotpSecret(mfa.pending_secret_ciphertext, sessionSecret);
         const step = verifyTotp(secret, String(body.code || "").trim(), Date.now(), -1);
-        if (step === null) return sendJson(res, 400, { error: "الرمز غير صحيح. تحقق من الوقت في الهاتف ثم أعد المحاولة." });
+        if (step === null) {
+          await recordMfaFailure(username, mfa);
+          return sendJson(res, 400, { error: "الرمز غير صحيح. تحقق من الوقت في الهاتف ثم أعد المحاولة." });
+        }
         const recoveryCodes = generateRecoveryCodes();
         const hashes = recoveryCodes.map(code => createPasswordHash(code));
         const updated = await supabasePatchReturning("payzina_admin_mfa", {
@@ -562,6 +569,7 @@ export function createAppServer() {
           failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString()
         });
         if (updated.length !== 1) return sendJson(res, 409, { error: "تغير إعداد المصادقة. أعد المحاولة." });
+        attempts.delete("admin-mfa-enroll");
         const token = makeSession(username, sessionSecret, { mfaVerified: true });
         return sendJson(res, 200, { ok: true, recoveryCodes }, {
           "set-cookie": `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`
