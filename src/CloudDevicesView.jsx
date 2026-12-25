@@ -55,6 +55,48 @@ function PairPhone({devices=[]}){
     </div>}
   </div>;
 }
+
+function CloudInstallationRekey(){
+  const [request,setRequest]=useState(null);
+  const [left,setLeft]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    if(!request)return;
+    const tick=()=>{
+      const seconds=Math.max(0,Math.ceil((new Date(request.expiresAt).getTime()-Date.now())/1000));
+      setLeft(seconds);
+      if(!seconds)setRequest(null);
+    };
+    tick();
+    const id=setInterval(tick,1000);
+    return()=>clearInterval(id);
+  },[request]);
+  const create=async()=>{
+    setBusy(true);setError("");setRequest(null);
+    try{
+      const result=await api("/cloud/installation-rekey",{method:"POST",body:"{}"});
+      const data=result?.data||result;
+      if(!/^\\d{8}$/.test(String(data?.code||""))||!data?.expiresAt)throw new Error("الخادم لم يُرجع رمز إعادة اعتماد صالحاً.");
+      setRequest(data);
+    }catch(e){setError(e?.message||"تعذر إنشاء طلب إعادة اعتماد Windows.");}
+    finally{setBusy(false);}
+  };
+  return <div className="cloudPairBox">
+    <h3>إصلاح اعتماد Windows</h3>
+    <p>إذا رفضت السحابة توقيع هذا الكمبيوتر، أنشئ رمزاً مؤقتاً ثم أدخله في هاتف مالك المتجر المعتمد: الإعدادات ← إعادة اعتماد Windows. لا يتغير معرّف المتجر أو التثبيت.</p>
+    <div className="cloudPairRow">
+      <button type="button" disabled={busy} onClick={create}>{busy?"جارٍ إنشاء الطلب...":"طلب إعادة اعتماد Windows"}</button>
+    </div>
+    {error&&<div className="cloudDevicesError">{error}</div>}
+    {request&&<div className="cloudPairResult">
+      <div className="cloudPairCode" dir="ltr">{request.code}</div>
+      <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(request.code);setError("تم نسخ الرمز. أدخله في هاتف مالك المتجر المعتمد.");}catch{setError("تعذر النسخ؛ أدخل الرمز الظاهر يدوياً في الهاتف.");}}}>نسخ رمز الموافقة</button>
+      <small>صالح لمدة {Math.floor(left/60)}:{String(left%60).padStart(2,"0")} دقيقة. بعد موافقة الهاتف اضغط «تحديث القائمة».</small>
+    </div>}
+  </div>;
+}
+
 export default function CloudDevicesView(){
   const [devices,setDevices]=useState([]);
   const [registered,setRegistered]=useState(null);
@@ -83,6 +125,7 @@ export default function CloudDevicesView(){
   return <section className="cloudDevicesView" dir="rtl">
     <header className="cloudDevicesHead"><div><h2>تفعيل هواتف Android</h2><p>إنشاء QR أو الرمز من هذا الكمبيوتر هو موافقة المالك؛ الهاتف يتفعّل مباشرة بعد المسح أو الإدخال.</p></div><button type="button" onClick={load} disabled={loading}>تحديث القائمة</button></header>
     {registered!==false&&<PairPhone devices={devices}/>}
+    {registered!==false&&<CloudInstallationRekey/>}
     {error&&<div className="cloudDevicesError">{error}</div>}
     {registered===false&&<div className="cloudDevicesEmpty">لم يُسجّل هذا المحل في السحابة بعد. تأكد من تحديث قاعدة البيانات والاتصال بالإنترنت.</div>}
     {loading?<div className="cloudDevicesEmpty">جارٍ تحميل الأجهزة...</div>:devices.length===0?<div className="cloudDevicesEmpty">لا توجد طلبات أو أجهزة مسجلة حالياً.</div>:<div className="cloudDevicesList">{devices.map(d=>{
