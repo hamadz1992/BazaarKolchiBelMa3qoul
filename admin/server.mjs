@@ -127,7 +127,7 @@ function countCollection(payload, key) {
 
 function snapshotMetrics(snapshot) {
   const payload = snapshot?.payload || { recordCounts: snapshot?.record_counts || {} };
-  const products = Array.isArray(payload.products) ? payload.products : null;
+  const products = Array.isArray(payload.products) ? payload.products : Array.isArray(snapshot?.products) ? snapshot.products : null;
   return {
     products: countCollection(payload, "products"),
     activeProducts: products ? products.filter(product => product?.active === true).length : null,
