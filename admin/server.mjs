@@ -97,7 +97,7 @@ function rateLimit() {
 }
 
 async function supabaseInsert(table, row) {
-  const base = required("SUPABASE_URL").replace(/\\/$/, "");
+  const base = required("SUPABASE_URL").replace(/\/+$/, "");
   const response = await fetch(`${base}/rest/v1/${table}`, {
     method: "POST",
     headers: {
@@ -123,7 +123,7 @@ function generateTemporaryPassword() {
 }
 
 async function supabaseRows(table, select, filters = {}, order = null, limit = 1000) {
-  const base = required("SUPABASE_URL").replace(/\/$/, "");
+  const base = required("SUPABASE_URL").replace(/\/+$/, "");
   const url = new URL(`${base}/rest/v1/${table}`);
   url.searchParams.set("select", select);
   for (const [key, value] of Object.entries(filters)) url.searchParams.set(key, value);
@@ -294,7 +294,7 @@ export function createAppServer() {
       if (req.method === "GET" && path === "/api/connections") {
         return sendJson(res, 200, await getConnections());
       }
-      const resetMatch = path.match(/^\\/api\\/stores\\/([0-9a-f-]+)\\/password-reset$/i);
+      const resetMatch = path.match(/^\/api\/stores\/([0-9a-f-]+)\/password-reset$/i);
       if (req.method === "POST" && resetMatch) {
         assertSameOrigin(req);
         const storeId = resetMatch[1];
