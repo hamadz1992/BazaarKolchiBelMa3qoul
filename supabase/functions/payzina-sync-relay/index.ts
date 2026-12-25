@@ -1393,6 +1393,73 @@ async function completeMobileBackupRequest(body: Record<string, unknown>, req: R
   return json(200, { ok: true, data: { requestId, status } });
 }
 
+async function registerPasswordResetKey(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok:false, error:"توقيع Windows غير صالح." });
+  const store = await resolveWindowsStore(body);
+  if (!store) return json(403, { ok:false, error:"هوية متجر Windows غير مسجلة أو غير مطابقة." });
+  const publicKey = String(body.publicKey || "");
+  const fingerprint = String(body.keyFingerprint || "");
+  const installationId = String(body.installationId || "");
+  if (!isUuidV4(installationId) || publicKey.length < 300 || publicKey.length > 1200 ||
+      !publicKey.startsWith("-----BEGIN PUBLIC KEY-----") ||
+      !publicKey.includes("-----END PUBLIC KEY-----") ||
+      !/^[a-f0-9]{64}$/i.test(fingerprint) || digest(publicKey) !== fingerprint.toLowerCase()) {
+    return json(400, { ok:false, error:"مفتاح استعادة كلمة المرور غير صالح." });
+  }
+  const { error } = await db.from("cloud_stores").update({
+    password_reset_public_key:publicKey,
+    password_reset_key_fingerprint:fingerprint.toLowerCase(),
+    password_reset_key_updated_at:new Date().toISOString()
+  }).eq("store_id", store.store_id).eq("installation_id", installationId);
+  if (error) return json(503, { ok:false, error:"تعذر تسجيل مفتاح الاستعادة." });
+  // A restarted Windows process has a new in-memory private key. Permanently
+  // invalidate queued ciphertext for the previous key so it cannot block new requests.
+  await db.from("cloud_password_reset_requests").update({
+    status:"failed", encrypted_password:"", completed_at:new Date().toISOString(), error_code:"RESET_KEY_ROTATED"
+  }).eq("store_id",store.store_id).in("status",["pending","processing"]).neq("key_fingerprint",fingerprint.toLowerCase());
+  return json(200, { ok:true, data:{ registered:true, keyFingerprint:fingerprint.toLowerCase() } });
+}
+
+async function pullPasswordResetRequests(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok:false, error:"توقيع Windows غير صالح." });
+  const store = await resolveWindowsStore(body);
+  if (!store) return json(403, { ok:false, error:"هوية متجر Windows غير مسجلة أو غير مطابقة." });
+  const installationId = String(body.installationId || "");
+  const fingerprint = String(body.keyFingerprint || "");
+  if (!isUuidV4(installationId) || !/^[a-f0-9]{64}$/i.test(fingerprint) ||
+      String(store.installation_id || "") !== installationId) {
+    return json(400, { ok:false, error:"هوية مفتاح الاستعادة غير صالحة." });
+  }
+  const { data, error } = await db.rpc("claim_cloud_password_reset_requests", {
+    p_store_id:store.store_id, p_installation_id:installationId,
+    p_key_fingerprint:fingerprint.toLowerCase(), p_limit:Math.min(5,Math.max(1,Number(body.limit||3)))
+  });
+  if (error) return json(503, { ok:false, error:"تعذر استلام طلبات استعادة كلمة المرور." });
+  return json(200, { ok:true, data:data||[] });
+}
+
+async function completePasswordResetRequest(body: Record<string, unknown>, req: Request, rawBody: string) {
+  if (!await verifyWindowsSignature(req, rawBody)) return json(401, { ok:false, error:"توقيع Windows غير صالح." });
+  const store = await resolveWindowsStore(body);
+  if (!store) return json(403, { ok:false, error:"هوية متجر Windows غير مسجلة أو غير مطابقة." });
+  const installationId = String(body.installationId || "");
+  const requestId = String(body.requestId || "");
+  const fingerprint = String(body.keyFingerprint || "");
+  const status = String(body.status || "");
+  if (!isUuidV4(installationId) || !isUuidV4(requestId) ||
+      !/^[a-f0-9]{64}$/i.test(fingerprint) || !["completed","failed"].includes(status)) {
+    return json(400, { ok:false, error:"بيانات إكمال طلب الاستعادة غير صالحة." });
+  }
+  const errorCode = status === "failed" ? String(body.errorCode || "RESET_APPLY_FAILED").replace(/[^A-Z0-9_]/g,"").slice(0,80) : null;
+  const { data, error } = await db.rpc("complete_cloud_password_reset_request", {
+    p_request_id:requestId, p_store_id:store.store_id, p_installation_id:installationId,
+    p_key_fingerprint:fingerprint.toLowerCase(), p_status:status, p_error_code:errorCode
+  });
+  if (error) return json(503, { ok:false, error:"تعذر حفظ نتيجة طلب الاستعادة." });
+  if (data !== true) return json(409, { ok:false, error:"طلب الاستعادة منتهي أو غير موجود أو تمت معالجته." });
+  return json(200, { ok:true, data:{requestId,status} });
+}
+
 async function ackWindowsEvents(body: Record<string, unknown>, req: Request, rawBody: string) {
   if(!await verifyWindowsSignature(req,rawBody))return json(401,{ok:false,error:"توقيع مزامنة Windows غير صالح."});
   const store=await resolveWindowsStore(body);if(!store)return json(403,{ok:false,error:"هوية متجر Windows غير مسجلة أو غير مطابقة."});
@@ -1944,6 +2011,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === "abort_snapshot") return await abortSnapshot(body, req, raw);
   if (action === "pull_windows_events") return await pullWindowsEvents(body, req, raw);
   if (action === "pull_mobile_backup_requests") return await pullMobileBackupRequests(body, req, raw);
+  if (action === "register_password_reset_key") return await registerPasswordResetKey(body, req, raw);
+  if (action === "pull_password_reset_requests") return await pullPasswordResetRequests(body, req, raw);
+  if (action === "complete_password_reset_request") return await completePasswordResetRequest(body, req, raw);
   if (action === "complete_mobile_backup_request") return await completeMobileBackupRequest(body, req, raw);
   if (action === "ack_windows_events") return await ackWindowsEvents(body, req, raw);
   if (action === "append") return await appendEvent(body, req);
