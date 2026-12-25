@@ -25,7 +25,7 @@ function renderLogin(message="") {
 function metric(label,value,note="") { return `<article class="metric"><span>${label}</span><strong>${fmt(value)}</strong>${note?`<small>${note}</small>`:""}</article>`; }
 
 function sidebarMarkup(active) {
-  return `<aside class="sidebar"><div class="sidebar-brand"><span class="brand-mark small">PZ</span><div><b>PayZina</b><small>ADMIN CONSOLE</small></div></div><button type="button" class="nav-item ${active==="overview"?"active":""}" data-view="overview">▦ <span>نظرة عامة</span></button><button type="button" class="nav-item ${active==="stores"?"active":""}" data-view="stores">▤ <span>المتاجر</span></button><button type="button" class="nav-item ${active==="connections"?"active":""}" data-view="connections">⌁ <span>الاتصال والمزامنة</span></button><div class="sidebar-bottom"><span class="secure-dot"></span> مساحة إدارية خاصة</div></aside>`;
+  return `<aside class="sidebar"><div class="sidebar-brand"><span class="brand-mark small">PZ</span><div><b>PayZina</b><small>ADMIN CONSOLE</small></div></div><button type="button" class="nav-item ${active==="overview"?"active":""}" data-view="overview">▦ <span>نظرة عامة</span></button><div class="sidebar-bottom"><span class="secure-dot"></span> مساحة إدارية خاصة</div></aside>`;
 }
 function bindShell(refresh) {
   document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
