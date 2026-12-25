@@ -21,6 +21,28 @@ async function readAuthToken() {
   return '';
 }
 
+function recordApiDiagnosticStep(path, method) {
+  try {
+    const safePath = String(path || '').split('?')[0]
+      .replace(/\/[0-9a-f-]{8,}(?=\/|$)/gi, '/:id')
+      .replace(/\/\d+(?=\/|$)/g, '/:id')
+      .slice(0, 100);
+    if (safePath === '/health') return;
+    const verb = String(method || 'GET').toUpperCase();
+    const action = verb === 'GET' ? 'عرض' : verb === 'POST' ? 'إضافة/تنفيذ' : verb === 'DELETE' ? 'حذف' : 'تعديل';
+    const section = safePath.split('/').filter(Boolean)[0] || 'النظام';
+    const labels = {
+      sales: 'الفواتير والمبيعات', products: 'السلع', customers: 'العملاء والديون',
+      expenses: 'المصاريف', inventory: 'المخزون', suppliers: 'الموردون',
+      returns: 'المرتجعات', auth: 'المصادقة', catalog: 'التصنيفات والوحدات',
+      reports: 'التقارير', users: 'المستخدمون والصلاحيات'
+    };
+    window.desktopAPI?.recordDiagnosticStep?.({
+      target: action + ' ' + (labels[section] || safePath)
+    });
+  } catch {}
+}
+
 function reportApiDiagnostic(type, error, path, method, status = 0) {
   try {
     const safePath = String(path || '').split('?')[0].replace(/\/[0-9a-f-]{8,}(?=\/|$)/gi, '/:id').replace(/\/\d+(?=\/|$)/g, '/:id').slice(0, 100);
@@ -37,6 +59,7 @@ function reportApiDiagnostic(type, error, path, method, status = 0) {
 }
 
 export async function api(path, options = {}) {
+  recordApiDiagnosticStep(path, options.method || 'GET');
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
   const token = await readAuthToken();
   if (token) headers.Authorization = `Bearer ${token}`;

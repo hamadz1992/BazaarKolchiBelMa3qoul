@@ -1,19 +1,16 @@
 const { contextBridge, ipcRenderer } = require('electron');
 window.addEventListener('online', () => ipcRenderer.send('desktop:network-online'));
-const diagnosticBreadcrumbs = [];
-window.addEventListener('DOMContentLoaded', () => {
-  document.addEventListener('click', (event) => {
-    const element = event.target?.closest?.('button,[role="button"]');
-    if (!element) return;
-    diagnosticBreadcrumbs.push({
-      at: new Date().toISOString(),
-      kind: 'click',
-      target: String(element.id || element.getAttribute('data-action') || element.tagName || '').slice(0, 80),
-      screen: String(document.querySelector('[data-screen].active')?.id || '').slice(0, 60)
-    });
-    if (diagnosticBreadcrumbs.length > 20) diagnosticBreadcrumbs.shift();
-  }, true);
-});
+const diagnosticSteps = [];
+function recordDiagnosticStep(step = {}) {
+  const target = String(step.target || 'عملية غير محددة').slice(0, 80);
+  diagnosticSteps.push({
+    at: new Date().toISOString(),
+    kind: 'step',
+    target,
+    screen: String(document.querySelector('[data-screen].active')?.id || '').slice(0, 60)
+  });
+  while (diagnosticSteps.length > 4) diagnosticSteps.shift();
+}
 
 // Wire the backup/exit dialog from preload. Inline scripts are blocked by CSP.
 window.addEventListener('DOMContentLoaded', () => {
@@ -69,7 +66,11 @@ contextBridge.exposeInMainWorld('desktopAPI', {
     'تعذر إعادة تركيز نافذة نقطة البيع.'
   ),
   getInfo: () => ipcRenderer.invoke('desktop:get-info'),
-  reportError: (report) => ipcRenderer.invoke('desktop:report-error', { ...report, breadcrumbs: diagnosticBreadcrumbs.slice(-15) }),
+  recordDiagnosticStep: (step) => { recordDiagnosticStep(step); return true; },
+  reportError: (report) => ipcRenderer.invoke('desktop:report-error', {
+    ...report,
+    breadcrumbs: diagnosticSteps.filter(item => Date.now() - Date.parse(item.at) <= 10 * 60 * 1000).slice(-4)
+  }),
   loadPOSLayout: () => ipcRenderer.invoke('desktop:pos-layout-load'),
   savePOSLayout: (layout) => ipcRenderer.invoke('desktop:pos-layout-save', layout),
   getAuthToken: () => ipcRenderer.invoke('desktop:get-auth-token'),
