@@ -25,21 +25,21 @@ test('cloud account primary identity is scoped to store and all child FKs are re
     'cloud_devices_store_account_fkey',
     'cloud_pairing_codes_account_fkey'
   ]) assert.match(migration, new RegExp('ADD CONSTRAINT ' + constraint));
-  assert.match(migration, /DROP INDEX IF EXISTS public\\.cloud_accounts_store_source_user_unique/);
-  assert.doesNotMatch(migration, /\\b(?:UPDATE|DELETE|INSERT)\\s+(?:INTO\\s+)?public\\./i);
+  assert.match(migration, /DROP INDEX IF EXISTS public\.cloud_accounts_store_source_user_unique/);
+  assert.doesNotMatch(migration, /\b(?:UPDATE|DELETE|INSERT)\s+(?:INTO\s+)?public\./i);
 });
 
 test('Windows account sync upserts only within the resolved store tenant', () => {
-  const sync = relay.match(/async function syncAccounts\\([\\s\\S]*?\\n\\}/)?.[0] || '';
+  const sync = relay.match(/async function syncAccounts\([\s\S]*?\n\}/)?.[0] || '';
   assert.ok(sync.length > 0, 'syncAccounts handler must exist');
-  assert.match(sync, /\\.select\\("source_user_id"\\)\\.eq\\("store_id",store\\.store_id\\)/);
-  assert.match(sync, /\\.eq\\("store_id",store\\.store_id\\)\\.in\\("source_user_id",ids\\)/);
+  assert.match(sync, /\.select\("source_user_id"\)\.eq\("store_id",store\.store_id\)/);
+  assert.match(sync, /\.eq\("store_id",store\.store_id\)\.in\("source_user_id",ids\)/);
   assert.match(sync, /onConflict:"store_id,source_user_id"/);
   assert.doesNotMatch(sync, /identityCollisions|تعارض في معرّف حساب محلي بين متجرين/);
 });
 
 test('account deactivation and session revocation remain limited to the resolved store', () => {
-  const sync = relay.match(/async function syncAccounts\\([\\s\\S]*?\\n\\}/)?.[0] || '';
-  assert.match(sync, /\\.update\\(\\{active:false[\\s\\S]*?\\.eq\\("store_id",store\\.store_id\\)/);
-  assert.match(sync, /\\.update\\(\\{revoked_at:[\\s\\S]*?\\.eq\\("store_id",store\\.store_id\\)/);
+  const sync = relay.match(/async function syncAccounts\([\s\S]*?\n\}/)?.[0] || '';
+  assert.match(sync, /\.update\(\{active:false[\s\S]*?\.eq\("store_id",store\.store_id\)/);
+  assert.match(sync, /\.update\(\{revoked_at:[\s\S]*?\.eq\("store_id",store\.store_id\)/);
 });
