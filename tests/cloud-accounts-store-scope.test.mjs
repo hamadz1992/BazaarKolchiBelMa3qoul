@@ -13,8 +13,12 @@ test('cloud account primary identity is scoped to store and local user', () => {
   assert.match(migration, /PRIMARY KEY \(store_id, source_user_id\)/);
   assert.match(migration, /DROP CONSTRAINT IF EXISTS cloud_sessions_source_user_id_fkey/);
   assert.match(migration, /DROP CONSTRAINT IF EXISTS cloud_mobile_push_tokens_source_user_id_fkey/);
+  assert.match(migration, /DROP CONSTRAINT IF EXISTS cloud_sessions_store_account_fkey/);
+  assert.match(migration, /DROP CONSTRAINT IF EXISTS cloud_mobile_push_tokens_store_account_fkey/);
+  assert.match(migration, /ADD CONSTRAINT cloud_sessions_store_account_fkey/);
+  assert.match(migration, /ADD CONSTRAINT cloud_mobile_push_tokens_store_account_fkey/);
   assert.match(migration, /DROP INDEX IF EXISTS public\.cloud_accounts_store_source_user_unique/);
-  assert.doesNotMatch(migration, /\\b(?:UPDATE|DELETE|INSERT)\\s+(?:INTO\\s+)?public\\./i);
+  assert.doesNotMatch(migration, /\b(?:UPDATE|DELETE|INSERT)\s+(?:INTO\s+)?public\./i);
 });
 
 test('Windows account sync upserts only within the resolved store tenant', () => {
