@@ -124,7 +124,7 @@ export async function ensureAdmin() {
 export async function login(username,password,clientIp='unknown') {
   await cleanupExpiredSessions();
   await enforceLoginLimit(username,clientIp);
-  const r=await query(`SELECT id,name,username,password_hash,active FROM users WHERE username=$1 LIMIT 1`,[String(username||'').trim()]);
+  const r=await query(`SELECT id,name,username,password_hash,active,COALESCE(must_change_password,false) AS must_change_password FROM users WHERE username=$1 LIMIT 1`,[String(username||'').trim()]);
   const u=r.rows[0];
   if(!u || !u.active || !verifyPassword(password,u.password_hash)) { await recordLoginFailure(username,clientIp); const e=new Error('اسم المستخدم أو كلمة المرور غير صحيحة.'); e.statusCode=401; throw e; }
   await clearLoginFailures(username);
@@ -135,18 +135,36 @@ export async function login(username,password,clientIp='unknown') {
   const expires=new Date(Date.now()+SESSION_DAYS*86400000);
   await query(`INSERT INTO auth_sessions(user_id,token_hash,expires_at) VALUES($1,$2,$3)`,[u.id,tokenHash(token),expires]);
   await query(`UPDATE users SET last_login_at=now() WHERE id=$1`,[u.id]);
-  return {token,expiresAt:expires.toISOString(),user:{id:u.id,name:u.name,username:u.username}};
+  return {token,expiresAt:expires.toISOString(),user:{id:u.id,name:u.name,username:u.username,mustChangePassword:u.must_change_password===true}};
 }
 export async function authenticate(req) {
   const h=req.headers.authorization||'';
   if(!h.startsWith('Bearer ')) return null;
   const token=h.slice(7).trim(); if(!token) return null;
-  const r=await query(`SELECT u.id,u.name,u.username,u.active,s.id AS session_id FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true`,[tokenHash(token)]);
+  const r=await query(`SELECT u.id,u.name,u.username,u.active,COALESCE(u.must_change_password,false) AS must_change_password,s.id AS session_id FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true`,[tokenHash(token)]);
   if(!r.rows[0]) return null;
   await query(`UPDATE auth_sessions SET last_seen_at=now() WHERE id=$1`,[r.rows[0].session_id]);
   return r.rows[0];
 }
-export async function requireAuth(req) { const u=await authenticate(req); if(!u){const e=new Error('يجب تسجيل الدخول.');e.statusCode=401;throw e;} return u; }
+export async function requireAuth(req,{allowPasswordChange=false}={}) { const u=await authenticate(req); if(!u){const e=new Error('يجب تسجيل الدخول.');e.statusCode=401;throw e;} if(u.must_change_password&&!allowPasswordChange){const e=new Error('يجب تغيير كلمة المرور المؤقتة قبل استخدام البرنامج.');e.statusCode=428;e.code='PASSWORD_CHANGE_REQUIRED';throw e;} return u; }
+export async function changePassword(req, currentPassword, newPassword) {
+  const user = await requireAuth(req,{allowPasswordChange:true});
+  const current = String(currentPassword || "");
+  const next = validateStrongPassword(newPassword,"كلمة المرور الجديدة");
+  const row = await query('SELECT password_hash FROM users WHERE id=$1 AND active=true',[user.id]);
+  if (!row.rows[0] || !verifyPassword(current,row.rows[0].password_hash)) {
+    const error = new Error('كلمة المرور الحالية غير صحيحة.'); error.statusCode=401; throw error;
+  }
+  if (verifyPassword(next,row.rows[0].password_hash)) {
+    const error = new Error('اختر كلمة مرور جديدة مختلفة عن الحالية.'); error.statusCode=400; throw error;
+  }
+  await withTransaction(async client => {
+    await client.query('UPDATE users SET password_hash=$2,must_change_password=false,password_changed_at=now() WHERE id=$1',[user.id,hashPassword(next)]);
+    await client.query('DELETE FROM auth_sessions WHERE user_id=$1 AND id<>$2',[user.id,user.session_id]);
+  });
+  return {changed:true};
+}
+
 export async function requirePermission(req, code) {
   const u=await requireAuth(req);
   const r=await query(`SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$1 AND p.code=$2 LIMIT 1`,[u.id,code]);
