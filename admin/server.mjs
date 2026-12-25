@@ -171,6 +171,38 @@ async function getStores() {
   });
 }
 
+
+async function getConnections() {
+  const [stores, devices, events] = await Promise.all([
+    supabaseRows("cloud_stores", "store_id,display_name,store_key", {}, "updated_at.desc", 2000),
+    supabaseRows("cloud_devices", "store_id,device_id,platform,app_version,status,last_seen_at,first_seen_at", {}, "last_seen_at.desc", 5000),
+    supabaseRows("sync_events", "store_id,event_type,entity_type,entity_id,device_id,created_at,received_at,applied_at", {}, "received_at.desc", 200)
+  ]);
+  const storeNames = new Map(stores.map(store => [store.store_id, store.display_name || store.store_key || "متجر بلا اسم"]));
+  return {
+    devices: devices.map(row => ({
+      storeId: row.store_id,
+      storeName: storeNames.get(row.store_id) || "متجر غير معروف",
+      deviceId: row.device_id,
+      platform: row.platform,
+      appVersion: row.app_version,
+      status: row.status,
+      lastSeenAt: row.last_seen_at,
+      firstSeenAt: row.first_seen_at
+    })),
+    recentSyncEvents: events.map(row => ({
+      storeName: storeNames.get(row.store_id) || "متجر غير معروف",
+      eventType: row.event_type,
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      deviceId: row.device_id,
+      receivedAt: row.received_at,
+      appliedAt: row.applied_at
+    })),
+    generatedAt: new Date().toISOString()
+  };
+}
+
 async function getStoreDetail(storeId) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId)) return null;
   const filter = { store_id: `eq.${storeId}` };
@@ -232,6 +264,9 @@ export function createAppServer() {
       if (req.method === "GET" && path === "/api/stores") {
         const stores = await getStores();
         return sendJson(res, 200, { stores, generatedAt: new Date().toISOString(), source: "Supabase cloud relay projections; counts are snapshots, not local PostgreSQL totals." });
+      }
+      if (req.method === "GET" && path === "/api/connections") {
+        return sendJson(res, 200, await getConnections());
       }
       const detailMatch = path.match(/^\/api\/stores\/([0-9a-f-]+)$/i);
       if (req.method === "GET" && detailMatch) {
