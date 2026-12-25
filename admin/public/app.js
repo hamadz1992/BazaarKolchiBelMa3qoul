@@ -7,6 +7,11 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;"
 async function api(path, options={}) {
   const response = await fetch(path, {cache:"no-store", ...options, headers:{"content-type":"application/json", ...(options.headers||{})}});
   const body = await response.json().catch(()=>({}));
+  if (response.status === 403 && body.setupRequired) {
+    const error = new Error(body.error || "يلزم إكمال إعداد Authenticator.");
+    error.code = "MFA_SETUP_REQUIRED";
+    throw error;
+  }
   if (response.status === 401 && !["/api/login", "/api/login/totp"].includes(path)) { renderLogin(); throw new Error("انتهت الجلسة، سجل الدخول مجدداً."); }
   if (!response.ok) throw new Error(body.error || "تعذر تنفيذ الطلب.");
   return body;
@@ -19,8 +24,11 @@ function renderLogin(message="") {
     try {
       const result=await api("/api/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(form)))});
       if(result.requiresTotp) return renderTotpLogin();
-      if(result.setupRequired) return renderMfaSetup();
-      await renderDashboard();
+      // Confirm MFA state from the server-side session after password verification.
+      const state=await api("/api/me");
+      if(state.setupRequired) return renderMfaSetup();
+      if(state.authenticated) return renderDashboard();
+      renderLogin("انتهت جلسة الدخول. أعد المحاولة.");
     } catch(error) { const node=document.getElementById("login-error"); if(node){node.textContent=error.message;node.hidden=false;} }
     finally { if(button.isConnected){button.disabled=false;button.textContent="متابعة";} }
   });
@@ -88,7 +96,10 @@ async function renderDashboard() {
     ["search","status","sort"].forEach(id=>document.getElementById(id).addEventListener(id==="search"?"input":"change",draw));
     draw();
     refreshTimer=setInterval(()=>{if(document.querySelector(".app-shell") && !document.querySelector(".connections-page"))renderDashboard();},60000);
-  } catch(error) { renderLogin(error.message); }
+  } catch(error) {
+    if(error.code === "MFA_SETUP_REQUIRED") return renderMfaSetup();
+    renderLogin(error.message);
+  }
 }
 
 async function renderConnections() {
