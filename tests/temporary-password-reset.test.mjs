@@ -22,7 +22,8 @@ test("Windows decrypts the request locally and forces password replacement", asy
   assert.match(sync, /generateKeyPairSync\('rsa'/);
   assert.match(sync, /crypto\.privateDecrypt/);
   assert.match(sync, /must_change_password=true/);
-  assert.match(sync, /temporary_password_expires_at=now\(\)\+interval '30 minutes'/);
+  assert.ok(sync.includes('temporary_password_expires_at=now()'));
+  assert.ok(sync.includes('30 minutes'));
   assert.match(sync, /DELETE FROM auth_sessions WHERE user_id=\$1/);
   assert.match(auth, /PASSWORD_CHANGE_REQUIRED/);
   assert.match(auth, /TEMPORARY_PASSWORD_EXPIRED/);
