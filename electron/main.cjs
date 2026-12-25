@@ -510,7 +510,7 @@ async function startApiServer() {
     writeApiLog(`API root: ${apiRoot}`);
     writeApiLog(`Packaged: ${app.isPackaged}`);
 
-    // Apply only the known forward migration sequence 038-044.
+    // Apply only the known forward migration sequence 038-046.
     // Retired versions 034-037 stay untouched; older migrations are never replayed.
     const forwardMigration = path.join(apiRoot, 'server', 'ensure-cloud-store-identity.mjs');
     try {
@@ -527,7 +527,7 @@ async function startApiServer() {
     } catch (error) {
       const detail = [error?.message, error?.stdout, error?.stderr].filter(Boolean).join('\n').slice(0, 6000);
       writeApiLog(`[DB MIGRATION FAILED] ${detail}`);
-      throw new Error('تعذر إكمال تحديثات قاعدة البيانات المحلية 038-044. لم يتم تشغيل API لتجنب أخطاء المزامنة.');
+      throw new Error('تعذر إكمال تحديثات قاعدة البيانات المحلية 038-046. لم يتم تشغيل API لتجنب أخطاء المزامنة.');
     }
 
     // Migrations must run even when an API process is already listening on the

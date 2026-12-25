@@ -31,7 +31,7 @@ function normalizeSettings(x,current=defaults){
   };
 }
 
-export default function SettingsView(){
+export default function SettingsView({mustChangePassword=false,onPasswordChanged}){
   const remote=apiEnabled();
   const[form,setForm]=useState({...defaults,stagnant:copyStagnant(defaults.stagnant)});
   const[msg,setMsg]=useState('');
@@ -42,9 +42,13 @@ export default function SettingsView(){
   const[deviceInfo,setDeviceInfo]=useState({});
   const[activeSection,setActiveSection]=useState('shop');
   const[firstSetup,setFirstSetup]=useState(false);
+  const[passwordForm,setPasswordForm]=useState({currentPassword:'',newPassword:'',confirmPassword:''});
+  const[passwordBusy,setPasswordBusy]=useState(false);
+  const[passwordMsg,setPasswordMsg]=useState('');
+
 
   const load=async()=>{
-    if(!remote)return;
+    if(!remote||mustChangePassword)return;
     try{
       const setup=await api('/setup/status');
       setFirstSetup(Boolean(setup?.needsSetup));
@@ -57,7 +61,7 @@ export default function SettingsView(){
     load();
     try{window.desktopAPI?.getInfo?.().then(x=>{setUpdateInfo(v=>({...v,version:x?.version||''}));setDeviceInfo(x||{});}).catch(()=>{});}catch{}
     try{window.desktopAPI?.listPreviousVersions?.().then(x=>setUpdateInfo(v=>({...v,versions:Array.isArray(x)?x:[]}))).catch(()=>{});}catch{}
-  },[remote]);
+  },[remote,mustChangePassword]);
 
   const save=async()=>{
     if(saving)return;
@@ -169,6 +173,34 @@ export default function SettingsView(){
       setUpdateInfo(v=>({...v,checking:false,message:result?.cancelled?'تم إلغاء الاستعادة.':'بدأت استعادة الإصدار السابق وسيعاد تشغيل البرنامج.'}));
     }catch(err){setUpdateInfo(v=>({...v,checking:false,message:err?.message||'تعذر استعادة الإصدار'}));}
   };
+
+  const submitPasswordChange=async event=>{
+    event.preventDefault();
+    if(passwordBusy)return;
+    if(!/^\d{4,15}$/.test(passwordForm.newPassword)){setPasswordMsg('كلمة المرور الجديدة يجب أن تتكون من 4 إلى 15 رقماً.');return;}
+    if(passwordForm.newPassword!==passwordForm.confirmPassword){setPasswordMsg('تأكيد كلمة المرور غير مطابق.');return;}
+    try{
+      setPasswordBusy(true);setPasswordMsg('جارٍ تغيير كلمة المرور...');
+      await api('/auth/change-password',{method:'POST',body:JSON.stringify({currentPassword:passwordForm.currentPassword,newPassword:passwordForm.newPassword})});
+      setPasswordForm({currentPassword:'',newPassword:'',confirmPassword:''});
+      setPasswordMsg('تم تغيير كلمة المرور بنجاح. يمكنك الآن استخدام البرنامج.');
+      onPasswordChanged?.();
+    }catch(error){setPasswordMsg(error?.message||'تعذر تغيير كلمة المرور.');}
+    finally{setPasswordBusy(false);}
+  };
+
+  if(mustChangePassword)return <main className="settingsView" dir="rtl">
+    <section className="settingsHeader"><h1>تغيير كلمة المرور المؤقتة</h1><p>هذه كلمة مرور مؤقتة. يجب تعيين كلمة مرور جديدة قبل متابعة استخدام البرنامج.</p></section>
+    <section className="panel" style={{maxWidth:520,margin:'24px auto',padding:24}}>
+      <form onSubmit={submitPasswordChange} className="settingsForm">
+        <label>كلمة المرور المؤقتة<input type="password" inputMode="numeric" autoComplete="current-password" value={passwordForm.currentPassword} onChange={e=>setPasswordForm(v=>({...v,currentPassword:e.target.value.replace(/[^0-9]/g,'').slice(0,15)}))} required /></label>
+        <label>كلمة المرور الجديدة<input type="password" inputMode="numeric" autoComplete="new-password" value={passwordForm.newPassword} onChange={e=>setPasswordForm(v=>({...v,newPassword:e.target.value.replace(/[^0-9]/g,'').slice(0,15)}))} required /></label>
+        <label>تأكيد كلمة المرور الجديدة<input type="password" inputMode="numeric" autoComplete="new-password" value={passwordForm.confirmPassword} onChange={e=>setPasswordForm(v=>({...v,confirmPassword:e.target.value.replace(/[^0-9]/g,'').slice(0,15)}))} required /></label>
+        <button type="submit" disabled={passwordBusy}>{passwordBusy?'جارٍ الحفظ...':'حفظ كلمة المرور الجديدة'}</button>
+        {passwordMsg&&<p role="status">{passwordMsg}</p>}
+      </form>
+    </section>
+  </main>;
 
   return <div className="settingsView" dir="rtl">
     <div className="settingsHeader"><h1><Settings/> {firstSetup?'إعداد المحل لأول مرة':'الإعدادات العامة'}</h1><p>{firstSetup?'أدخل اسم المحل وبياناته الأساسية. سيُحفظ الإعداد محلياً، ويمكن ربط الهاتف بعد ذلك.':'إدارة معلومات المحل والإعدادات الأساسية للبرنامج.'}</p></div>

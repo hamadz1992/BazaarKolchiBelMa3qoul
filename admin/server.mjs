@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, publicEncrypt, randomBytes, randomInt, scryptSync, timingSafeEqual, constants } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -96,8 +96,54 @@ function rateLimit() {
   return current.count <= 8;
 }
 
+async function supabaseInsert(table, row) {
+  const base = required("SUPABASE_URL").replace(/\/+$/, "");
+  const response = await fetch(`${base}/rest/v1/${table}`, {
+    method: "POST",
+    headers: {
+      apikey: required("SUPABASE_SERVICE_ROLE_KEY"),
+      authorization: `Bearer ${required("SUPABASE_SERVICE_ROLE_KEY")}`,
+      "content-type": "application/json",
+      prefer: "return=representation"
+    },
+    body: JSON.stringify(row),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    const error = new Error(`supabase_${response.status}: ${detail.slice(0, 240)}`);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+
+function generateTemporaryPassword() {
+  return Array.from({length:6}, () => String(randomInt(0,10))).join("");
+}
+
+async function supabasePatch(table, filters, row) {
+  const base = required("SUPABASE_URL").replace(/\/+$/, "");
+  const url = new URL(base + "/rest/v1/" + table);
+  for (const [key,value] of Object.entries(filters)) url.searchParams.set(key,value);
+  const response = await fetch(url, {
+    method:"PATCH",
+    headers:{
+      apikey:required("SUPABASE_SERVICE_ROLE_KEY"),
+      authorization:"Bearer " + required("SUPABASE_SERVICE_ROLE_KEY"),
+      "content-type":"application/json",
+      prefer:"return=minimal"
+    },
+    body:JSON.stringify(row),
+    signal:AbortSignal.timeout(15000)
+  });
+  if(!response.ok) {
+    const detail=await response.text();
+    throw new Error("supabase_" + response.status + ": " + detail.slice(0,240));
+  }
+}
 async function supabaseRows(table, select, filters = {}, order = null, limit = 1000) {
-  const base = required("SUPABASE_URL").replace(/\/$/, "");
+  const base = required("SUPABASE_URL").replace(/\/+$/, "");
   const url = new URL(`${base}/rest/v1/${table}`);
   url.searchParams.set("select", select);
   for (const [key, value] of Object.entries(filters)) url.searchParams.set(key, value);
@@ -222,7 +268,7 @@ async function getStoreDetail(storeId) {
     store: stores[0],
     metrics: metric,
     recentSales: (Array.isArray(snapshots[0]?.payload?.sales) ? snapshots[0].payload.sales : []).slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).slice(0, 50).map(row => ({ invoiceNumber: row.invoice_number, createdAt: row.created_at, total: row.total, paid: row.paid, status: row.status, paymentMethod: row.payment_method })),
-    users: accounts.map(row => ({ username: row.username, displayName: row.display_name, active: row.active, syncedAt: row.synced_at })),
+    users: accounts.map(row => ({ id: row.source_user_id, username: row.username, displayName: row.display_name, active: row.active, syncedAt: row.synced_at })),
     devices: devices.map(row => ({ deviceId: row.device_id, platform: row.platform, appVersion: row.app_version, status: row.status, lastSeenAt: row.last_seen_at, firstSeenAt: row.first_seen_at, requestedAt: row.requested_at, decidedAt: row.decided_at })),
     recentSyncEvents: events.map(row => ({ id: row.id, eventType: row.event_type, entityType: row.entity_type, entityId: row.entity_id, deviceId: row.device_id, createdAt: row.created_at, receivedAt: row.received_at, appliedAt: row.applied_at })),
     backupRequests: backupRequests.map(row => ({ id: row.id, status: row.status, createdAt: row.created_at, startedAt: row.started_at, completedAt: row.completed_at, expiresAt: row.expires_at })),
@@ -267,6 +313,59 @@ export function createAppServer() {
       }
       if (req.method === "GET" && path === "/api/connections") {
         return sendJson(res, 200, await getConnections());
+      }
+      const resetMatch = path.match(/^\/api\/stores\/([0-9a-f-]+)\/password-reset$/i);
+      if (req.method === "POST" && resetMatch) {
+        assertSameOrigin(req);
+        const storeId = resetMatch[1];
+        const body = await readJson(req);
+        const sourceUserId = String(body.sourceUserId || "");
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId) ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(sourceUserId)) {
+          return sendJson(res, 400, { error: "معرّف المتجر أو المستخدم غير صالح." });
+        }
+        const [storeRows, accountRows] = await Promise.all([
+          supabaseRows("cloud_stores", "store_id,password_reset_public_key,password_reset_key_fingerprint,status", {store_id:`eq.${storeId}`}, null, 1),
+          supabaseRows("cloud_accounts", "source_user_id,username,active", {store_id:`eq.${storeId}`,source_user_id:`eq.${sourceUserId}`}, null, 1)
+        ]);
+        const store = storeRows[0], account = accountRows[0];
+        if (!store || store.status !== "active" || !account || account.active !== true) {
+          return sendJson(res, 404, { error: "المتجر أو الحساب غير موجود أو غير نشط." });
+        }
+        const publicKey = String(store.password_reset_public_key || "");
+        const fingerprint = String(store.password_reset_key_fingerprint || "");
+        if (!publicKey || !/^[a-f0-9]{64}$/i.test(fingerprint)) {
+          return sendJson(res, 409, { error: "كمبيوتر المحل غير متصل أو لم يجهّز قناة الاستعادة الآمنة بعد." });
+        }
+        const temporaryPassword = generateTemporaryPassword();
+        const encryptedPassword = publicEncrypt({
+          key: publicKey,
+          padding: constants.RSA_PKCS1_OAEP_PADDING,
+          oaepHash: "sha256"
+        }, Buffer.from(temporaryPassword, "utf8")).toString("base64url");
+        try {
+          const now = new Date().toISOString();
+          await supabasePatch("cloud_password_reset_requests", {
+            store_id:"eq." + storeId, status:"in.(pending,processing)", expires_at:"lt." + now
+          }, { status:"expired", encrypted_password:"", completed_at:now, error_code:"RESET_EXPIRED" });
+          await supabaseInsert("cloud_password_reset_requests", {
+            store_id: storeId,
+            source_user_id: sourceUserId,
+            encrypted_password: encryptedPassword,
+            key_fingerprint: fingerprint,
+            created_by: username,
+            expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString()
+          });
+        } catch (error) {
+          if (error.status === 409 || String(error.message).includes("23505")) {
+            return sendJson(res, 409, { error: "يوجد طلب استعادة قيد التنفيذ لهذا الحساب." });
+          }
+          throw error;
+        }
+        return sendJson(res, 201, {
+          ok: true,
+          data: { username: account.username, temporaryPassword, expiresInMinutes: 30 }
+        });
       }
       const detailMatch = path.match(/^\/api\/stores\/([0-9a-f-]+)$/i);
       if (req.method === "GET" && detailMatch) {

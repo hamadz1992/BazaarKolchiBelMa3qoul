@@ -279,6 +279,101 @@ export function normalizeRelayOperation(event) {
   throw new Error('Unsupported cloud relay entity type: ' + entityType);
 }
 
+// A process-local RSA keypair keeps temporary credentials decryptable only by
+// the currently running Windows installation. A restart rotates the key and
+// invalidates any unclaimed encrypted request from the previous process.
+const passwordResetKeyPair = crypto.generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
+});
+const passwordResetPublicKeyFingerprint = crypto.createHash('sha256')
+  .update(passwordResetKeyPair.publicKey, 'utf8').digest('hex');
+let passwordResetKeyRegistered = false;
+let passwordResetRetryAfter = 0;
+
+export async function processCloudPasswordResetRequests() {
+  if (!cloudConfig()) return { skipped:true, reason:'Cloud sync environment is not configured' };
+  if (Date.now() < passwordResetRetryAfter) return { skipped:true, reason:'Password reset relay is waiting for retry' };
+  if (!passwordResetKeyRegistered) {
+    try {
+      await signedCloudRequest('register_password_reset_key', {
+        publicKey: passwordResetKeyPair.publicKey,
+        keyFingerprint: passwordResetPublicKeyFingerprint
+      });
+      passwordResetKeyRegistered = true;
+    } catch (error) {
+      passwordResetRetryAfter = Date.now() + 60 * 1000;
+      console.warn('[cloud-password-reset] key registration unavailable; ordinary sync continues');
+      return { skipped:true, reason:'Password reset key registration unavailable' };
+    }
+  }
+  let pulled;
+  try {
+    pulled = await signedCloudRequest('pull_password_reset_requests', {
+      keyFingerprint: passwordResetPublicKeyFingerprint, limit: 3
+    });
+    passwordResetRetryAfter = 0;
+  } catch (error) {
+    passwordResetRetryAfter = Date.now() + 60 * 1000;
+    console.warn('[cloud-password-reset] request queue unavailable; ordinary sync continues');
+    return { skipped:true, reason:'Password reset queue unavailable' };
+  }
+  const requests = Array.isArray(pulled) ? pulled : Array.isArray(pulled.requests) ? pulled.requests : [];
+  let completed = 0, failed = 0;
+  for (const request of requests) {
+    const requestId = String(request?.id || '');
+    const sourceUserId = String(request?.source_user_id || request?.sourceUserId || '');
+    if (!isUuidV4(requestId) || !isUuidV4(sourceUserId)) continue;
+    let status = 'completed', errorCode = null;
+    try {
+      if (String(request.key_fingerprint || '') !== passwordResetPublicKeyFingerprint) {
+        throw Object.assign(new Error('RESET_KEY_MISMATCH'), { code:'RESET_KEY_MISMATCH' });
+      }
+      const encoded = String(request.encrypted_password || '');
+      if (!/^[A-Za-z0-9_-]{300,1200}$/.test(encoded)) {
+        throw Object.assign(new Error('RESET_CIPHERTEXT_INVALID'), { code:'RESET_CIPHERTEXT_INVALID' });
+      }
+      const temporaryPassword = crypto.privateDecrypt({
+        key: passwordResetKeyPair.privateKey,
+        padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
+        oaepHash: 'sha256'
+      }, Buffer.from(encoded, 'base64url')).toString('utf8');
+      if (!/^\d{4,15}$/.test(temporaryPassword)) {
+        throw Object.assign(new Error('RESET_PASSWORD_INVALID'), { code:'RESET_PASSWORD_INVALID' });
+      }
+      await withTransaction(async client => {
+        const target = await client.query(
+          'SELECT id FROM users WHERE id=$1 AND active=true FOR UPDATE',
+          [sourceUserId]
+        );
+        if (!target.rows[0]) throw Object.assign(new Error('RESET_ACCOUNT_NOT_FOUND'), { code:'RESET_ACCOUNT_NOT_FOUND' });
+        const salt = crypto.randomBytes(16).toString('hex');
+        const passwordHash = 'scrypt:' + salt + ':' +
+          crypto.scryptSync(temporaryPassword, salt, 64).toString('hex');
+        await client.query(
+          'UPDATE users SET password_hash=$2,must_change_password=true,temporary_password_expires_at=now()+interval \'30 minutes\',password_changed_at=now() WHERE id=$1',
+          [sourceUserId, passwordHash]
+        );
+        await client.query('DELETE FROM auth_sessions WHERE user_id=$1', [sourceUserId]);
+      });
+    } catch (error) {
+      status = 'failed';
+      errorCode = String(error?.code || 'RESET_APPLY_FAILED').slice(0,80);
+      console.error('[cloud-password-reset] request failed:', errorCode);
+    }
+    try {
+      await signedCloudRequest('complete_password_reset_request', {
+        requestId, keyFingerprint:passwordResetPublicKeyFingerprint, status, errorCode
+      });
+      if (status === 'completed') completed++; else failed++;
+    } catch (error) {
+      console.error('[cloud-password-reset] unable to report request result:', error?.message || error);
+    }
+  }
+  return { processed:completed+failed, completed, failed };
+}
+
 export async function processMobileBackupRequests() {
   if (!cloudConfig()) return { skipped: true, reason: 'Cloud sync environment is not configured' };
   const pulled = await signedCloudRequest('pull_mobile_backup_requests', { limit: 3 });
