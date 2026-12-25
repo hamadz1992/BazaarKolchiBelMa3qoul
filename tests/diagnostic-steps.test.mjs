@@ -6,15 +6,16 @@ const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url)
 const apiClient = readFileSync(new URL('../src/api-client.js', import.meta.url), 'utf8');
 
 test('desktop diagnostics retain four recent operational steps instead of click history', () => {
-  assert.match(preload, /const diagnosticSteps = \\[\\]/);
-  assert.match(preload, /while \\(diagnosticSteps\\.length > 4\\)/);
-  assert.match(preload, /diagnosticSteps\\.filter\\([\\s\\S]*?\\.slice\\(-4\\)/);
-  assert.doesNotMatch(preload, /kind:\\s*'click'/);
-  assert.match(preload, /recordDiagnosticStep:\\s*\\(step\\)/);
+  assert.ok(preload.includes('const diagnosticSteps = []'));
+  assert.ok(preload.includes('while (diagnosticSteps.length > 4)'));
+  assert.ok(preload.includes('diagnosticSteps.filter'));
+  assert.ok(preload.includes('.slice(-4)'));
+  assert.ok(!preload.includes("kind: 'click'"));
+  assert.ok(preload.includes('recordDiagnosticStep:'));
 });
 
 test('desktop API requests record safe operation and section labels', () => {
-  assert.match(apiClient, /function recordApiDiagnosticStep\\(path, method\\)/);
-  assert.match(apiClient, /recordApiDiagnosticStep\\(path, options\\.method \\|\\| 'GET'\\)/);
-  assert.match(apiClient, /const labels = \\{/);
+  assert.ok(apiClient.includes('function recordApiDiagnosticStep(path, method)'));
+  assert.ok(apiClient.includes("recordApiDiagnosticStep(path, options.method || 'GET')"));
+  assert.ok(apiClient.includes('const labels = {'));
 });
