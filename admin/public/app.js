@@ -1,4 +1,5 @@
 const app = document.getElementById("app");
+let refreshTimer = null;
 const fmt = value => value == null ? "—" : new Intl.NumberFormat("ar-DZ").format(value);
 const dt = value => value ? new Date(value).toLocaleString("ar-DZ") : "لم يسجل";
 const statusText = value => ({active:"نشط",archived:"مؤرشف",pending:"قيد التسجيل",approved:"مقبول",rejected:"مرفوض"}[value] || value || "غير معروف");
@@ -23,6 +24,7 @@ function renderLogin(message="") {
 }
 function metric(label,value,note="") { return `<article class="metric"><span>${label}</span><strong>${fmt(value)}</strong>${note?`<small>${note}</small>`:""}</article>`; }
 async function renderDashboard() {
+  if (refreshTimer) clearInterval(refreshTimer);
   app.innerHTML='<div class="loading-screen">جارٍ جلب بيانات المتاجر...</div>';
   try {
     const data=await api("/api/stores"); const stores=data.stores||[];
@@ -41,10 +43,12 @@ async function renderDashboard() {
     ["search","status","sort"].forEach(id=>document.getElementById(id).addEventListener(id==="search"?"input":"change",draw));
     draw();
     document.getElementById("refresh").addEventListener("click",renderDashboard);
-    document.getElementById("logout").addEventListener("click",async()=>{await api("/api/logout",{method:"POST"});renderLogin();});
+    document.getElementById("logout").addEventListener("click",async()=>{await api("/api/logout",{method:"POST"});if(refreshTimer)clearInterval(refreshTimer);renderLogin();});
+    refreshTimer=setInterval(()=>{if(document.querySelector(".app-shell"))renderDashboard();},60000);
   } catch(error) { renderLogin(error.message); }
 }
 async function renderDetail(id) {
+  if (refreshTimer) clearInterval(refreshTimer);
   app.innerHTML='<div class="loading-screen">جارٍ تحميل ملف المتجر...</div>';
   try {
     const d=await api("/api/stores/"+encodeURIComponent(id)); const s=d.store,m=d.metrics;
