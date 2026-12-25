@@ -66,3 +66,21 @@ test('ordinary store settings updates do not rewrite the immutable cloud registr
   assert.doesNotMatch(settingsServer, /UPDATE\s+cloud_store_identity/i);
   assert.doesNotMatch(settingsServer, /INSERT\s+INTO\s+cloud_store_identity/i);
 });
+
+const relayFunction = fs.readFileSync(path.join(root, 'supabase', 'functions', 'payzina-sync-relay', 'index.ts'), 'utf8');
+
+test('Windows relay resolves registered identity by signed installation ID, not mutable store name', () => {
+  const resolver = relayFunction.match(/async function resolveWindowsStore\(body: Record<string, unknown>\) \{[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(resolver, /isUuidV4\(installationId\)/);
+  assert.match(resolver, /\.eq\(["']installation_id["'], installationId\)/);
+  assert.match(resolver, /store\.status !== "active"/);
+  assert.doesNotMatch(resolver, /normalizeStoreKey\(body\.storeName\)/);
+  assert.doesNotMatch(resolver, /store\.store_key !==/);
+});
+
+test('Windows identity resolution remains behind per-installation HMAC verification', () => {
+  const ownerStore = relayFunction.match(/async function ownerStore\([\s\S]*?\n\}/)?.[0] || '';
+  const syncAccounts = relayFunction.match(/async function syncAccounts\([\s\S]*?\n\}/)?.[0] || '';
+  assert.ok(ownerStore.indexOf('verifyWindowsSignature(req, rawBody)') < ownerStore.indexOf('resolveWindowsStore(body)'));
+  assert.ok(syncAccounts.indexOf('verifyWindowsSignature(req,rawBody)') < syncAccounts.indexOf('resolveWindowsStore(body)'));
+});
