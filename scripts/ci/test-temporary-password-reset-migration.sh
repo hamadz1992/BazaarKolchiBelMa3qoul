@@ -22,9 +22,9 @@ SQL
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261226120000_cloud_temporary_password_resets.sql
 
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-INSERT INTO public.cloud_stores(store_id,installation_id,status)
+INSERT INTO public.cloud_stores(store_id,installation_id,status,password_reset_key_fingerprint)
 VALUES ('10000000-0000-4000-8000-000000000001',
-        '20000000-0000-4000-8000-000000000002','active');
+        '20000000-0000-4000-8000-000000000002','active',repeat('a',64));
 
 DO $$
 DECLARE
