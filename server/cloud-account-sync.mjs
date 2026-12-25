@@ -290,19 +290,35 @@ const passwordResetKeyPair = crypto.generateKeyPairSync('rsa', {
 const passwordResetPublicKeyFingerprint = crypto.createHash('sha256')
   .update(passwordResetKeyPair.publicKey, 'utf8').digest('hex');
 let passwordResetKeyRegistered = false;
+let passwordResetRetryAfter = 0;
 
 export async function processCloudPasswordResetRequests() {
   if (!cloudConfig()) return { skipped:true, reason:'Cloud sync environment is not configured' };
+  if (Date.now() < passwordResetRetryAfter) return { skipped:true, reason:'Password reset relay is waiting for retry' };
   if (!passwordResetKeyRegistered) {
-    await signedCloudRequest('register_password_reset_key', {
-      publicKey: passwordResetKeyPair.publicKey,
-      keyFingerprint: passwordResetPublicKeyFingerprint
-    });
-    passwordResetKeyRegistered = true;
+    try {
+      await signedCloudRequest('register_password_reset_key', {
+        publicKey: passwordResetKeyPair.publicKey,
+        keyFingerprint: passwordResetPublicKeyFingerprint
+      });
+      passwordResetKeyRegistered = true;
+    } catch (error) {
+      passwordResetRetryAfter = Date.now() + 60 * 1000;
+      console.warn('[cloud-password-reset] key registration unavailable; ordinary sync continues');
+      return { skipped:true, reason:'Password reset key registration unavailable' };
+    }
   }
-  const pulled = await signedCloudRequest('pull_password_reset_requests', {
-    keyFingerprint: passwordResetPublicKeyFingerprint, limit: 3
-  });
+  let pulled;
+  try {
+    pulled = await signedCloudRequest('pull_password_reset_requests', {
+      keyFingerprint: passwordResetPublicKeyFingerprint, limit: 3
+    });
+    passwordResetRetryAfter = 0;
+  } catch (error) {
+    passwordResetRetryAfter = Date.now() + 60 * 1000;
+    console.warn('[cloud-password-reset] request queue unavailable; ordinary sync continues');
+    return { skipped:true, reason:'Password reset queue unavailable' };
+  }
   const requests = Array.isArray(pulled) ? pulled : Array.isArray(pulled.requests) ? pulled.requests : [];
   let completed = 0, failed = 0;
   for (const request of requests) {
