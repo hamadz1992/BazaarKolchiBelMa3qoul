@@ -321,7 +321,7 @@ export function createAppServer() {
         const body = await readJson(req);
         const sourceUserId = String(body.sourceUserId || "");
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(storeId) ||
-            !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(sourceUserId)) {
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sourceUserId)) {
           return sendJson(res, 400, { error: "معرّف المتجر أو المستخدم غير صالح." });
         }
         const [storeRows, accountRows] = await Promise.all([
