@@ -51,3 +51,18 @@ test('first-run store name is required and saved through the existing settings f
   assert.match(settingsView, /إعداد المحل لأول مرة/);
   assert.match(settingsView, /setFirstSetup\(false\)/);
 });
+
+const cloudAccountSync = fs.readFileSync(path.join(root, 'server', 'cloud-account-sync.mjs'), 'utf8');
+const settingsServer = fs.readFileSync(path.join(root, 'server', 'settings.mjs'), 'utf8');
+
+test('registered relay identity uses the immutable persisted store key, not a renamed display name', () => {
+  assert.match(cloudAccountSync, /const persistedStoreKey = String\(row\.store_key \|\| ''\)/);
+  assert.match(cloudAccountSync, /row\.registration_state === 'registered' && !persistedStoreKey/);
+  assert.match(cloudAccountSync, /const storeName = persistedStoreKey \|\| configuredStoreName/);
+  assert.match(cloudAccountSync, /const storeKey = persistedStoreKey \|\| storeName\.toLocaleLowerCase/);
+});
+
+test('ordinary store settings updates do not rewrite the immutable cloud registration identity', () => {
+  assert.doesNotMatch(settingsServer, /UPDATE\s+cloud_store_identity/i);
+  assert.doesNotMatch(settingsServer, /INSERT\s+INTO\s+cloud_store_identity/i);
+});

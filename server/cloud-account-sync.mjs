@@ -61,8 +61,17 @@ async function readLocalStoreIdentity() {
   `);
   const row = result.rows[0];
   if (!row) throw new Error('هوية تثبيت المحل غير مهيأة. شغّل تحديث قاعدة البيانات أولاً.');
-  const storeName = String(row.store_name || row.configured_store_name || '').normalize('NFKC').trim().replace(/\s+/gu,' ');
-  const storeKey = storeName.toLocaleLowerCase('und');
+  // The registered store_key is the immutable tenant-routing identity.
+  // store_name and store_settings.store_name are display/configuration values
+  // and may legitimately differ after a later rename. Never derive a
+  // registered tenant key from either mutable display value.
+  const persistedStoreKey = String(row.store_key || '').normalize('NFKC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('und');
+  if (row.registration_state === 'registered' && !persistedStoreKey) {
+    throw new Error('هوية المتجر المسجلة لا تحتوي المفتاح المرجعي؛ أوقفنا المزامنة لحماية بيانات المتجر.');
+  }
+  const configuredStoreName = String(row.store_name || row.configured_store_name || '').normalize('NFKC').trim().replace(/\s+/gu,' ');
+  const storeName = persistedStoreKey || configuredStoreName;
+  const storeKey = persistedStoreKey || storeName.toLocaleLowerCase('und');
   const ownerSourceUserId = String(row.owner_user_id || row.local_admin_id || '');
   const installationId = String(row.installation_id || '');
   const storeId = row.store_id == null ? null : String(row.store_id);
