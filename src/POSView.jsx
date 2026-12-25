@@ -563,6 +563,34 @@ const submitProductReturn = async () => {
   useEffect(() => { setSelectedIndex(cart.length ? Math.min(selectedIndex, cart.length - 1) : -1); }, [activeCart, cart.length]);
   const focusBarcode = useBarcodeFocus(barcodeInputRef);
 
+  // Keep the cashier ready for the next scan after any POS interaction.
+  // Dialogs retain their own inputs while open; when one closes, focus returns here.
+  useEffect(() => {
+    const hasOpenDialog = customerModalOpen || amountModalOpen || quantityModalOpen ||
+      debtModalOpen || returnModalOpen || todayInvoicesOpen || clearCartConfirmOpen ||
+      barcodeModalOpen || addProductOpen || Boolean(invoiceDetailsSale) || Boolean(pendingCancelInvoice);
+    if (!hasOpenDialog) focusBarcode();
+  }, [
+    customerModalOpen, amountModalOpen, quantityModalOpen, debtModalOpen,
+    returnModalOpen, todayInvoicesOpen, clearCartConfirmOpen, barcodeModalOpen,
+    addProductOpen, invoiceDetailsSale, pendingCancelInvoice, focusBarcode
+  ]);
+
+  useEffect(() => {
+    const root = posRootRef.current;
+    if (!root) return;
+    const restoreAfterInteraction = event => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('[role="dialog"], .modalBackdrop, .amountOverlay, .customerOverlay, .posDebtOverlay')) return;
+      window.setTimeout(() => {
+        const dialogOpen = posRootRef.current?.querySelector('[aria-modal="true"]');
+        if (!dialogOpen) focusBarcode();
+      }, 0);
+    };
+    root.addEventListener("click", restoreAfterInteraction, true);
+    return () => root.removeEventListener("click", restoreAfterInteraction, true);
+  }, [focusBarcode]);
+
   const openBarcodeModal = () => {
     setBarcodeModalOpen(true);
     setBarcodeValue("");
