@@ -323,7 +323,7 @@ export async function processCloudPasswordResetRequests() {
         padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
         oaepHash: 'sha256'
       }, Buffer.from(encoded, 'base64url')).toString('utf8');
-      if (!/^\\d{4,15}$/.test(temporaryPassword)) {
+      if (!/^\d{4,15}$/.test(temporaryPassword)) {
         throw Object.assign(new Error('RESET_PASSWORD_INVALID'), { code:'RESET_PASSWORD_INVALID' });
       }
       await withTransaction(async client => {
