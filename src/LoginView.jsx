@@ -31,7 +31,7 @@ export default function LoginView({ onSuccess }) {
       <p className="loginSubtitle">مرحبًا بك، سجّل الدخول للمتابعة</p>
       <div className="loginFields">
         <label>اسم المستخدم<input autoFocus value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" placeholder="أدخل اسم المستخدم"/></label>
-        <label>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(normalizePin(e.target.value))} inputMode="numeric" pattern="[0-9]{2,6}" maxLength={6} autoComplete="current-password" placeholder="أدخل كلمة المرور"/></label>
+        <label>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(normalizePin(e.target.value))} inputMode="numeric" pattern="[0-9]{4,15}" maxLength={15} autoComplete="current-password" placeholder="أدخل كلمة المرور"/></label>
       </div>
       {error&&<div className="loginError">{error}</div>}
       <button disabled={busy} type="submit"><LogIn size={18}/>{busy?"جاري الدخول...":"تسجيل الدخول"}</button>
