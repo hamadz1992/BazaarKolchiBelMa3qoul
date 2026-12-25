@@ -248,7 +248,7 @@ async function serveStatic(req, res) {
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname); }
   catch { res.writeHead(400); return res.end("Bad request"); }
-  const relative = normalize(pathname === "/" ? "index.html" : pathname.replace(/^\\/+/, ""));
+  const relative = normalize(pathname === "/" ? "index.html" : pathname.replace(/^\/+/, ""));
   let file = resolve(PUBLIC, relative);
   if (file !== PUBLIC && !file.startsWith(PUBLIC + sep)) file = join(PUBLIC, "index.html");
   try { const info = await stat(file); if (!info.isFile()) throw new Error("not_file"); }
