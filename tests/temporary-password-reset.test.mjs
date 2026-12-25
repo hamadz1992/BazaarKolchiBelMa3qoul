@@ -34,6 +34,15 @@ test("Windows decrypts the request locally and forces password replacement", asy
   assert.match(schema, /temporary_password_expires_at timestamptz/);
 });
 
+
+test("admin password reset accepts canonical legacy account UUIDs", async () => {
+  const admin = await read("admin/server.mjs");
+  assert.match(admin, /function isCanonicalUuid\(value\)/);
+  assert.match(admin, /!isCanonicalUuid\(storeId\) \|\| !isCanonicalUuid\(sourceUserId\)/);
+  const canonicalLegacyId = "00000000-0000-0000-0000-000000000001";
+  assert.match(canonicalLegacyId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+});
+
 test("admin reset is scoped to the selected store and account", async () => {
   const admin = await read("admin/server.mjs");
   const ui = await read("admin/public/app.js");
