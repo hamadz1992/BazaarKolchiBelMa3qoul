@@ -98,6 +98,7 @@ const overviewMeta=document.getElementById("office-overview-meta");
 const refreshOverview=document.getElementById("refresh-overview");
 const monitorAlerts=document.getElementById("monitor-alerts");
 function renderAlerts(alerts){
+ window.PayZinaOffice3D?.setAttention(alerts.length>0);
  monitorAlerts.replaceChildren();monitorAlerts.hidden=false;
  const rows=alerts.length?alerts:[{level:"ok",store:"مراقب المزامنة",message:"لا توجد تنبيهات."}];
  rows.forEach(alert=>{

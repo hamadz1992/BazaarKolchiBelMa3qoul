@@ -76,3 +76,4 @@
 .sync-task-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .sync-task-actions button{border:1px solid #53657d;border-radius:8px;padding:7px 10px;background:#1d2b3d;color:#e2e8f0;cursor:pointer}
 .sync-task-actions button:disabled{opacity:.5;cursor:wait}
+.office-3d-label{background:#172038f2;border-color:transparent;border-radius:999px;color:#fff;font-size:9px}.office-3d-label:before{background:#22c55e}.office-3d-label small{font-size:inherit;opacity:.85}.office-3d-label.inactive{background:#4b5670e6}.office-3d-label.inactive:before{background:#c3ccda}.office-3d-label.alert{background:#c0392b}.office-3d-label.alert:before{background:#ffd166}.office-3d-label.selected{outline:2px solid #f4d28d;outline-offset:2px;background:#8a6a2f}
