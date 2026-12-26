@@ -17,6 +17,11 @@ test("AI Office loads in Chromium and supports employee selection", async () => 
       res.end(JSON.stringify({ authenticated: true, mfaEnabled: true }));
       return;
     }
+    if (url.pathname === "/api/reports") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ stores: [{ store: "TEST-STORE", updatedAt: "2026-12-26T10:00:00Z", summary: { today: 1, week: 2, month: 3, debtTotal: 4, debtors: 1 } }] }));
+      return;
+    }
     if (url.pathname.startsWith("/api/")) {
       res.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(JSON.stringify({ error: "test session required" }));
@@ -60,6 +65,7 @@ test("AI Office loads in Chromium and supports employee selection", async () => 
       await page.locator('.agent[data-agent="cfo"]').click();
     }
     await page.waitForFunction(() => document.querySelector("#agent-detail")?.textContent.includes("المحلل المالي"));
+    await page.waitForFunction(() => document.querySelector(".agent-report")?.textContent.includes("TEST-STORE"));
     assert.deepEqual(pageErrors, [], "office scripts should not throw uncaught browser errors");
   } finally {
     await browser.close();

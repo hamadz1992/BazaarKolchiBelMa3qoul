@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, publicEncrypt
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { summarizeSnapshot } from "./reports.mjs";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const PUBLIC = resolve(ROOT, "public");
@@ -392,6 +393,22 @@ async function getStores() {
 }
 
 
+async function getReports() {
+  const [stores, snapshots] = await Promise.all([
+    supabaseRows("cloud_stores", "store_id,display_name,store_key,status", { status: "eq.active" }, null, 2000),
+    supabaseRows("cloud_store_snapshots", "store_id,sales:payload->sales,returns:payload->returns,debtors:payload->debtors,updated_at", {}, null, 2000)
+  ]);
+  const byStore = new Map(snapshots.map(row => [row.store_id, row]));
+  return stores.map(store => {
+    const snapshot = byStore.get(store.store_id);
+    return {
+      store: store.display_name || store.store_key || "متجر بلا اسم",
+      updatedAt: snapshot?.updated_at ?? null,
+      summary: snapshot ? summarizeSnapshot(snapshot) : null
+    };
+  });
+}
+
 async function getConnections() {
   const [stores, devices, events] = await Promise.all([
     supabaseRows("cloud_stores", "store_id,display_name,store_key", {}, "updated_at.desc", 2000),
@@ -595,6 +612,9 @@ export function createAppServer() {
       if (req.method === "GET" && path === "/api/stores") {
         const stores = await getStores();
         return sendJson(res, 200, { stores, generatedAt: new Date().toISOString(), source: "Supabase cloud relay projections; counts are snapshots, not local PostgreSQL totals." });
+      }
+      if (req.method === "GET" && path === "/api/reports") {
+        return sendJson(res, 200, { stores: await getReports(), generatedAt: new Date().toISOString() });
       }
       if (req.method === "GET" && path === "/api/connections") {
         return sendJson(res, 200, await getConnections());
