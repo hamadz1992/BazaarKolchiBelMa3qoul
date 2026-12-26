@@ -4,6 +4,15 @@ import './settings.css';
 import BackupView from './BackupView.jsx';
 import {api,apiEnabled} from './api-client.js';
 
+const formatUpdateBytes=value=>{
+  const bytes=Math.max(0,Number(value)||0);
+  if(bytes<1024)return `${Math.round(bytes)} بايت`;
+  const units=['ك.ب','م.ب','ج.ب'];
+  let size=bytes/1024,index=0;
+  while(size>=1024&&index<units.length-1){size/=1024;index++;}
+  return `${size.toFixed(1)} ${units[index]}`;
+};
+
 const defaults={
   shopName:'',phone:'',address:'',currency:'دج',
   stagnant:{days:30,minProfitPercent:5,discountFirst:10,discountSecond:15,discountThird:20},
@@ -38,7 +47,7 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
   const[saving,setSaving]=useState(false);
   const[savingStagnant,setSavingStagnant]=useState(false);
   const[stagnantMsg,setStagnantMsg]=useState('');
-  const[updateInfo,setUpdateInfo]=useState({version:'',checking:false,message:'',versions:[]});
+  const[updateInfo,setUpdateInfo]=useState({version:'',checking:false,message:'',versions:[],downloadProgress:null});
   const[deviceInfo,setDeviceInfo]=useState({});
   const[activeSection,setActiveSection]=useState('shop');
   const[firstSetup,setFirstSetup]=useState(false);
@@ -58,9 +67,13 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
   };
 
   useEffect(()=>{
+    const unsubscribe=window.desktopAPI?.onUpdateProgress?.(progress=>{
+      setUpdateInfo(v=>({...v,downloadProgress:progress||null}));
+    });
     load();
     try{window.desktopAPI?.getInfo?.().then(x=>{setUpdateInfo(v=>({...v,version:x?.version||''}));setDeviceInfo(x||{});}).catch(()=>{});}catch{}
     try{window.desktopAPI?.listPreviousVersions?.().then(x=>setUpdateInfo(v=>({...v,versions:Array.isArray(x)?x:[]}))).catch(()=>{});}catch{}
+    return ()=>{if(typeof unsubscribe==='function')unsubscribe();};
   },[remote,mustChangePassword]);
 
   const save=async()=>{
@@ -150,7 +163,7 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
 
   const checkUpdates=async()=>{
     if(!window.desktopAPI?.checkForUpdates){setUpdateInfo(v=>({...v,message:'التحديث متاح في نسخة Windows المثبتة فقط.'}));return;}
-    setUpdateInfo(v=>({...v,checking:true,message:''}));
+    setUpdateInfo(v=>({...v,checking:true,message:'',downloadProgress:null}));
     try{
       const result=await window.desktopAPI.checkForUpdates();
       let message='لا يوجد إصدار أحدث.';
@@ -161,9 +174,9 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
       else if(result?.available&&result?.requiresLogin)message=`الإصدار ${result.version} متاح. سجّل الدخول قبل بدء التحديث.`;
       else if(result?.available&&result?.version)message=`الإصدار المتاح: ${result.version}`;
       else if(result?.error)message=result.error;
-      setUpdateInfo(v=>({...v,checking:false,message}));
+      setUpdateInfo(v=>({...v,checking:false,message,downloadProgress:result?.updated?v.downloadProgress:null}));
       window.desktopAPI?.listPreviousVersions?.().then(x=>setUpdateInfo(v=>({...v,versions:Array.isArray(x)?x:v.versions}))).catch(()=>{});
-    }catch(err){setUpdateInfo(v=>({...v,checking:false,message:err?.message||'تعذر فحص التحديث'}));}
+    }catch(err){setUpdateInfo(v=>({...v,checking:false,message:err?.message||'تعذر فحص التحديث',downloadProgress:null}));}
   };
 
   const rollback=async(version)=>{
@@ -250,6 +263,14 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
               <RefreshCw size={16} className={updateInfo.checking?'isSpinning':''}/>
               {updateInfo.checking?'جاري التحقق من التحديثات...':'التحقق من وجود تحديث'}
             </button>
+            {updateInfo.downloadProgress&&<div className="updateDownloadProgress" role="status" aria-live="polite">
+              <div className="updateDownloadProgressTop"><strong>جاري تنزيل التحديث</strong><strong>{Math.round(updateInfo.downloadProgress.percent||0)}%</strong></div>
+              <progress max="100" value={Math.max(0,Math.min(100,updateInfo.downloadProgress.percent||0))} aria-label="نسبة تنزيل التحديث"/>
+              <div className="updateDownloadProgressDetails" dir="rtl">
+                <span>{formatUpdateBytes(updateInfo.downloadProgress.transferred)} من {updateInfo.downloadProgress.total>0?formatUpdateBytes(updateInfo.downloadProgress.total):'جارٍ تحديد الحجم'}</span>
+                <span>السرعة: {formatUpdateBytes(updateInfo.downloadProgress.bytesPerSecond)}/ث</span>
+              </div>
+            </div>
             {updateInfo.message&&<div className="settingsMessage">{updateInfo.message}</div>}
             <div className="rollbackBlock"><div className="rollbackHead"><History size={17}/><strong>آخر 3 إصدارات محفوظة</strong></div>
               {updateInfo.versions?.length?<div className="rollbackList">{updateInfo.versions.map(v=><div className="rollbackItem" key={v.version}><div><strong>{v.version}</strong><small>{v.createdAt?new Date(v.createdAt).toLocaleString('ar-DZ'):''}</small></div><button onClick={()=>rollback(v.version)} disabled={updateInfo.checking}><RotateCcw size={15}/> استعادة</button></div>)}</div>:<div className="rollbackEmpty">لا توجد إصدارات سابقة محفوظة بعد.</div>}
