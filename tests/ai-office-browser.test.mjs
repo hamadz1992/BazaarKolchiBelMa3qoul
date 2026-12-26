@@ -62,10 +62,14 @@ test("AI Office loads in Chromium and supports employee selection", async () => 
       assert.equal(await page.locator(".office-3d-label").count(), 4, "3D view should expose the four requested agent labels");
       await page.evaluate(() => document.querySelector('.agent[data-agent="bazaar_sync"]')?.click());
     } else {
-      await page.locator('.agent[data-agent="cfo"]').click();
+      await page.locator('.agent[data-agent="bazaar_sync"]').click();
     }
     await page.waitForFunction(() => document.querySelector(".detail-panel")?.textContent.includes("بزار كل شيء بالمعقول"));
     await page.waitForFunction(() => document.querySelector(".manager-office")?.textContent.includes("مكتب مساعد المدير"));
+    assert.equal(await page.locator(".agent").count(), 4, "office must preserve exactly four named agents");
+    assert.equal(await page.locator("#ai-engine-title").textContent(), "مركز التحكم بمحركات الذكاء الاصطناعي");
+    assert.equal(await page.locator("#ai-agent-select option").count(), 4, "provider routing must expose one configuration per existing agent");
+    assert.match(await page.locator("#ai-provider-cards").textContent(), /Anthropic Claude|تعذر تحميل/);
     assert.deepEqual(pageErrors, [], "office scripts should not throw uncaught browser errors");
   } finally {
     await browser.close();
