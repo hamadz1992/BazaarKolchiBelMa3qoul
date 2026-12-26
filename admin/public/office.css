@@ -47,3 +47,54 @@
 .office-overview-metric span{display:block;font-size:8px;color:#9bacc0;margin-top:4px;line-height:1.4}
 .office-overview-meta{font-size:9px;line-height:1.7;color:#8193a8;margin:0}
 @media(max-width:650px){.office-overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Reference office palette and scene navigation */
+:root{color:#14213d;background:#dfe5ee;--line:#c5cfdf;--muted:#586b83;--gold:#1f5fd1}
+body{background:radial-gradient(ellipse at 50% -20%,#f7f9fc 0,transparent 58%),#dfe5ee;color:#14213d}
+.office-header{background:#fff;border-bottom-color:#c5cfdf}
+.brand{color:#14213d}.brand small,.eyebrow{color:#586b83}
+.brand-mark{background:linear-gradient(145deg,#1f5fd1,#17489e);color:#fff}
+.secure{color:#43556d}.header-link{color:#1f5fd1;border-color:#a9bfdf}
+.scene-panel,.detail-panel{background:#fff;border-color:#c5cfdf;box-shadow:0 14px 36px #243b5315}
+.scene-heading{border-bottom-color:#d5deea}
+.scene-heading p{color:#586b83}
+.scene-viewport{background:radial-gradient(ellipse at 50% 48%,#f8fbff 0,#e7eef7 58%,#dce5f0 100%)}
+.scene-viewport:before{background-image:linear-gradient(#14213d0a 1px,transparent 1px),linear-gradient(90deg,#14213d0a 1px,transparent 1px)}
+.scene-footer{color:#586b83;border-top-color:#d5deea}
+.legend-dot{background:#1f5fd1}
+.detail-panel{color:#14213d}
+.agent-detail>p,.agent-meta li{color:#52647a}
+.quick-stats div{background:#f3f6fa;border-color:#d5deea}
+.quick-stats b{color:#1f5fd1}.quick-stats small{color:#586b83}
+.command-box{border-top-color:#d5deea}
+.command-box textarea,.command-box select{background:#f7f9fc;color:#14213d;border-color:#c5cfdf}
+.hint,.office-overview-meta{color:#586b83}
+.office-live-overview{background:#f7f9fc;border-color:#c5cfdf}
+.office-live-heading button{background:#eaf1fb;color:#17489e;border-color:#b9cce5}
+.office-overview-metric,.draft-item{background:#fff;border-color:#d5deea}
+.office-overview-metric b,.draft-item b{color:#1f5fd1}
+.office-overview-metric span,.draft-item small{color:#586b83}
+.draft-item p{color:#24364d}
+.draft-list-heading span{color:#17489e;background:#eaf1fb}
+.draft-empty{color:#586b83;border-color:#c5cfdf}
+.role-chip,.prototype-tag{color:#17489e;background:#eaf1fb;border-color:#b9cce5}
+.primary{background:linear-gradient(135deg,#1f5fd1,#17489e);color:#fff}
+.office-footer{color:#586b83;border-top-color:#c5cfdf}
+.office-scene-controls{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:11px 16px;background:#f7f9fc;border-bottom:1px solid #d5deea}
+.office-scene-controls button{border:1px solid #b8c9df;background:#fff;color:#14213d;border-radius:9px;padding:8px 11px;font-size:10px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s}
+.office-scene-controls button:hover,.office-scene-controls button:focus-visible{background:#eaf1fb;border-color:#1f5fd1;outline:none}
+.office-scene-controls button[data-office-action="start"]{background:#e6f4eb;border-color:#a9d4b7;color:#17643b}
+.office-scene-controls button[data-office-action="stop"]{background:#f9e9e8;border-color:#e5b8b5;color:#9d302b}
+.office-scene-controls button.view-all{background:#1f5fd1;border-color:#1f5fd1;color:#fff}
+.office-scene-controls .control-divider{height:22px;width:1px;background:#c5cfdf;margin:0 3px}
+.office-3d-label{background:#fff;border-color:#1f5fd1;color:#14213d;box-shadow:0 4px 14px #14213d20}
+.office-3d-label:before{background:#1f5fd1}
+.office-3d-label.selected{background:#1f5fd1;color:#fff;border-color:#17489e}
+.office-3d-hint{background:#fffE;color:#43556d;border-color:#c5cfdf;box-shadow:0 3px 12px #14213d12}
+@media(max-width:650px){.office-scene-controls{padding:9px;gap:6px}.office-scene-controls button{font-size:9px;padding:7px 8px}.office-scene-controls .control-divider{display:none}}
+
+.office-3d-room-label{position:absolute;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap;padding:6px 10px;border-radius:8px;background:#14213deF;color:#fff;border:1px solid #1f5fd1;font-size:10px;font-weight:800;box-shadow:0 4px 14px #14213d30}
+.office-scene-controls button.active{outline:2px solid #1f5fd1;outline-offset:1px;background:#eaf1fb}
+.office-scene-controls button.view-all.active{background:#17489e;color:#fff}
+.office-3d-label.inactive:before{background:#8b93a7}
