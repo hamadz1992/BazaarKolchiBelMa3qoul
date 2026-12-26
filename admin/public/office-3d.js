@@ -5,8 +5,8 @@ if(!viewport||!window.THREE)return;
 const THREE=window.THREE;
 try{
  const scene=new THREE.Scene();
- scene.background=new THREE.Color(0xe7eef7);
- scene.fog=new THREE.Fog(0xe7eef7,38,78);
+ scene.background=new THREE.Color(0x0b1220);
+ scene.fog=new THREE.Fog(0x0b1220,38,78);
  const camera=new THREE.OrthographicCamera(-15,15,10,-10,.1,120);
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
