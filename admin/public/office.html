@@ -65,12 +65,13 @@
           <label for="direction">وجّه مراقب المزامنة</label>
           <textarea id="direction" rows="3" placeholder="اكتب مهمة لتحليل حالة المزامنة والأجهزة..."></textarea>
           <label for="task-priority">أولوية المهمة</label><select id="task-priority"><option value="both" selected>مالية وتشغيلية معاً</option><option value="financial">مالية</option><option value="operational">تشغيلية</option></select>
+          <label for="task-type">تصنيف المهمة</label><select id="task-type"><option value="analysis" selected>تحليل أو تقرير (ينتهي تلقائياً)</option><option value="sensitive">إجراء حساس (ينتظر موافقتي)</option></select>
           <button id="draft-task" class="primary" disabled>إضافة مهمة</button>
-          <p id="draft-feedback" class="hint">كل النتائج، دون استثناء، تنتظر مراجعتك وموافقتك؛ الوكيل لا ينفذ أي تغيير على بيانات المتاجر أو الأجهزة.</p><div class="draft-list-wrap"><div class="draft-list-heading"><b>مهام مراقب المزامنة</b><span id="draft-count">0</span></div><ul id="draft-list" class="draft-list"><li class="draft-empty">لا توجد مهام مقترحة بعد.</li></ul></div>
+          <p id="draft-feedback" class="hint">التحليلات والتقارير تنتهي تلقائياً؛ المهام الحساسة وحدها تتوقف بانتظار موافقتك.</p><div class="draft-list-wrap"><div class="draft-list-heading"><b>مهام مراقب المزامنة</b><span id="draft-count">0</span></div><ul id="draft-list" class="draft-list"><li class="draft-empty">لا توجد مهام مقترحة بعد.</li></ul></div>
         </div>
       </aside>
     </main>
-    <footer class="office-footer"><span>PayZina AI Office</span><span>مراقب المزامنة هو الوكيل المفعّل؛ كل النتائج تنتظر موافقة المدير. الوكيل للقراءة والتحليل فقط ولا ينفذ تغييرات تشغيلية.</span></footer>
+    <footer class="office-footer"><span>PayZina AI Office</span><span>مراقب المزامنة هو الوكيل المفعّل؛ التحليلات والتقارير تنتهي تلقائياً، والمهام الحساسة تنتظر موافقة المدير. الوكيل للقراءة والتحليل فقط ولا ينفذ تغييرات تشغيلية.</span></footer>
   </div>
 </body>
 </html>
