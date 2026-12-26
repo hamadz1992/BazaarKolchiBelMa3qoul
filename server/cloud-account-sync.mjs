@@ -888,6 +888,16 @@ export function syncCloudStoreSnapshot(options = {}) {
   return cloudSnapshotSyncInFlight;
 }
 
+export async function listCloudPairingUsers(ownerUserId) {
+  const identity = await readLocalStoreIdentity();
+  if (String(ownerUserId || '') !== identity.ownerSourceUserId) {
+    throw Object.assign(new Error('عرض مستخدمي ربط الهواتف متاح لحساب المالك فقط.'), { statusCode: 403 });
+  }
+  return query(`SELECT id,name,username,active FROM users
+    WHERE active=true AND password_hash IS NOT NULL
+    ORDER BY created_at,id`).then(result => result.rows);
+}
+
 export async function listCloudDevices(ownerUserId) {
   const identity = await readLocalStoreIdentity();
   if (String(ownerUserId || '') !== identity.ownerSourceUserId) throw Object.assign(new Error('إدارة أجهزة المحل متاحة لحساب admin المالك فقط.'), { statusCode: 403 });
