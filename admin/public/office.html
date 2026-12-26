@@ -62,15 +62,15 @@
           <div class="quick-stats"><div><b>12</b><small>موظفاً ذكياً</small></div><div><b>01</b><small>مدير رئيسي</small></div><div><b>100%</b><small>صلاحية الموافقة لك</small></div></div>
         </div>
         <div class="command-box">
-          <label for="direction">وجّه الموظف المحدد</label>
-          <textarea id="direction" rows="3" placeholder="اكتب مهمة أو سؤالاً للموظف..."></textarea>
+          <label for="direction">وجّه مراقب المزامنة</label>
+          <textarea id="direction" rows="3" placeholder="اكتب مهمة لتحليل حالة المزامنة والأجهزة..."></textarea>
           <label for="task-priority">أولوية المهمة</label><select id="task-priority"><option value="both" selected>مالية وتشغيلية معاً</option><option value="financial">مالية</option><option value="operational">تشغيلية</option></select>
-          <button id="draft-task" class="primary" disabled>إضافة إلى قائمة المهام المقترحة</button>
-          <p id="draft-feedback" class="hint">المراقبة تشمل جميع المتاجر والأقسام. التوجيهات تحفظ مؤقتاً داخل الصفحة ولا تُرسل إلى موظف ذكاء اصطناعي.</p><div class="draft-list-wrap"><div class="draft-list-heading"><b>المهام المقترحة</b><span id="draft-count">0</span></div><ul id="draft-list" class="draft-list"><li class="draft-empty">لا توجد مهام مقترحة بعد.</li></ul></div>
+          <button id="draft-task" class="primary" disabled>إضافة مهمة</button>
+          <p id="draft-feedback" class="hint">تُحفظ المهام في Supabase. يحللها مراقب المزامنة عبر OpenAI بعد ضبط المفتاح في Railway؛ جميع النتائج تنتظر موافقتك.</p><div class="draft-list-wrap"><div class="draft-list-heading"><b>مهام مراقب المزامنة</b><span id="draft-count">0</span></div><ul id="draft-list" class="draft-list"><li class="draft-empty">لا توجد مهام مقترحة بعد.</li></ul></div>
         </div>
       </aside>
     </main>
-    <footer class="office-footer"><span>PayZina AI Office</span><span>بيانات الموظفين هنا تعريفية؛ لم يتم ربط محرك الذكاء الاصطناعي أو بيانات المتاجر بعد.</span></footer>
+    <footer class="office-footer"><span>PayZina AI Office</span><span>مراقب المزامنة هو الوكيل المفعّل؛ بقية الموظفين تعريفية. نتائج التحليل تتطلب موافقة المدير ولا تنفذ تغييرات تشغيلية.</span></footer>
   </div>
 </body>
 </html>
