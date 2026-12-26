@@ -17,7 +17,6 @@ try{
  renderer.domElement.tabIndex=0;viewport.appendChild(renderer.domElement);
  const labels=document.createElement("div");labels.className="office-3d-labels";viewport.appendChild(labels);
  const hint=document.createElement("div");hint.className="office-3d-hint";hint.textContent="اسحب للتدوير • ضم إصبعين للتقريب والإبعاد • اختر موظفاً لفتح ملفه";viewport.appendChild(hint);
- const roomLabels=[];
  const hemi=new THREE.HemisphereLight(0xffffff,0x8294a8,.65);scene.add(hemi);
  const sun=new THREE.DirectionalLight(0xffffff,1.05);sun.position.set(-12,24,15);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
  const mat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});
@@ -39,7 +38,7 @@ try{
  box(scene,9,.16,.16,wall,9,1.05,-2);
  for(let x=-11;x<=11;x+=5.5){box(scene,2.7,1.05,.08,0x7ab8ff,x,1.25,-9.86);box(scene,2.85,.12,.18,blue,x,1.85,-9.78)}
  // Main executive offices.
- const executiveOffice=(x,z,accent,title)=>{
+ const executiveOffice=(x,z,accent)=>{
    box(scene,5.5,.13,4.6,0x26384d,x,.04,z);
    box(scene,5.5,1.25,.16,accent,x, .63,z-2.25);
    box(scene,.16,1.25,4.6,accent,x-2.67,.63,z);
@@ -49,10 +48,9 @@ try{
    box(scene,.55,.1,.34,blue,x,.84,z-.25);
    cyl(scene,.28,.28,.52,navy,x,.28,z+1.18);
    sphere(scene,.42,0xe3e8ef,x,1.48,z+1.1);
-   addRoomLabel(title,x,z-1.8);
  };
- executiveOffice(-9,-6,blue,"مكتب المدير الرئيسي");
- executiveOffice(9,-6,0x6b4a32,"مكتب مساعد المدير");
+ executiveOffice(-9,-6,blue);
+ executiveOffice(9,-6,0x6b4a32);
  // Department desk clusters in the central workspace.
  const people=[
   ["ceo","المدير التنفيذي AI",-10,-1,"#1f5fd1"],
@@ -87,14 +85,12 @@ try{
    tag.setAttribute("aria-label","فتح ملف "+name);tag.addEventListener("click",()=>select(id));
    labels.append(tag);tagById.set(id,tag);employeeStates.get(id).tag=tag;
  });
- function addRoomLabel(text,x,z){const el=document.createElement("div");el.className="office-3d-room-label";el.textContent=text;labels.append(el);roomLabels.push({el,x,z});}
  // Recreation zone: game table, seating and floor markings.
  box(scene,5.6,.12,4.6,0x26384d,-8,.06,6.6);
  box(scene,2.6,.22,1.35,0x15803d,-8,.82,6.6);
  box(scene,2.7,.08,.08,0x9aabc0,-8,.98,6.6);
  box(scene,.07,.28,1.35,0x9aabc0,-8,.98,6.6);
  for(const x of [-10.3,-5.7])for(const z of [5.3,7.9]){box(scene,.55,.5,.55,blue,x,.25,z);box(scene,.12,.7,.12,wood,x,.6,z)}
- addRoomLabel("مكان اللعب",-8,4.35);
  // Coffee lounge: wood counter, cups, tables, chairs and plants.
  box(scene,5.6,.12,4.6,0x344052,8,.06,6.6);
  box(scene,3.2,1,.72,wood,8,.52,5.1);box(scene,3.3,.12,.82,0x71849a,8,1.08,5.1);
@@ -102,9 +98,6 @@ try{
  cyl(scene,.72,.72,.18,wood,7.1,.68,7.5);cyl(scene,.08,.08,.66,wood,7.1,.34,7.5);
  for(const x of [6.1,8.1]){cyl(scene,.26,.26,.42,blue,x,.25,7.5)}
  [[11,8],[-12,8],[-12,-1],[12,-1]].forEach(([x,z])=>{cyl(scene,.28,.34,.45,wood,x,.22,z);sphere(scene,.55,green,x,.82,z)});
- addRoomLabel("مكان القهوة",8,4.25);
- // Labels for the two executive rooms.
- addRoomLabel("مكتب المدير", -9,-8.6);addRoomLabel("مكتب مساعد المدير",9,-8.6);
  function select(id){if(window.PayZinaOffice)window.PayZinaOffice.chooseAgent(id);tagById.forEach((tag,key)=>tag.classList.toggle("selected",key===id));}
  const actions=document.querySelectorAll("[data-office-action]");
  actions.forEach(button=>button.addEventListener("click",()=>{
@@ -187,7 +180,6 @@ try{
      const g=clickable[i],p=project(g.position.x,2.55,g.position.z+.8),tag=tagById.get(id);
      tag.style.left=((p.x+1)*.5*rect.width)+"px";tag.style.top=((1-p.y)*.5*rect.height)+"px";tag.style.display=p.z<1?"flex":"none";
    });
-   roomLabels.forEach(({el,x,z})=>{const p=project(x,2.4,z);el.style.left=((p.x+1)*.5*rect.width)+"px";el.style.top=((1-p.y)*.5*rect.height)+"px";el.style.display=p.z<1?"block":"none";});
  }
  if(typeof ResizeObserver!=="undefined"){const ro=new ResizeObserver(resize);ro.observe(viewport);}else window.addEventListener("resize",resize);
  resize();document.querySelector('[data-office-view="all"]')?.classList.add("active");animate();viewport.classList.add("three-ready");
