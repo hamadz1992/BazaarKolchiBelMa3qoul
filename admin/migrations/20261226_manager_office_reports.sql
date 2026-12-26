@@ -27,6 +27,8 @@ create index if not exists manager_office_reports_fingerprint_idx
   on public.manager_office_reports (fingerprint, status);
 
 alter table public.manager_office_reports enable row level security;
+revoke all on table public.manager_office_reports from anon, authenticated;
+grant all on table public.manager_office_reports to service_role;
 drop policy if exists manager_office_reports_service_role_only on public.manager_office_reports;
 create policy manager_office_reports_service_role_only
   on public.manager_office_reports
