@@ -4,7 +4,8 @@ import {
   classifySyncTask,
   validateSyncTaskInput,
   sanitizeSyncSnapshots,
-  extractOpenAIResponseText
+  extractOpenAIResponseText,
+  analyzeSyncSnapshot
 } from "../sync-monitor.mjs";
 
 test("classifies analysis tasks for automatic completion", () => {
@@ -37,4 +38,19 @@ test("extracts OpenAI Responses API text output", () => {
   assert.equal(extractOpenAIResponseText({output_text:"  تقرير جاهز  "}), "تقرير جاهز");
   assert.equal(extractOpenAIResponseText({output:[{content:[{type:"output_text",text:"جزء أول"}]}]}), "جزء أول");
   assert.equal(extractOpenAIResponseText({output:[]}), "");
+});
+
+test("analyzes sync snapshots locally without a paid model", () => {
+  const report = analyzeSyncSnapshot(
+    {task_text:"افحص اتصال المتجر"},
+    {generatedAt:"2026-12-26T10:00:00.000Z",stores:[
+      {name:"بزار كل شيء بالمعقول",status:"active",snapshot:{updatedAt:"2026-12-25T00:00:00.000Z"}},
+      {name:"متجر غير نشط",status:"paused",snapshot:{updatedAt:"2026-12-26T09:00:00.000Z"}}
+    ],devices:[],recentSyncEvents:[]},
+    "2026-12-26T12:00:00.000Z"
+  );
+  assert.match(report,/تقرير محلي مجاني/);
+  assert.match(report,/بزار كل شيء بالمعقول/);
+  assert.match(report,/متجر غير نشط/);
+  assert.match(report,/لا يمكن استنتاج حالة جهاز غير متصل/);
 });
