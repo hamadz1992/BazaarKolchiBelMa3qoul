@@ -187,7 +187,7 @@ export function normalizeOfficeTaskInput(body = {}) {
   if (!["financial", "operational", "both"].includes(priority)) throw new Error("invalid_task_priority");
   return {
     agent_id: "sync",
-    title: instruction.replace(/\\s+/g, " ").slice(0, 180),
+    title: instruction.replace(/\s+/g, " ").slice(0, 180),
     instruction,
     priority
   };
@@ -785,7 +785,7 @@ export function createAppServer() {
         await recordOfficeAudit(created.id, "task_created", { priority: task.priority });
         return sendJson(res, 201, { task: created });
       }
-      const officeApproveMatch = path.match(/^\\/api\\/office\\/tasks\\/([0-9a-f-]+)\\/approve$/i);
+      const officeApproveMatch = path.match(/^\/api\/office\/tasks\/([0-9a-f-]+)\/approve$/i);
       if (req.method === "POST" && officeApproveMatch) {
         assertSameOrigin(req);
         const taskId = officeApproveMatch[1];
