@@ -4,7 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { summarizeSnapshot } from "./reports.mjs";
-import { validateSyncTaskInput, sanitizeSyncSnapshots } from "./sync-monitor.mjs";
+import { validateSyncTaskInput, sanitizeSyncSnapshots, analyzeSyncSnapshot } from "./sync-monitor.mjs";
 import { validateManagerReport } from "./manager-office.mjs";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -486,30 +486,8 @@ async function runSyncMonitorTask(taskId) {
     claimed = true;
     const [stores, connections] = await Promise.all([getStores(), getConnections()]);
     const snapshot = sanitizeSyncSnapshots(stores, connections);
-    const staleStores = snapshot.stores.filter(store => {
-      const timestamp = store.snapshot.updatedAt ? new Date(store.snapshot.updatedAt).getTime() : NaN;
-      return !Number.isFinite(timestamp) || Date.now() - timestamp >= 24 * 60 * 60 * 1000;
-    });
-    const inactiveStores = snapshot.stores.filter(store => store.status !== "active");
     const now = new Date().toISOString();
-    const lines = [
-      "تقرير محلي مجاني — محرك قواعد دون اتصال بخدمات ذكاء اصطناعي مدفوعة.",
-      "المهمة المطلوبة: " + task.task_text,
-      "وقت قراءة Cloud Relay: " + (snapshot.generatedAt || now),
-      "عدد المتاجر في اللقطة: " + snapshot.stores.length,
-      "عدد الأجهزة: " + snapshot.devices.length,
-      "أحداث المزامنة المعروضة: " + snapshot.recentSyncEvents.length,
-      "متاجر لم يصل منها رفع خلال 24 ساعة أو لا تملك توقيت رفع: " + staleStores.length,
-      "متاجر حالتها ليست active: " + inactiveStores.length,
-      "",
-      "ملاحظات الفحص:"
-    ];
-    if (!snapshot.stores.length) lines.push("- لا توجد بيانات متاجر كافية لإصدار حكم.");
-    if (staleStores.length) lines.push("- المتاجر التي تحتاج مراجعة رفع: " + staleStores.map(store => store.name).join("، "));
-    if (inactiveStores.length) lines.push("- المتاجر غير النشطة: " + inactiveStores.map(store => store.name).join("، "));
-    if (!staleStores.length && !inactiveStores.length && snapshot.stores.length) lines.push("- لم ترصد القواعد مشكلة رفع واضحة في اللقطة الحالية.");
-    lines.push("", "حدود التقرير: هذه قراءة لآخر إسقاط وصل إلى Cloud Relay وليست اتصالاً مباشراً بقاعدة Windows. لا يمكن استنتاج حالة جهاز غير متصل دون Heartbeat حديث.");
-    const report = lines.join("\n");
+    const report = analyzeSyncSnapshot(task, snapshot, now);
     const sensitive = task.task_kind === "sensitive_action";
     const nextStatus = sensitive ? "pending_approval" : "completed";
     await supabasePatchReturning("sync_monitor_tasks", { id: `eq.${taskId}`, status: "eq.in_progress" }, {
