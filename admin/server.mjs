@@ -741,7 +741,7 @@ export function createAppServer() {
         });
         return sendJson(res, 201, { report: inserted[0], duplicate: false });
       }
-      const managerDecision = path.match(/^\\/api\\/office\\/manager\\/reports\\/([0-9a-f-]{36})\\/(approve|reject)$/i);
+      const managerDecision = path.match(new RegExp("^/api/office/manager/reports/([0-9a-f-]{36})/(approve|reject)$", "i"));
       if (req.method === "POST" && managerDecision) {
         assertSameOrigin(req);
         const body = await readJson(req, 4096);
