@@ -93,3 +93,8 @@ body{background:radial-gradient(ellipse at 50% -20%,#f7f9fc 0,transparent 58%),#
 .office-3d-label.selected{background:#1f5fd1;color:#fff;border-color:#17489e}
 .office-3d-hint{background:#fffE;color:#43556d;border-color:#c5cfdf;box-shadow:0 3px 12px #14213d12}
 @media(max-width:650px){.office-scene-controls{padding:9px;gap:6px}.office-scene-controls button{font-size:9px;padding:7px 8px}.office-scene-controls .control-divider{display:none}}
+
+.office-3d-room-label{position:absolute;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap;padding:6px 10px;border-radius:8px;background:#14213deF;color:#fff;border:1px solid #1f5fd1;font-size:10px;font-weight:800;box-shadow:0 4px 14px #14213d30}
+.office-scene-controls button.active{outline:2px solid #1f5fd1;outline-offset:1px;background:#eaf1fb}
+.office-scene-controls button.view-all.active{background:#17489e;color:#fff}
+.office-3d-label.inactive:before{background:#8b93a7}
