@@ -18,11 +18,11 @@ const detail=document.getElementById("agent-detail"),direction=document.getEleme
 const draftList=document.getElementById("draft-list"),draftCount=document.getElementById("draft-count"),priority=document.getElementById("task-priority");
 const taskStatusLabels={new:"جديدة",in_progress:"قيد التنفيذ",pending_approval:"بانتظار الموافقة",completed:"منتهية",failed:"فشلت"};
 function syncAgentState(){
- const stateOrder=["in_progress","pending_approval","new","failed"];
- const current=stateOrder.find(state=>tasks.some(task=>task.status===state));
+ const activeStates=["in_progress","pending_approval","new"];
+ const current=activeStates.find(state=>tasks.some(task=>task.status===state))||tasks[0]?.status||"idle";
  const agent=document.querySelector('[data-agent="sync"]');
- if(agent){agent.dataset.taskState=current||"idle";agent.setAttribute("aria-label","مراقب المزامنة — "+(taskStatusLabels[current]||"جاهز"));}
- if(window.PayZinaOffice?.setAgentTaskState)window.PayZinaOffice.setAgentTaskState("sync",current||"idle");
+ if(agent){agent.dataset.taskState=current;agent.setAttribute("aria-label","مراقب المزامنة — "+(taskStatusLabels[current]||"جاهز"));}
+ if(window.PayZinaOffice?.setAgentTaskState)window.PayZinaOffice.setAgentTaskState("sync",current);
 }
 function renderTasks(){
  draftList.replaceChildren();draftCount.textContent=String(tasks.length);
