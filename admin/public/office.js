@@ -169,7 +169,7 @@ async function loadOfficeOverview(){
   overviewMetrics.hidden=false;
   const timestamps=events.flatMap(event=>[event.receivedAt,event.appliedAt]).filter(value=>value&&Number.isFinite(new Date(value).getTime())).sort((a,b)=>new Date(b)-new Date(a));
   overviewState.textContent=stores.length?"تم جلب المؤشرات بنجاح.":"لم تُسجّل متاجر في إسقاط Cloud Relay حتى الآن.";
-  lastAlerts=window.PayZinaMonitor.evaluate(stores,devices);renderAlerts(lastAlerts);
+  lastAlerts=window.PayZinaMonitor.evaluate(stores,devices);renderAlerts(lastAlerts);void window.PayZinaManagerOffice?.publishFromSyncAlerts(lastAlerts);
   overviewMeta.textContent="آخر حدث مزامنة: "+(timestamps.length?formatOfficeDate(timestamps[0]):"لا توجد أحداث مسجلة")+" • جلب البيانات: "+formatOfficeDate(connectionPayload.generatedAt||storePayload.generatedAt)+" • المصدر: Supabase Cloud Relay. قد تتأخر البيانات عن قاعدة Windows حتى وصول المزامنة.";
  }catch(error){
   overviewMetrics.hidden=true;monitorAlerts.hidden=true;lastAlerts=null;
