@@ -20,7 +20,6 @@ try{
  const hemi=new THREE.HemisphereLight(0xffffff,0xc7d3e6,.66);scene.add(hemi);
  const sun=new THREE.DirectionalLight(0xffffff,.5);sun.position.set(-12,24,15);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-20,right:20,top:20,bottom:-20});sun.shadow.mapSize.set(2048,2048);scene.add(sun);
  const mat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});
- const wood=0x765039, blue=0x2864a8, wall=0x26384d, navy=0x101a2a, green=0x28734d;
  const box=(parent,w,h,d,color,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
  const cyl=(parent,r1,r2,h,color,x,y,z)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,20),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
  const sphere=(parent,r,color,x,y,z)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),mat(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m};
