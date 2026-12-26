@@ -22,7 +22,7 @@ try{
  const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-12,24,15);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
  const mat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});
  const wood=0x8a5a3b, blue=0x1f5fd1, wall=0xf2f4f8, navy=0x14213d, green=0x2f8f4e;
- const box=(parent,w,h,d,color,x,y,z,opts={})=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
+ const box=(parent,w,h,d,color,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
  const cyl=(parent,r1,r2,h,color,x,y,z)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,20),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
  const sphere=(parent,r,color,x,y,z)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),mat(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m};
  // Full office floor: light blue work zone and warm timber recreation / lounge zone.
@@ -69,7 +69,7 @@ try{
   ["support","الدعم التقني AI",10,3,"#1f5fd1"]
  ];
  const clickable=[],tagById=new Map(),employeeStates=new Map();
- people.forEach(([id,name,x,z,color],i)=>{
+ people.forEach(([id,name,x,z,color])=>{
    const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
    box(g,1.9,.22,1.18,0xffffff,0,.72,0);
    box(g,1.72,.7,.1,0xdde3ee,0,.32,-.53);
@@ -109,7 +109,7 @@ try{
  const actions=document.querySelectorAll("[data-office-action]");
  actions.forEach(button=>button.addEventListener("click",()=>{
    const active=button.dataset.officeAction==="start";
-   employeeStates.forEach((state,id)=>{
+   employeeStates.forEach(state=>{
      state.active=active;state.ring.material.color.set(active?green:0x8b93a7);
      state.tag.classList.toggle("inactive",!active);
      state.tag.title=active?"حالة العرض: يعمل":"حالة العرض: متوقف";
@@ -140,7 +140,7 @@ try{
  viewport.addEventListener("pointerdown",e=>{
    if(e.target.closest("button"))return;
    activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-   try{viewport.setPointerCapture(e.pointerId)}catch{}
+   try{viewport.setPointerCapture(e.pointerId)}catch{/* Pointer capture is optional on unsupported browsers. */}
    if(activePointers.size===2){drag=null;const p=[...activePointers.values()];pinch={distance:Math.max(1,Math.hypot(p[1].x-p[0].x,p[1].y-p[0].y)),zoom};}
    else if(activePointers.size===1)drag={x:e.clientX,y:e.clientY,yaw,pitch,moved:false};
  });
