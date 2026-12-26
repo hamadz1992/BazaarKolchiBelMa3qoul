@@ -44,7 +44,7 @@ try{
   ["sync","مراقب المزامنة AI",6,2,"#72c5c7"],["security","مسؤول الأمن AI",9,2,"#d9b56e"],["support","الدعم التقني AI",0,2,"#72c5c7"]
  ];
  const clickable=[];const tagById=new Map();
- people.forEach(([id,name,x,z,color],index)=>{
+ people.forEach(([id,name,x,z,color])=>{
   const group=new THREE.Group();group.position.set(x,0,z);scene.add(group);
   addBox(group,2.15,.25,1.35,0x8b6946,0,.72,0);
   addBox(group,2,.85,.12,0x526a7b,0,.3,-.63);
