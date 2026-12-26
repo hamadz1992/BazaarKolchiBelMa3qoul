@@ -939,3 +939,8 @@
 .updateDownloadProgress progress::-webkit-progress-value{border-radius:99px;background:#d81b60;transition:width .2s ease}
 .updateDownloadProgress progress::-moz-progress-bar{border-radius:99px;background:#d81b60}
 .updateDownloadProgressDetails{font-size:10px;color:#64748b;font-variant-numeric:tabular-nums}
+
+
+/* Keep the live update percentage adjacent to the update action. */
+.updateCheckActionRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.updateDownloadPercentInline{display:inline-flex;align-items:center;justify-content:center;min-width:48px;padding:7px 10px;border:1px solid #f2c6d6;border-radius:8px;background:#fff8fb;color:#c2185b;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
