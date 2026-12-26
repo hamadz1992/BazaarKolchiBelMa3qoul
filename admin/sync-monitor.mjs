@@ -79,3 +79,32 @@ export function extractOpenAIResponseText(payload) {
   }
   return chunks.join("\n").trim();
 }
+
+export function analyzeSyncSnapshot(task, snapshot, now = new Date().toISOString()) {
+  const stores = Array.isArray(snapshot?.stores) ? snapshot.stores : [];
+  const devices = Array.isArray(snapshot?.devices) ? snapshot.devices : [];
+  const events = Array.isArray(snapshot?.recentSyncEvents) ? snapshot.recentSyncEvents : [];
+  const staleStores = stores.filter(store => {
+    const timestamp = store.snapshot?.updatedAt ? new Date(store.snapshot.updatedAt).getTime() : NaN;
+    return !Number.isFinite(timestamp) || new Date(now).getTime() - timestamp >= 24 * 60 * 60 * 1000;
+  });
+  const inactiveStores = stores.filter(store => store.status !== "active");
+  const lines = [
+    "تقرير محلي مجاني — محرك قواعد دون اتصال بخدمات ذكاء اصطناعي مدفوعة.",
+    "المهمة المطلوبة: " + String(task?.task_text || "فحص المزامنة"),
+    "وقت قراءة Cloud Relay: " + (snapshot?.generatedAt || now),
+    "عدد المتاجر في اللقطة: " + stores.length,
+    "عدد الأجهزة: " + devices.length,
+    "أحداث المزامنة المعروضة: " + events.length,
+    "متاجر لم يصل منها رفع خلال 24 ساعة أو لا تملك توقيت رفع: " + staleStores.length,
+    "متاجر حالتها ليست active: " + inactiveStores.length,
+    "",
+    "ملاحظات الفحص:"
+  ];
+  if (!stores.length) lines.push("- لا توجد بيانات متاجر كافية لإصدار حكم.");
+  if (staleStores.length) lines.push("- المتاجر التي تحتاج مراجعة رفع: " + staleStores.map(store => store.name).join("، "));
+  if (inactiveStores.length) lines.push("- المتاجر غير النشطة: " + inactiveStores.map(store => store.name).join("، "));
+  if (!staleStores.length && !inactiveStores.length && stores.length) lines.push("- لم ترصد القواعد مشكلة رفع واضحة في اللقطة الحالية.");
+  lines.push("", "حدود التقرير: هذه قراءة لآخر إسقاط وصل إلى Cloud Relay وليست اتصالاً مباشراً بقاعدة Windows. لا يمكن استنتاج حالة جهاز غير متصل دون Heartbeat حديث.");
+  return lines.join("\n");
+}

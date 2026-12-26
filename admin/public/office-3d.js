@@ -52,29 +52,22 @@ try{
  for(const z of [.3,5.3])for(let x=-12;x<=12;x+=4)pane(.08,1.15,3,x,.62,z);
  // Department desk clusters in the central workspace.
  const people=[
-  ["ceo","المنسق AI",-10,0],
-  ["cfo","المحلل المالي AI",-6,0],
-  ["sales","محلل المبيعات AI",-2,0],
-  ["inventory","مدير المخزون AI",2,0],
-  ["procurement","مسؤول المشتريات AI",6,0],
-  ["customers","مسؤول العملاء AI",10,0],
-  ["operations","مدير العمليات AI",-10,5],
-  ["data","محلل البيانات AI",-6,5],
-  ["marketing","مسؤول التسويق AI",-2,5],
-  ["sync","مراقب المزامنة AI",2,5],
-  ["security","مسؤول الأمن AI",6,5],
-  ["support","محلل الأخطاء AI",10,5]
+  ["bazaar_sync","بزار كل شيء بالمعقول", -6,1],
+  ["store_dev_sync","محل تطوير", -1,1],
+  ["security","الأمن",4,1],
+  ["issue_detection","اكتشاف المشاكل",9,1]
  ];
  const clickable=[],tagById=new Map(),employeeStates=new Map();
  // Only roles backed by real code are shown as working.
- const working=new Set(["ceo","cfo","sync"]);
- let attention=false,running=true;
+ const agentStates=new Map();
+ let running=true;
  function paint(id){
    const state=employeeStates.get(id);if(!state)return;
-   const on=running&&working.has(id),alert=on&&id==="sync"&&attention;
-   state.ring.material.color.set(alert?0xf5b731:on?0x22c55e:0x9aa7ba);
-   state.tag.classList.toggle("alert",alert);state.tag.classList.toggle("inactive",!on);
-   state.status.textContent=alert?"يحتاج تدخل":on?"يعمل":running?"غير مفعّل":"متوقف";
+   const value=running?(agentStates.get(id)||"unknown"):"inactive";
+   const colors={healthy:0x22c55e,warning:0xf5b731,critical:0xef4444,checking:0xf59e0b,unknown:0x9aa7ba,inactive:0x64748b};
+   state.ring.material.color.set(colors[value]??colors.unknown);
+   state.tag.classList.toggle("alert",value==="critical");state.tag.classList.toggle("inactive",value==="unknown"||value==="inactive");
+   state.status.textContent=({healthy:"سليم",warning:"تحذير",critical:"مشكلة",checking:"يفحص",unknown:"لا توجد بيانات",inactive:"متوقف"})[value]||"لا توجد بيانات";
  }
  people.forEach(([id,name,x,z])=>{
    const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
@@ -97,13 +90,7 @@ try{
    labels.append(tag);tagById.set(id,tag);employeeStates.set(id,{ring,tag,status,name});paint(id);
  });
  function select(id){if(window.PayZinaOffice)window.PayZinaOffice.chooseAgent(id);tagById.forEach((tag,key)=>tag.classList.toggle("selected",key===id));}
- window.PayZinaOffice3D={setAttention(value){attention=!!value;paint("sync");},setSyncStatus(status){
-   const state=employeeStates.get("sync");if(!state)return;
-   const colors={idle:0x64748b,new:0x64748b,in_progress:0x3b82f6,pending_approval:0xf59e0b,completed:0x22c55e,failed:0xef4444};
-   state.tag.classList.remove("sync-idle","sync-new","sync-in_progress","sync-pending_approval","sync-completed","sync-failed");
-   state.tag.classList.add("sync-"+(colors[status]!==undefined?status:"idle"));
-   state.tag.title="حالة آخر مهمة لمراقب المزامنة: "+status;
- }};
+ window.PayZinaOffice3D={setAgentStatus(id,status){if(!employeeStates.has(id))return;agentStates.set(id,status);paint(id);}};
 
  const actions=document.querySelectorAll("[data-office-action]");
  actions.forEach(button=>button.addEventListener("click",()=>{

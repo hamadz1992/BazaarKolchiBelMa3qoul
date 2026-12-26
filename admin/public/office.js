@@ -1,16 +1,8 @@
 const agents={
- ceo:{name:"المنسق",role:"AI CEO",emoji:"🧭",summary:"تقرير آلي يجمع التنبيهات وأرقام كل محل.",tasks:["جمع تقارير الموظفين الثلاثة.","طلب موافقتك قبل أي تغيير."],scope:"لا ينفذ أي تغيير دون موافقة المدير."},
- cfo:{name:"المحلل المالي",role:"AI CFO",emoji:"💼",summary:"تقرير آلي لكل محل، يظهر عند اختياره.",tasks:["ملخص المبيعات لكل محل.","ملخص الديون لكل محل."],scope:"قراءة وتحليل فقط."},
- sales:{name:"محلل المبيعات",role:"AI SALES",emoji:"📈",summary:"يحلل حركة المبيعات ويكشف التغيرات والفرص عبر المتاجر والفترات.",tasks:["مقارنة المبيعات حسب المتجر والفترة والمنتج.","اكتشاف التراجع أو الارتفاع غير المعتاد.","تحديد المنتجات الأسرع والأبطأ حركة.","اقتراح فرص نمو قابلة للقياس."],scope:"قراءة وتحليل واقتراح؛ لا يعدل الفواتير أو عمليات البيع."},
- inventory:{name:"مدير المخزون",role:"AI INVENTORY",emoji:"📦",summary:"يراقب مستويات المخزون والمنتجات الراكدة ومخاطر النفاد.",tasks:["تحليل الكميات المتاحة وآخر تحديث لها.","تحديد المنتجات القريبة من حد إعادة الطلب.","كشف الركود واختلال التوزيع بين المتاجر.","اقتراح نقل أو إعادة طلب للمراجعة."],scope:"قراءة وتحليل واقتراح؛ لا يغير الكميات أو ينفذ التحويلات."},
- procurement:{name:"مسؤول المشتريات",role:"AI PROCUREMENT",emoji:"🛒",summary:"يحلل احتياجات التوريد ويقارن الأسعار والتكاليف عند توفر بيانات الموردين.",tasks:["إعداد قائمة احتياجات مبنية على المخزون والمبيعات.","مقارنة عروض الموردين المسجلة.","كشف الشراء الزائد ومخاطر التوريد.","إعداد طلبات شراء مقترحة."],scope:"اقتراح فقط؛ لا يرسل طلب شراء ولا يعتمد دفعاً."},
- customers:{name:"مسؤول العملاء",role:"AI CUSTOMER",emoji:"🤝",summary:"يتابع مؤشرات تجربة العملاء والشكاوى وتغير نشاط العملاء.",tasks:["تحليل الشكاوى والملاحظات المتاحة.","تصنيف المشكلات المتكررة حسب المتجر أو المنتج.","رصد تراجع نشاط العملاء عند توفر سجل كافٍ.","اقتراح إجراءات لتحسين الخدمة."],scope:"تحليل فقط؛ لا يرسل رسائل ولا يغير ملفات العملاء."},
- operations:{name:"مدير العمليات",role:"AI OPERATIONS",emoji:"⚙️",summary:"يراقب سير العمليات اليومية والتأخيرات والمهام المعلقة.",tasks:["متابعة العمليات المعلقة والتأخير.","مقارنة انتظام العمل بين المتاجر.","اكتشاف الاختناقات التشغيلية.","اقتراح تحسين إجراءات العمل."],scope:"قراءة ومتابعة واقتراح؛ لا ينفذ تغييرات تشغيلية."},
- data:{name:"محلل البيانات",role:"AI DATA",emoji:"📊",summary:"يتحقق من جودة البيانات ويحولها إلى مؤشرات وتقارير قابلة للفهم.",tasks:["فحص اكتمال البيانات واتساقها.","اكتشاف التكرار والقيم غير الطبيعية.","إعداد المؤشرات والرسوم والتحليلات.","تمييز النتائج المؤكدة عن التقديرات."],scope:"تحليل البيانات المصرح بها فقط؛ لا يغير المصدر الأصلي."},
- marketing:{name:"مسؤول التسويق",role:"AI MARKETING",emoji:"📣",summary:"يقترح فرص التسويق والعروض مع مراعاة أثرها على هامش الربح.",tasks:["تحديد المنتجات والشرائح المناسبة للترويج.","تحليل نتائج الحملات عند توفرها.","تقدير أثر التخفيض على هامش الربح.","إعداد خطط وعروض مقترحة."],scope:"اقتراح فقط؛ لا ينشر حملات ولا يغير الأسعار."},
- sync:{name:"مراقب المزامنة والأجهزة",role:"AI SYNC",emoji:"🔄",summary:"يعمل الآن بقواعد ثابتة: يعرض تنبيهاً في هذه الصفحة إذا توقف محل عن الرفع.",tasks:["تنبيه إذا مضى 24 ساعة على آخر رفع، وتنبيه حرج بعد 72 ساعة.","تنبيه إذا لم يتصل هاتف مرتبط منذ 72 ساعة.","يعيد الفحص كل 5 دقائق ما دامت الصفحة مفتوحة."],scope:"قراءة فقط."},
- security:{name:"مسؤول الأمن",role:"AI SECURITY",emoji:"🛡️",summary:"يراجع مؤشرات الدخول والجلسات والأحداث الأمنية بحثاً عن سلوك غير معتاد.",tasks:["مراجعة محاولات الدخول والأحداث المتاحة.","اكتشاف الأنماط المشبوهة.","متابعة المخاطر والثغرات المسجلة.","رفع توصيات الحماية للمدير."],scope:"قراءة وتنبيه فقط؛ لا يغير الحسابات أو المفاتيح أو الصلاحيات."},
- support:{name:"محلل الأخطاء",role:"AI TECH SUPPORT",emoji:"🧑‍💻",summary:"فريق أساسي، لم يُفعّل بعد.",tasks:["قراءة سجلات الأخطاء.","شرح السبب المرجح.","اقتراح الحل دون تنفيذه."],scope:"قراءة واقتراح فقط."}
+ bazaar_sync:{name:"بزار كل شيء بالمعقول",role:"مراقب اتصال ومزامنة المحل",emoji:"🔄",summary:"يراقب اتصال محل بزار كل شيء بالمعقول بقاعدة البيانات ووصول المزامنة.",tasks:["التحقق من آخر رفع بيانات للمحل.","رصد توقف المزامنة أو تأخرها.","إرسال الأخطاء والاقتراحات إلى مكتب مساعد المدير."],scope:"مراقبة محل بزار كل شيء بالمعقول فقط؛ قراءة وتنبيه دون تعديل."},
+ store_dev_sync:{name:"محل تطوير",role:"مراقب مستقل لاتصال ومزامنة المحل",emoji:"🏪",summary:"مراقب ثانٍ مستقل يتحقق من اتصال نفس المحل ومزامنته ويسجل نتائجه منفصلاً.",tasks:["فحص اتصال المحل بصورة مستقلة.","مقارنة توقيت آخر رفع وأحداث المزامنة.","إرسال تقاريره إلى مكتب مساعد المدير."],scope:"مراقبة محل بزار كل شيء بالمعقول فقط؛ لا يقوم بتطوير البرمجيات."},
+ security:{name:"الأمن",role:"مراقب الأمن",emoji:"🛡️",summary:"مخصص لفحص أمن البرنامج والملفات والأكواد والأجهزة والسحابة عند وصول سجلاتها.",tasks:["فحص مؤشرات الأمان والسجلات المصرح بها.","كشف المخاطر وإعداد توصيات الإصلاح.","رفع النتائج إلى مكتب مساعد المدير."],scope:"قراءة وفحص فقط؛ تجهيز الإصلاح دون تنفيذه إلا بموافقة المدير. مصادر telemetry الأمنية غير موصولة بعد."},
+ issue_detection:{name:"اكتشاف المشاكل",role:"مراقب الأعطال",emoji:"🔎",summary:"يشخص مشاكل الكمبيوتر والهاتف والخادم والسحابة عند وصول سجلات الأعطال وHeartbeat.",tasks:["تصنيف أخطاء التثبيت والتطبيقات والخادم.","تشخيص السبب واقتراح الحل.","رفع التقارير إلى مكتب مساعد المدير."],scope:"تشخيص واقتراح فقط؛ لا إصلاح دون موافقة المدير. مصادر سجلات العملاء غير موصولة بعد."}
 };
 let selected=null,zoom=window.innerWidth<650?.58:.86,panX=0,panY=0,drag=null;
 const tasks=[];
@@ -49,7 +41,7 @@ async function loadOfficeTasks(){
   const response=await fetch("/api/office/tasks",{cache:"no-store"});
   if(!response.ok)throw new Error("تعذر قراءة مهام مراقب المزامنة.");
   const payload=await response.json();tasks.splice(0,tasks.length,...(Array.isArray(payload.tasks)?payload.tasks:[]));
-  renderTasks();window.PayZinaOffice3D?.setSyncStatus(payload.agentState||"idle");
+  renderTasks();
   const selectedStatus=document.getElementById("sync-agent-status");
   if(selectedStatus)selectedStatus.textContent="حالة آخر مهمة: "+(taskStatusLabels[payload.agentState]||"لا توجد مهام");
  }catch(error){feedback.textContent=String(error.message||error);}
@@ -63,12 +55,12 @@ function chooseAgent(id){
  const name=document.createElement("h2");name.textContent=a.name;
  const summary=document.createElement("p");summary.textContent=a.summary;
  const list=document.createElement("ul");list.className="agent-meta";
- [...a.tasks,"نطاق المراقبة: جميع المتاجر والأقسام.","الأولوية المعتمدة: مالية وتشغيلية.","حدود الصلاحية: "+a.scope].forEach(value=>{const li=document.createElement("li");li.textContent=value;list.append(li);});
+ [...a.tasks,"نطاق المراقبة: "+a.scope,"الأولوية: مراقبة وتشخيص ورفع تقرير إلى المدير"].forEach(value=>{const li=document.createElement("li");li.textContent=value;list.append(li);});
  detail.append(avatar,role,name,summary);
- if(id==="sync"){const state=document.createElement("p");state.id="sync-agent-status";state.className="sync-agent-status";state.textContent="جاري قراءة حالة المهام...";detail.append(state);}
+ if(id==="bazaar_sync"||id==="store_dev_sync"){const state=document.createElement("p");state.id="sync-agent-status";state.className="sync-agent-status";state.textContent="جاري فحص اتصال المحل والمزامنة...";detail.append(state);}
  detail.append(list);
   showReport(id);
- draft.disabled=id!=="sync";feedback.textContent=id==="sync"?"أنشئ مهمة لمراقب المزامنة؛ ستُحفظ في Supabase وتُحلل عبر OpenAI.":"هذا الإصدار يفعّل مراقب المزامنة فقط؛ اختره لإضافة مهمة.";
+ draft.disabled=true;feedback.textContent="إنشاء المهام التحليلية القديمة متوقف؛ التقارير تمر الآن عبر مكتب مساعد المدير.";
 }
 document.querySelectorAll(".agent").forEach(el=>el.addEventListener("click",()=>chooseAgent(el.dataset.agent)));
 function applyCamera(){document.getElementById("scene-world").style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;}
@@ -98,7 +90,7 @@ const overviewMeta=document.getElementById("office-overview-meta");
 const refreshOverview=document.getElementById("refresh-overview");
 const monitorAlerts=document.getElementById("monitor-alerts");
 function renderAlerts(alerts){
- window.PayZinaOffice3D?.setAttention(alerts.length>0);
+ 
  monitorAlerts.replaceChildren();monitorAlerts.hidden=false;
  const rows=alerts.length?alerts:[{level:"ok",store:"مراقب المزامنة",message:"لا توجد تنبيهات."}];
  rows.forEach(alert=>{
@@ -122,11 +114,11 @@ function alertCards(box){
  lastAlerts.forEach(alert=>reportCard(box,alert.store,[alert.message],alert.level));
 }
 async function showReport(id){
- if(!["sync","cfo","ceo","support"].includes(id))return;
+ if(!["bazaar_sync","store_dev_sync","cfo","ceo"].includes(id))return;
  const box=document.createElement("div");box.className="agent-report";detail.prepend(box);
  if(window.innerWidth<=1050)box.scrollIntoView({behavior:"smooth",block:"start"});
- if(id==="support"){reportCard(box,"محلل الأخطاء",["غير متصل بعد: سجلات أخطاء البرنامج تُرسل إلى خدمة منفصلة."],"warn");return;}
- if(id==="sync"){alertCards(box);return;}
+ 
+ if(id==="bazaar_sync"||id==="store_dev_sync"){alertCards(box);return;}
  reportCard(box,"التقرير",["جاري الإعداد..."]);
  try{
   const response=await fetch("/api/reports",{cache:"no-store"});
@@ -147,7 +139,7 @@ function formatOfficeDate(value){
  const date=new Date(value);return Number.isFinite(date.getTime())?new Intl.DateTimeFormat("ar-DZ",{dateStyle:"medium",timeStyle:"short"}).format(date):"غير متاح";
 }
 async function loadOfficeOverview(){
- refreshOverview.disabled=true;overviewState.textContent="جاري تحديث مؤشرات المتاجر والأجهزة...";
+ refreshOverview.disabled=true;overviewState.textContent="جاري تحديث مؤشرات المتاجر والأجهزة...";["bazaar_sync","store_dev_sync"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,"checking"));
  try{
   const [storesResponse,connectionsResponse]=await Promise.all([
    fetch("/api/stores",{cache:"no-store"}),fetch("/api/connections",{cache:"no-store"})
@@ -170,6 +162,13 @@ async function loadOfficeOverview(){
   const timestamps=events.flatMap(event=>[event.receivedAt,event.appliedAt]).filter(value=>value&&Number.isFinite(new Date(value).getTime())).sort((a,b)=>new Date(b)-new Date(a));
   overviewState.textContent=stores.length?"تم جلب المؤشرات بنجاح.":"لم تُسجّل متاجر في إسقاط Cloud Relay حتى الآن.";
   lastAlerts=window.PayZinaMonitor.evaluate(stores,devices);renderAlerts(lastAlerts);
+  const targetStore=stores.find(store=>String(store.display_name||store.store_key||"").trim()==="بزار كل شيء بالمعقول");
+  const targetAlerts=lastAlerts.filter(alert=>alert.store==="بزار كل شيء بالمعقول");
+  const connectionState=!targetStore||!targetStore.metrics?.snapshotUpdatedAt?"unknown":targetStore.status!=="active"?"critical":"healthy";
+  const syncState=!targetStore||!targetStore.metrics?.snapshotUpdatedAt?"unknown":targetAlerts.some(alert=>alert.level==="critical")?"critical":targetAlerts.length?"warning":"healthy";
+  window.PayZinaOffice3D?.setAgentStatus("bazaar_sync",connectionState);window.PayZinaOffice3D?.setAgentStatus("store_dev_sync",syncState);
+  ["security","issue_detection"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,"unknown"));
+  void window.PayZinaManagerOffice?.publishFromSyncAlerts(lastAlerts,stores);
   overviewMeta.textContent="آخر حدث مزامنة: "+(timestamps.length?formatOfficeDate(timestamps[0]):"لا توجد أحداث مسجلة")+" • جلب البيانات: "+formatOfficeDate(connectionPayload.generatedAt||storePayload.generatedAt)+" • المصدر: Supabase Cloud Relay. قد تتأخر البيانات عن قاعدة Windows حتى وصول المزامنة.";
  }catch(error){
   overviewMetrics.hidden=true;monitorAlerts.hidden=true;lastAlerts=null;
@@ -181,5 +180,5 @@ refreshOverview.addEventListener("click",loadOfficeOverview);
 loadOfficeOverview();
 setInterval(loadOfficeOverview,5*60*1000);
 window.PayZinaOffice={chooseAgent};
-applyCamera();renderTasks();void loadOfficeTasks();window.setInterval(loadOfficeTasks,8000);
+applyCamera();renderTasks();
 (async()=>{try{const response=await fetch("/api/me",{cache:"no-store"});const state=await response.json();if(!response.ok||!state.authenticated||!state.mfaEnabled){location.replace("/");return;}}catch{location.replace("/");}})();

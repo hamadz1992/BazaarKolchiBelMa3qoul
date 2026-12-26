@@ -77,3 +77,30 @@
 .sync-task-actions button{border:1px solid #53657d;border-radius:8px;padding:7px 10px;background:#1d2b3d;color:#e2e8f0;cursor:pointer}
 .sync-task-actions button:disabled{opacity:.5;cursor:wait}
 .office-3d-label{background:#172038f2;border-color:transparent;border-radius:999px;color:#fff;font-size:9px}.office-3d-label:before{background:#22c55e}.office-3d-label small{font-size:inherit;opacity:.85}.office-3d-label.inactive{background:#4b5670e6}.office-3d-label.inactive:before{background:#c3ccda}.office-3d-label.alert{background:#c0392b}.office-3d-label.alert:before{background:#ffd166}.office-3d-label.selected{outline:2px solid #f4d28d;outline-offset:2px;background:#8a6a2f}
+
+/* Assistant Manager Office: agent reports and director decision queue */
+.manager-office{display:grid;gap:10px;margin-top:12px;padding:12px;border:1px solid #52617a;border-radius:12px;background:#111d2d}
+.manager-office-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.manager-office-heading>div{display:grid;gap:3px}.manager-office-heading b{font-size:13px;color:#f3d69c}.manager-office-heading small,.manager-agent small{font-size:9px;color:#9aabc0;line-height:1.6}
+.manager-office-heading button,.manager-actions button{border:1px solid #52677b;background:#1a2c40;color:#e1eaf4;border-radius:7px;padding:7px 9px;font-size:10px;cursor:pointer}
+.manager-office-heading button:disabled,.manager-actions button:disabled{opacity:.5;cursor:wait}
+.manager-agents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.manager-agent{display:grid;gap:3px;min-width:0;padding:8px;border:1px solid #30445b;border-radius:8px;background:#17283b}
+.manager-agent b{font-size:10px;color:#e5edf7}.manager-agent span{font-size:9px;color:#c0cddd;line-height:1.5}
+.manager-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.manager-summary-card{display:grid;gap:3px;text-align:center;padding:8px 3px;border-radius:8px;background:#192b40;border:1px solid #344a63}
+.manager-summary-card b{font-size:17px;color:#f1d49a}.manager-summary-card small{font-size:9px;color:#a9b9ca}
+.manager-report-list{list-style:none;padding:0;margin:0;display:grid;gap:8px;max-height:520px;overflow:auto}
+.manager-report{display:grid;gap:7px;padding:10px;border:1px solid #3b5069;border-right:3px solid #d6a64e;border-radius:8px;background:#172538}
+.manager-report.manager-critical{border-right-color:#e05252}.manager-report.manager-info{border-right-color:#38a879}
+.manager-report-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.manager-report-top b{font-size:11px;line-height:1.6;color:#f1f5f9}
+.manager-severity{font-size:9px;color:#f3d28e;white-space:nowrap}.manager-report-meta{font-size:9px;color:#9eafc3;line-height:1.6;overflow-wrap:anywhere}
+.manager-report p{margin:0;font-size:10px;line-height:1.8;color:#d2dce8;overflow-wrap:anywhere}
+.manager-report .manager-suggestion{color:#a9d7bf}.manager-status{font-size:9px;color:#f2cf87}
+.manager-actions{display:flex;gap:7px;flex-wrap:wrap}.manager-actions button{font-size:9px}
+.manager-empty{padding:12px;text-align:center;color:#9fb0c3;font-size:10px}
+.manager-footnote{margin:0;color:#8fa1b7;font-size:9px;line-height:1.8}
+@media(max-width:650px){.manager-agents{grid-template-columns:1fr 1fr}.manager-office{padding:9px}.manager-office-heading b{font-size:12px}}
+
+.command-box{display:none!important}
+.manager-agent-room{z-index:2}

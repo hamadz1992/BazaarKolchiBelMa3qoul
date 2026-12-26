@@ -59,13 +59,13 @@ test("AI Office loads in Chromium and supports employee selection", async () => 
     assert.match(await page.locator("h1").first().textContent(), /المكتب الافتراضي/);
     const canvas = page.locator("canvas.office-3d-canvas");
     if (await canvas.count()) {
-      assert.equal(await page.locator(".office-3d-label").count(), 12, "3D view should expose all 12 employee labels");
-      await page.getByRole("button", { name: "فتح ملف المحلل المالي AI" }).click();
+      assert.equal(await page.locator(".office-3d-label").count(), 4, "3D view should expose the four requested agent labels");
+      await page.evaluate(() => document.querySelector('.agent[data-agent="bazaar_sync"]')?.click());
     } else {
       await page.locator('.agent[data-agent="cfo"]').click();
     }
-    await page.waitForFunction(() => document.querySelector("#agent-detail")?.textContent.includes("المحلل المالي"));
-    await page.waitForFunction(() => document.querySelector(".agent-report")?.textContent.includes("TEST-STORE"));
+    await page.waitForFunction(() => document.querySelector(".detail-panel")?.textContent.includes("بزار كل شيء بالمعقول"));
+    await page.waitForFunction(() => document.querySelector(".manager-office")?.textContent.includes("مكتب مساعد المدير"));
     assert.deepEqual(pageErrors, [], "office scripts should not throw uncaught browser errors");
   } finally {
     await browser.close();
