@@ -106,5 +106,5 @@ export function analyzeSyncSnapshot(task, snapshot, now = new Date().toISOString
   if (inactiveStores.length) lines.push("- المتاجر غير النشطة: " + inactiveStores.map(store => store.name).join("، "));
   if (!staleStores.length && !inactiveStores.length && stores.length) lines.push("- لم ترصد القواعد مشكلة رفع واضحة في اللقطة الحالية.");
   lines.push("", "حدود التقرير: هذه قراءة لآخر إسقاط وصل إلى Cloud Relay وليست اتصالاً مباشراً بقاعدة Windows. لا يمكن استنتاج حالة جهاز غير متصل دون Heartbeat حديث.");
-  return lines.join("\\n");
+  return lines.join("\n");
 }
