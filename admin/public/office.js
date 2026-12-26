@@ -55,12 +55,12 @@ function chooseAgent(id){
  const name=document.createElement("h2");name.textContent=a.name;
  const summary=document.createElement("p");summary.textContent=a.summary;
  const list=document.createElement("ul");list.className="agent-meta";
- [...a.tasks,"نطاق المراقبة: جميع المتاجر والأقسام.","الأولوية المعتمدة: مالية وتشغيلية.","حدود الصلاحية: "+a.scope].forEach(value=>{const li=document.createElement("li");li.textContent=value;list.append(li);});
+ [...a.tasks,"نطاق المراقبة: "+a.scope,"الأولوية: مراقبة وتشخيص ورفع تقرير إلى المدير"].forEach(value=>{const li=document.createElement("li");li.textContent=value;list.append(li);});
  detail.append(avatar,role,name,summary);
  if(id==="bazaar_sync"||id==="store_dev_sync"){const state=document.createElement("p");state.id="sync-agent-status";state.className="sync-agent-status";state.textContent="جاري قراءة حالة المهام...";detail.append(state);}
  detail.append(list);
   showReport(id);
- draft.disabled=true;feedback.textContent="أنشئ مهمة لمراقب المزامنة؛ ستُحفظ في Supabase وتُحلل عبر OpenAI.":"هذا الإصدار يفعّل مراقب المزامنة فقط؛ اختره لإضافة مهمة.";
+ draft.disabled=true;feedback.textContent="إنشاء المهام التحليلية القديمة متوقف؛ التقارير تمر الآن عبر مكتب مساعد المدير.";
 }
 document.querySelectorAll(".agent").forEach(el=>el.addEventListener("click",()=>chooseAgent(el.dataset.agent)));
 function applyCamera(){document.getElementById("scene-world").style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;}
@@ -161,7 +161,7 @@ async function loadOfficeOverview(){
   overviewMetrics.hidden=false;
   const timestamps=events.flatMap(event=>[event.receivedAt,event.appliedAt]).filter(value=>value&&Number.isFinite(new Date(value).getTime())).sort((a,b)=>new Date(b)-new Date(a));
   overviewState.textContent=stores.length?"تم جلب المؤشرات بنجاح.":"لم تُسجّل متاجر في إسقاط Cloud Relay حتى الآن.";
-  lastAlerts=window.PayZinaMonitor.evaluate(stores,devices);renderAlerts(lastAlerts);void window.PayZinaManagerOffice?.publishFromSyncAlerts(lastAlerts);
+  lastAlerts=window.PayZinaMonitor.evaluate(stores,devices);renderAlerts(lastAlerts);\n  const targetStore=stores.find(store=>String(store.display_name||store.store_key||"").trim()==="بزار كل شيء بالمعقول");\n  const targetAlerts=lastAlerts.filter(alert=>alert.store==="بزار كل شيء بالمعقول");\n  const agentState=!targetStore||!targetStore.metrics?.snapshotUpdatedAt?"unknown":targetAlerts.some(alert=>alert.level==="critical")?"critical":targetAlerts.length?"warning":"healthy";\n  ["bazaar_sync","store_dev_sync"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,agentState));\n  ["security","issue_detection"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,"unknown"));\n  void window.PayZinaManagerOffice?.publishFromSyncAlerts(lastAlerts);
   overviewMeta.textContent="آخر حدث مزامنة: "+(timestamps.length?formatOfficeDate(timestamps[0]):"لا توجد أحداث مسجلة")+" • جلب البيانات: "+formatOfficeDate(connectionPayload.generatedAt||storePayload.generatedAt)+" • المصدر: Supabase Cloud Relay. قد تتأخر البيانات عن قاعدة Windows حتى وصول المزامنة.";
  }catch(error){
   overviewMetrics.hidden=true;monitorAlerts.hidden=true;lastAlerts=null;
