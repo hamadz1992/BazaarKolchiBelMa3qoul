@@ -259,10 +259,13 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
           <div className="settingsCardHead"><RefreshCw/><div><h2>تحديث البرنامج</h2><p>يفحص البرنامج تلقائيًا بعد تسجيل الدخول، ويسألك قبل التحديث.</p></div></div>
           <div className="updatePanel">
             <div className="updateCurrent"><span>الإصدار الحالي</span><strong>{updateInfo.version||'—'}</strong></div>
-            <button type="button" className="updateCheckButton" onClick={checkUpdates} disabled={updateInfo.checking}>
-              <RefreshCw size={16} className={updateInfo.checking?'isSpinning':''}/>
-              {updateInfo.checking?'جاري التحقق من التحديثات...':'التحقق من وجود تحديث'}
-            </button>
+            <div className="updateCheckActionRow">
+              <button type="button" className="updateCheckButton" onClick={checkUpdates} disabled={updateInfo.checking}>
+                <RefreshCw size={16} className={updateInfo.checking?'isSpinning':''}/>
+                {updateInfo.checking?'جاري التحقق من التحديثات...':'التحقق من وجود تحديث'}
+              </button>
+              {updateInfo.downloadProgress&&<strong className="updateDownloadPercentInline" role="status" aria-live="polite">{Math.round(updateInfo.downloadProgress.percent||0)}%</strong>}
+            </div>
             {updateInfo.downloadProgress&&<div className="updateDownloadProgress" role="status" aria-live="polite">
               <div className="updateDownloadProgressTop"><strong>جاري تنزيل التحديث</strong><strong>{Math.round(updateInfo.downloadProgress.percent||0)}%</strong></div>
               <progress max="100" value={Math.max(0,Math.min(100,updateInfo.downloadProgress.percent||0))} aria-label="نسبة تنزيل التحديث"/>
