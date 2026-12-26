@@ -189,7 +189,7 @@ export function normalizeOfficeTaskInput(body = {}) {
   if (!["analysis", "sensitive"].includes(taskType)) throw new Error("invalid_task_type");
   return {
     agent_id: "sync",
-    title: instruction.replace(/\\s+/g, " ").slice(0, 180),
+    title: instruction.replace(/\s+/g, " ").slice(0, 180),
     instruction,
     priority,
     task_type: taskType
@@ -209,7 +209,7 @@ export function extractOpenAiResponseText(payload) {
       if (content?.type === "output_text" && typeof content.text === "string") chunks.push(content.text);
     }
   }
-  return chunks.join("\\n").trim();
+  return chunks.join("\n").trim();
 }
 
 function monitorContext(stores, connections) {
@@ -278,7 +278,7 @@ async function processNextSyncTask() {
           "لا تطلب أو تستخدم أي إجراء تغييري. لا توجد لديك أدوات أو صلاحية تنفيذ عمليات.",
           "أخرج تقريراً عربياً موجزاً منظماً بعناوين: الملخص، المتاجر والأجهزة، حالات التأخر أو الانقطاع، أحداث المزامنة، التوصيات، حدود البيانات.",
           "إذا لم توجد مؤشرات كافية فقل ذلك بوضوح ولا تختلق مشكلات أو أرقاماً."
-        ].join("\\n"),
+        ].join("\n"),
         input: JSON.stringify({
           task: { instruction: claimed.instruction, priority: claimed.priority },
           allowed_sources: ["/api/stores", "/api/connections"],
@@ -783,7 +783,7 @@ export function createAppServer() {
         const created = rows[0];
         return sendJson(res, 201, { task: created });
       }
-      const officeApproveMatch = path.match(/^\/api\/office\/tasks\/([0-9a-f-]+)\/approve$/i);
+      const officeApproveMatch = path.match(/^\/api\/office\/tasks\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/approve$/i);
       if (req.method === "POST" && officeApproveMatch) {
         assertSameOrigin(req);
         const taskId = officeApproveMatch[1];
