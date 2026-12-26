@@ -32,30 +32,11 @@ create table if not exists public.ai_office_tasks (
 );
 create index if not exists ai_office_tasks_queue_idx on public.ai_office_tasks (created_at asc) where status = 'new';
 create index if not exists ai_office_tasks_status_created_idx on public.ai_office_tasks (status, created_at desc);
-create table if not exists public.ai_office_audit_events (
-  id bigint generated always as identity primary key,
-  entity_type text not null check (entity_type = 'task'),
-  entity_id uuid not null references public.ai_office_tasks(id) on delete cascade,
-  event_type text not null,
-  actor_type text not null check (actor_type in ('admin','agent')),
-  actor_id text not null,
-  details jsonb not null default '{}'::jsonb check (jsonb_typeof(details) = 'object'),
-  created_at timestamptz not null default now()
-);
-create index if not exists ai_office_audit_events_entity_created_idx on public.ai_office_audit_events (entity_type, entity_id, created_at desc);
 alter table public.ai_office_tasks enable row level security;
 alter table public.ai_office_tasks force row level security;
-alter table public.ai_office_audit_events enable row level security;
-alter table public.ai_office_audit_events force row level security;
 drop policy if exists ai_office_tasks_service_role_all on public.ai_office_tasks;
 create policy ai_office_tasks_service_role_all on public.ai_office_tasks for all to service_role using (true) with check (true);
-drop policy if exists ai_office_audit_events_service_role_all on public.ai_office_audit_events;
-create policy ai_office_audit_events_service_role_all on public.ai_office_audit_events for all to service_role using (true) with check (true);
 revoke all on table public.ai_office_tasks from anon, authenticated;
-revoke all on table public.ai_office_audit_events from anon, authenticated;
 grant all on table public.ai_office_tasks to service_role;
-grant all on table public.ai_office_audit_events to service_role;
-grant usage, select on sequence public.ai_office_audit_events_id_seq to service_role;
 comment on table public.ai_office_tasks is 'Server-mediated PayZina Sync Monitor tasks; server service role only.';
-comment on table public.ai_office_audit_events is 'Audit trail for Sync Monitor task creation, processing, and administrator review.';
 commit;
