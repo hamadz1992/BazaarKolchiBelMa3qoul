@@ -1,6 +1,6 @@
 const agents={
- ceo:{name:"المنسق",role:"AI CEO",emoji:"🧭",summary:"فريق أساسي، لم يُفعّل بعد.",tasks:["جمع تقارير الموظفين الثلاثة.","طلب موافقتك قبل أي تغيير."],scope:"لا ينفذ أي تغيير دون موافقة المدير."},
- cfo:{name:"المحلل المالي",role:"AI CFO",emoji:"💼",summary:"فريق أساسي، لم يُفعّل بعد.",tasks:["ملخص المبيعات لكل محل.","ملخص الديون لكل محل."],scope:"قراءة وتحليل فقط."},
+ ceo:{name:"المنسق",role:"AI CEO",emoji:"🧭",summary:"تقرير آلي يجمع التنبيهات وأرقام كل محل.",tasks:["جمع تقارير الموظفين الثلاثة.","طلب موافقتك قبل أي تغيير."],scope:"لا ينفذ أي تغيير دون موافقة المدير."},
+ cfo:{name:"المحلل المالي",role:"AI CFO",emoji:"💼",summary:"تقرير آلي لكل محل، يظهر عند اختياره.",tasks:["ملخص المبيعات لكل محل.","ملخص الديون لكل محل."],scope:"قراءة وتحليل فقط."},
  sales:{name:"محلل المبيعات",role:"AI SALES",emoji:"📈",summary:"يحلل حركة المبيعات ويكشف التغيرات والفرص عبر المتاجر والفترات.",tasks:["مقارنة المبيعات حسب المتجر والفترة والمنتج.","اكتشاف التراجع أو الارتفاع غير المعتاد.","تحديد المنتجات الأسرع والأبطأ حركة.","اقتراح فرص نمو قابلة للقياس."],scope:"قراءة وتحليل واقتراح؛ لا يعدل الفواتير أو عمليات البيع."},
  inventory:{name:"مدير المخزون",role:"AI INVENTORY",emoji:"📦",summary:"يراقب مستويات المخزون والمنتجات الراكدة ومخاطر النفاد.",tasks:["تحليل الكميات المتاحة وآخر تحديث لها.","تحديد المنتجات القريبة من حد إعادة الطلب.","كشف الركود واختلال التوزيع بين المتاجر.","اقتراح نقل أو إعادة طلب للمراجعة."],scope:"قراءة وتحليل واقتراح؛ لا يغير الكميات أو ينفذ التحويلات."},
  procurement:{name:"مسؤول المشتريات",role:"AI PROCUREMENT",emoji:"🛒",summary:"يحلل احتياجات التوريد ويقارن الأسعار والتكاليف عند توفر بيانات الموردين.",tasks:["إعداد قائمة احتياجات مبنية على المخزون والمبيعات.","مقارنة عروض الموردين المسجلة.","كشف الشراء الزائد ومخاطر التوريد.","إعداد طلبات شراء مقترحة."],scope:"اقتراح فقط؛ لا يرسل طلب شراء ولا يعتمد دفعاً."},
@@ -67,6 +67,7 @@ function chooseAgent(id){
  detail.append(avatar,role,name,summary);
  if(id==="sync"){const state=document.createElement("p");state.id="sync-agent-status";state.className="sync-agent-status";state.textContent="جاري قراءة حالة المهام...";detail.append(state);}
  detail.append(list);
+  showReport(id);
  draft.disabled=id!=="sync";feedback.textContent=id==="sync"?"أنشئ مهمة لمراقب المزامنة؛ ستُحفظ في Supabase وتُحلل عبر OpenAI.":"هذا الإصدار يفعّل مراقب المزامنة فقط؛ اختره لإضافة مهمة.";
 }
 document.querySelectorAll(".agent").forEach(el=>el.addEventListener("click",()=>chooseAgent(el.dataset.agent)));
@@ -106,6 +107,41 @@ function renderAlerts(alerts){
   item.append(store,message);monitorAlerts.append(item);
  });
 }
+let lastAlerts=null;
+const money=value=>new Intl.NumberFormat("ar-DZ",{maximumFractionDigits:2}).format(value)+" د.ج";
+function reportCard(box,title,lines,level){
+ const card=document.createElement("div");card.className="monitor-alert "+(level||"ok");
+ const head=document.createElement("b");head.textContent=title;card.append(head);
+ lines.forEach(text=>{const line=document.createElement("span");line.textContent=text;card.append(line);});
+ box.append(card);
+}
+function alertCards(box){
+ if(!lastAlerts){reportCard(box,"التنبيهات",["تعذر الفحص أو لم يكتمل بعد."],"warn");return;}
+ if(!lastAlerts.length)reportCard(box,"التنبيهات",["لا توجد تنبيهات."]);
+ lastAlerts.forEach(alert=>reportCard(box,alert.store,[alert.message],alert.level));
+}
+async function showReport(id){
+ if(!["sync","cfo","ceo","support"].includes(id))return;
+ const box=document.createElement("div");box.className="agent-report";detail.prepend(box);
+ if(window.innerWidth<=1050)box.scrollIntoView({behavior:"smooth",block:"start"});
+ if(id==="support"){reportCard(box,"محلل الأخطاء",["غير متصل بعد: سجلات أخطاء البرنامج تُرسل إلى خدمة منفصلة."],"warn");return;}
+ if(id==="sync"){alertCards(box);return;}
+ reportCard(box,"التقرير",["جاري الإعداد..."]);
+ try{
+  const response=await fetch("/api/reports",{cache:"no-store"});
+  if(!response.ok)throw new Error(String(response.status));
+  const payload=await response.json();
+  if(selected!==id||!box.isConnected)return;
+  box.replaceChildren();
+  if(id==="ceo")alertCards(box);
+  (payload.stores||[]).forEach(row=>{
+   const s=row.summary;
+   reportCard(box,row.store,s?["مبيعات اليوم: "+money(s.today),"آخر 7 أيام: "+money(s.week),"هذا الشهر: "+money(s.month),"ديون الزبائن: "+money(s.debtTotal)+" ("+s.debtors+" مدين)","آخر رفع: "+formatOfficeDate(row.updatedAt)]:["لا توجد بيانات مرفوعة."]);
+  });
+ }catch(error){
+  box.replaceChildren();reportCard(box,"التقرير",["تعذر جلب التقرير ("+error.message+")."],"critical");
+ }
+}
 function formatOfficeDate(value){
  const date=new Date(value);return Number.isFinite(date.getTime())?new Intl.DateTimeFormat("ar-DZ",{dateStyle:"medium",timeStyle:"short"}).format(date):"غير متاح";
 }
@@ -132,10 +168,10 @@ async function loadOfficeOverview(){
   overviewMetrics.hidden=false;
   const timestamps=events.flatMap(event=>[event.receivedAt,event.appliedAt]).filter(value=>value&&Number.isFinite(new Date(value).getTime())).sort((a,b)=>new Date(b)-new Date(a));
   overviewState.textContent=stores.length?"تم جلب المؤشرات بنجاح.":"لم تُسجّل متاجر في إسقاط Cloud Relay حتى الآن.";
-  renderAlerts(window.PayZinaMonitor.evaluate(stores,devices));
+  lastAlerts=window.PayZinaMonitor.evaluate(stores,devices);renderAlerts(lastAlerts);
   overviewMeta.textContent="آخر حدث مزامنة: "+(timestamps.length?formatOfficeDate(timestamps[0]):"لا توجد أحداث مسجلة")+" • جلب البيانات: "+formatOfficeDate(connectionPayload.generatedAt||storePayload.generatedAt)+" • المصدر: Supabase Cloud Relay. قد تتأخر البيانات عن قاعدة Windows حتى وصول المزامنة.";
  }catch(error){
-  overviewMetrics.hidden=true;monitorAlerts.hidden=true;
+  overviewMetrics.hidden=true;monitorAlerts.hidden=true;lastAlerts=null;
   overviewState.textContent="تعذر تحديث المؤشرات: "+String(error.message||error);
   overviewMeta.textContent="تحقق من اتصال لوحة الإدارة وخدمة Cloud Relay. لم يتم تعديل أي بيانات.";
  }finally{refreshOverview.disabled=false;}
