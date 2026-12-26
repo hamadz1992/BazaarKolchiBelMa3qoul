@@ -91,3 +91,17 @@ test("forced-change UI prevents entering the normal application", async () => {
   assert.match(settings, /\/auth\/change-password/);
   assert.match(settings, /يجب تعيين كلمة مرور جديدة قبل متابعة استخدام البرنامج/);
 });
+
+
+test("default admin bootstrap is skipped when an active manager already exists", async () => {
+  const auth = await read("server/auth.mjs");
+  const setup = await read("scripts/bazaar-postgres-setup.ps1");
+  const installer = await read("build/installer.nsh");
+
+  assert.match(auth, /JOIN user_roles ur ON ur\.user_id=u\.id[\s\S]*?JOIN roles r ON r\.id=ur\.role_id[\s\S]*?u\.active=true AND r\.name='مدير'/);
+  assert.match(auth, /Existing active manager found; skipping default admin bootstrap/);
+  assert.match(setup, /\$managerExists = Invoke-Psql/);
+  assert.match(setup, /u\.active=true AND r\.name='مدير'/);
+  assert.match(setup, /\$adminExists -ne '1' -and \$managerExists -ne '1'/);
+  assert.match(installer, /\$\{ifNot\} \$\{isUpdated\}/);
+});
