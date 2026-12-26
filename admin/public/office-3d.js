@@ -76,7 +76,7 @@ try{
    box(g,.72,.48,.08,navy,0,1.08,-.18);
    box(g,.58,.07,.38,blue,0,.82,-.18);
    cyl(g,.22,.28,.62,navy,0,.76,.66);
-   sphere(g,.23,0xd9a47c,0,1.28,.72);
+   const head=sphere(g,.23,0xd9a47c,0,1.28,.72);g.userData.head=head;
    box(g,.58,.78,.14,Number(color.replace("#","0x")),0,.73,.92);
    cyl(g,.3,.3,.42,0x6b4a32,0,.23,1.65);
    const ring=new THREE.Mesh(new THREE.TorusGeometry(.72,.055,8,36),mat(green));
@@ -180,7 +180,7 @@ try{
    const time=performance.now()*.001;
    if(!reduceMotion){targetX+=(goalX-targetX)*.075;targetZ+=(goalZ-targetZ)*.075;zoom+=(goalZoom-zoom)*.075;}
    updateCamera();
-   clickable.forEach((g,i)=>{g.children[5].position.y=.08+(reduceMotion?0:Math.sin(time*1.6+i*.7)*.025);});
+   clickable.forEach((g,i)=>{g.userData.head.position.y=1.28+(reduceMotion?0:Math.sin(time*1.6+i*.7)*.025);});
    renderer.render(scene,camera);
    const rect=viewport.getBoundingClientRect();
    people.forEach(([id],i)=>{
