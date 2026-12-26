@@ -727,11 +727,11 @@ export function createAppServer() {
         if (!validated.ok) return sendJson(res, 400, { error: validated.error });
         const value = validated.value;
         const existing = await supabaseRows("manager_office_reports", "id,report_ref,duplicate_count",
-          { fingerprint: "eq." + value.fingerprint, status: "eq.pending_manager" }, null, 1);
+          { fingerprint: "eq." + value.fingerprint, status: "in.(pending_manager,approved)" }, null, 1);
         if (existing.length) {
           const previous = existing[0];
           const updated = await supabasePatchReturning("manager_office_reports",
-            { id: "eq." + previous.id, status: "eq.pending_manager" },
+            { id: "eq." + previous.id, status: "in.(pending_manager,approved)" },
             { duplicate_count: Number(previous.duplicate_count || 1) + 1, updated_at: new Date().toISOString() });
           return sendJson(res, 200, { report: updated[0] || previous, duplicate: true });
         }
