@@ -264,10 +264,22 @@ async function prepareCurrentVersionBackup(token) {
   const asset = currentRelease && findInstallerAsset(currentRelease);
   if (asset?.browser_download_url) {
     const installer = path.join(dir, `BazaarKolchiBelMa3qoul-Setup-${current}.exe`);
+    let downloadedNow = false;
     if (!fs.existsSync(installer) || fs.statSync(installer).size < 1024 * 1024) {
       await download(asset.browser_download_url, installer);
+      downloadedNow = true;
     }
-    manifest.installerSha256 = await verifyChecksum(installer, currentRelease, asset);
+
+    try {
+      manifest.installerSha256 = await verifyChecksum(installer, currentRelease, asset);
+    } catch (error) {
+      // A cached installer may be stale or corrupted. Refresh it once from the
+      // official GitHub release, then require the same trusted SHA-256 check.
+      if (downloadedNow) throw error;
+      await fsp.rm(installer, { force: true });
+      await download(asset.browser_download_url, installer);
+      manifest.installerSha256 = await verifyChecksum(installer, currentRelease, asset);
+    }
     manifest.installer = installer;
   }
 
