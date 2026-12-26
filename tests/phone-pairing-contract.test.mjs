@@ -63,6 +63,19 @@ test('pairing retry returns the first encrypted token pair instead of minting an
   assert.match(atomicMigration, /v_pair\.redemption_response_ciphertext/);
 });
 
+test('pairing user selector loads only active local users through an owner-only endpoint', () => {
+  assert.match(desktopSync, /export async function listCloudPairingUsers\(ownerUserId\)/);
+  const endpoint = desktopSync.slice(desktopSync.indexOf('export async function listCloudPairingUsers'), desktopSync.indexOf('export async function listCloudDevices'));
+  assert.match(endpoint, /ownerUserId.*identity\.ownerSourceUserId/);
+  assert.match(endpoint, /WHERE active=true AND password_hash IS NOT NULL/);
+  const api = fs.readFileSync('server/index.mjs', 'utf8');
+  assert.match(api, /GET'&&path==='\/api\/cloud\/pairing\/users'.*requireAuth/);
+  const ui = fs.readFileSync('src/CloudDevicesView.jsx', 'utf8');
+  assert.match(ui, /api\("\/cloud\/pairing\/users"\)/);
+  assert.doesNotMatch(ui, /api\("\/users"\)/);
+  assert.match(ui, /تعذر تحميل مستخدمي الربط/);
+});
+
 test('desktop synchronizes this installation accounts before creating a phone pairing code', () => {
   const start = desktopSync.indexOf('export async function createCloudPairing');
   const end = desktopSync.indexOf('export async function requestCloudInstallationRekey', start);
