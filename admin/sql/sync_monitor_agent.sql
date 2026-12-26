@@ -29,17 +29,6 @@ create table if not exists public.ai_office_tasks (
   )
 );
 
-create table if not exists public.ai_office_audit_events (
-  id bigint generated always as identity primary key,
-  entity_type text not null check (entity_type = 'task'),
-  entity_id uuid not null references public.ai_office_tasks(id) on delete restrict,
-  event_type text not null check (char_length(event_type) between 1 and 100),
-  actor_type text not null check (actor_type in ('admin','agent')),
-  actor_id text not null,
-  details jsonb not null default '{}'::jsonb check (jsonb_typeof(details) = 'object'),
-  created_at timestamptz not null default now()
-);
-
 create index if not exists ai_office_tasks_queue_idx
   on public.ai_office_tasks (created_at asc)
   where status = 'new';
@@ -49,11 +38,7 @@ create index if not exists ai_office_audit_entity_created_idx
   on public.ai_office_audit_events (entity_id, created_at desc);
 
 alter table public.ai_office_tasks enable row level security;
-alter table public.ai_office_audit_events enable row level security;
 revoke all on table public.ai_office_tasks from anon, authenticated;
-revoke all on table public.ai_office_audit_events from anon, authenticated;
 grant all on table public.ai_office_tasks to service_role;
-grant all on table public.ai_office_audit_events to service_role;
-grant usage, select on sequence public.ai_office_audit_events_id_seq to service_role;
 
 commit;
