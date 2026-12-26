@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, resolve, sep } from "node:path";
+import { test } from "node:test";
+import { chromium } from "playwright";
+
+const publicDir = resolve("admin/public");
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+
+test("AI Office loads in Chromium and supports employee selection", async () => {
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    if (url.pathname.startsWith("/api/")) {
+      res.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify({ error: "test session required" }));
+      return;
+    }
+    const relative = decodeURIComponent(url.pathname === "/" ? "/office.html" : url.pathname);
+    const file = resolve(publicDir, "." + relative);
+    if (file !== publicDir && !file.startsWith(publicDir + sep)) {
+      res.writeHead(403).end();
+      return;
+    }
+    try {
+      const body = await readFile(file);
+      res.writeHead(200, {
+        "content-type": types[extname(file)] || "application/octet-stream",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        "cache-control": "no-store"
+      });
+      res.end(body);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise(resolveListen => server.listen(0, "127.0.0.1", resolveListen));
+  const address = server.address();
+  const browser = await chromium.launch({ headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
+  try {
+    const page = await browser.newPage();
+    const pageErrors = [];
+    page.on("pageerror", error => pageErrors.push(error.message));
+    await page.goto(`http://127.0.0.1:${address.port}/office.html`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.waitForTimeout(1500);
+    assert.match(await page.locator("h1").first().textContent(), /المكتب الافتراضي/);
+    const canvas = page.locator("canvas.office-3d-canvas");
+    if (await canvas.count()) {
+      assert.equal(await page.locator(".office-3d-label").count(), 12, "3D view should expose all 12 employee labels");
+      await page.getByRole("button", { name: "المدير المالي AI" }).click();
+    } else {
+      await page.locator('.agent[data-agent="cfo"]').click();
+    }
+    await page.waitForFunction(() => document.querySelector("#agent-detail")?.textContent.includes("المدير المالي"));
+    assert.deepEqual(pageErrors, [], "office scripts should not throw uncaught browser errors");
+  } finally {
+    await browser.close();
+    await new Promise(resolveClose => server.close(resolveClose));
+  }
+});
