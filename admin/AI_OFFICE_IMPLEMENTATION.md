@@ -42,7 +42,7 @@ Before enabling this feature, separately review and apply the SQL proposal, conf
 
 - Employee cards describe planned roles; they are not running AI agents.
 - Only the sync monitor has a persisted task workflow in this branch; the other 11 employee profiles remain descriptive placeholders.
-- Drafts are not sent to a model, stored in Supabase, or executed.
+- The 11 non-sync employee profiles still have no task execution workflow.
 - The Cloud Relay overview is read-only and depends on the latest data available through the existing sync projections; it is not a live connection to the Windows database.
 - The sync monitor queue is polled by the admin server when the OpenAI key is configured; no general-purpose task scheduler or business-action executor exists.
 - The SQL proposal is committed but not applied; no production schema changes or new business-data endpoints were added.
@@ -62,9 +62,8 @@ Before enabling this feature, separately review and apply the SQL proposal, conf
 
 ## Next implementation stages
 
-1. Persist agent tasks, issue records, approval requests, and audit events in Supabase after reviewing the proposed schema and RLS design.
-2. Add narrow server-side read APIs for cloud snapshots, device status, sync events, and approved business metrics.
-3. Implement an approval lifecycle: draft → pending approval → approved/rejected → executed/failed, with payload hash, expiry, idempotency key, actor, and audit trail.
-4. Add a model orchestration service with per-agent tools and read-only scopes. No direct database access from agents.
-5. Add live status and stale-data indicators based on real sync timestamps.
-6. Add automated browser tests and deploy a staging environment on Railway before any production release.
+1. Separately approve and apply the SQL proposal to the intended Supabase project.
+2. Confirm PostgREST exposure for server-side access while keeping browser roles unprivileged.
+3. Add the OpenAI key as a Railway server-only variable, then separately approve a Railway deployment/restart.
+4. Run authenticated end-to-end tests against the deployed task lifecycle.
+5. Expand to additional agents only through separate least-privilege designs and approvals.
