@@ -136,14 +136,7 @@ try {
         SELECT 1 FROM information_schema.columns
          WHERE table_schema='public' AND table_name='returns' AND column_name='debt_reduction'
       ) AS has_return_settlement,
-      EXISTS (
-        SELECT 1 FROM information_schema.columns
-         WHERE table_schema='public' AND table_name='users' AND column_name='must_change_password'
-      ) AS has_temporary_password_flag,
-      EXISTS (
-        SELECT 1 FROM information_schema.columns
-         WHERE table_schema='public' AND table_name='users' AND column_name='temporary_password_expires_at'
-      ) AS has_temporary_password_expiry
+      to_regclass('public.user_password_reset_state') IS NOT NULL AS has_temporary_password_state
   `);
   const ready = validation.rows[0];
   if (Object.values(ready).some(value => value !== true)) {
