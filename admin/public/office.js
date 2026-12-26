@@ -42,11 +42,8 @@ function chooseAgent(id){
  draft.disabled=false;feedback.textContent="اكتب توجيهاً لهذه الوظيفة. سيُضاف كمسودة محلية فقط ولن ينفذ أي إجراء.";
 }
 document.querySelectorAll(".agent").forEach(el=>el.addEventListener("click",()=>chooseAgent(el.dataset.agent)));
-function applyCamera(){document.getElementById("scene-world").style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;document.getElementById("zoom-reset").textContent=Math.round(zoom/(window.innerWidth<650?.58:.86)*100)+"%";}
+function applyCamera(){document.getElementById("scene-world").style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;}
 function setZoom(value){zoom=Math.max(.42,Math.min(1.35,value));applyCamera();}
-document.getElementById("zoom-in").addEventListener("click",()=>setZoom(zoom+.08));
-document.getElementById("zoom-out").addEventListener("click",()=>setZoom(zoom-.08));
-document.getElementById("zoom-reset").addEventListener("click",()=>{zoom=window.innerWidth<650?.58:.86;panX=0;panY=0;applyCamera();});
 const viewport=document.getElementById("scene-viewport");
 viewport.addEventListener("pointerdown",event=>{if(event.target.closest("button"))return;drag={x:event.clientX,y:event.clientY,panX,panY};viewport.setPointerCapture(event.pointerId);viewport.classList.add("dragging");});
 viewport.addEventListener("pointermove",event=>{if(!drag)return;panX=drag.panX+(event.clientX-drag.x);panY=drag.panY+(event.clientY-drag.y);applyCamera();});
