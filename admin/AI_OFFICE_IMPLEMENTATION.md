@@ -8,7 +8,8 @@ It uses the existing administrator session and TOTP verification endpoint. The b
 Included:
 - Arabic RTL isometric office scene with 12 selectable AI employee workstations.
 - Employee descriptions, proposed responsibilities, and least-privilege boundaries.
-- Camera pan by dragging, zoom by buttons or mouse wheel, and keyboard arrow navigation.
+- Camera pan by dragging, zoom by buttons or mouse wheel, and keyboard arrow navigation plus/minus/0 controls.
+- Read-only Cloud Relay overview using the existing MFA-protected `/api/stores` and `/api/connections` endpoints, showing store/device counts and recent sync-event freshness.
 - Monitoring scope displayed as all stores and departments.
 - Priority defaults to both financial and operational.
 - Local in-page task drafts, with a delete action.
@@ -22,6 +23,7 @@ The office view now loads the pinned Three.js r128 build from cdnjs and renders 
 - Employee cards describe planned roles; they are not running AI agents.
 - Task drafts exist only in browser memory and disappear on reload.
 - Drafts are not sent to a model, stored in Supabase, or executed.
+- The Cloud Relay overview is read-only and depends on the latest data available through the existing sync projections; it is not a live connection to the Windows database.
 - No issue detection, approval engine, or task scheduler is connected yet.
 - No new Supabase tables, RLS policies, database migrations, or production data endpoints were added.
 - No Railway deployment was performed.
