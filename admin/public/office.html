@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>PayZina AI Office</title>
+  <link rel="stylesheet" href="/office.css">
+  <script src="/office.js" defer></script>
+</head>
+<body>
+  <div id="office-app">
+    <header class="office-header">
+      <a class="brand" href="/" aria-label="العودة إلى الإدارة"><span class="brand-mark">PZ</span><span><b>PayZina</b><small>AI OFFICE</small></span></a>
+      <div class="header-title"><span class="eyebrow">مقر الإدارة الذكي</span><h1>المكتب الافتراضي</h1></div>
+      <div class="header-actions"><span class="secure"><i></i> جلسة المدير</span><a class="header-link" href="/">لوحة الإدارة</a></div>
+    </header>
+    <main class="workspace">
+      <section class="scene-panel">
+        <div class="scene-heading"><div><span class="eyebrow">عرض تفاعلي ثلاثي الأبعاد</span><h2>مقر PayZina</h2><p>اختر مكتباً لعرض الموظف ومهامه.</p></div><div class="scene-controls"><button id="zoom-out" aria-label="تصغير">−</button><button id="zoom-reset" aria-label="إعادة العرض">100%</button><button id="zoom-in" aria-label="تكبير">+</button></div></div>
+        <div class="scene-viewport" id="scene-viewport">
+          <div class="scene-world" id="scene-world">
+            <div class="office-floor">
+              <div class="floor-label">PAYZINA • HEAD OFFICE</div>
+              <div class="room room-ceo"><span class="room-label">مكتب المدير الرئيسي</span><div class="executive-desk"><span>👑</span><b>أنت</b></div></div>
+              <div class="room room-meeting"><span class="room-label">قاعة الاجتماعات</span><div class="meeting-table">◈　◈　◈</div></div>
+              <div class="room room-exec"><span class="room-label">الإدارة التنفيذية</span><button class="agent" data-agent="ceo"><span class="avatar">🧭</span><b>المدير التنفيذي</b><small>01 · CEO</small><i class="state-dot"></i></button></div>
+              <div class="room room-finance"><span class="room-label">المالية والمبيعات</span><button class="agent" data-agent="cfo"><span class="avatar">💼</span><b>المدير المالي</b><small>02 · CFO</small><i class="state-dot"></i></button><button class="agent" data-agent="sales"><span class="avatar">📈</span><b>محلل المبيعات</b><small>03 · SALES</small><i class="state-dot"></i></button></div>
+              <div class="room room-stock"><span class="room-label">المخزون والمشتريات</span><button class="agent" data-agent="inventory"><span class="avatar">📦</span><b>مدير المخزون</b><small>04 · STOCK</small><i class="state-dot"></i></button><button class="agent" data-agent="procurement"><span class="avatar">🛒</span><b>مسؤول المشتريات</b><small>05 · BUYING</small><i class="state-dot"></i></button></div>
+              <div class="room room-customer"><span class="room-label">العملاء والتسويق</span><button class="agent" data-agent="customers"><span class="avatar">🤝</span><b>مسؤول العملاء</b><small>06 · CRM</small><i class="state-dot"></i></button><button class="agent" data-agent="marketing"><span class="avatar">📣</span><b>مسؤول التسويق</b><small>09 · MKT</small><i class="state-dot"></i></button></div>
+              <div class="room room-operations"><span class="room-label">العمليات والبيانات</span><button class="agent" data-agent="operations"><span class="avatar">⚙️</span><b>مدير العمليات</b><small>07 · OPS</small><i class="state-dot"></i></button><button class="agent" data-agent="data"><span class="avatar">📊</span><b>محلل البيانات</b><small>08 · DATA</small><i class="state-dot"></i></button></div>
+              <div class="room room-tech"><span class="room-label">التقنية والأمن</span><button class="agent" data-agent="sync"><span class="avatar">🔄</span><b>مراقب المزامنة</b><small>10 · SYNC</small><i class="state-dot"></i></button><button class="agent" data-agent="security"><span class="avatar">🛡️</span><b>مسؤول الأمن</b><small>11 · SEC</small><i class="state-dot"></i></button><button class="agent" data-agent="support"><span class="avatar">🧑‍💻</span><b>الدعم التقني</b><small>12 · IT</small><i class="state-dot"></i></button></div>
+              <div class="plant plant-one">🌿</div><div class="plant plant-two">🪴</div>
+            </div>
+          </div>
+        </div>
+        <div class="scene-footer"><span><i class="legend-dot"></i> مكاتب الموظفين قابلة للاختيار</span><span>منظور Isometric · نموذج أولي</span></div>
+      </section>
+      <aside class="detail-panel" aria-live="polite">
+        <div class="detail-top"><span class="eyebrow">ملف الموظف</span><span class="prototype-tag">نموذج أولي</span></div>
+        <div id="agent-detail" class="agent-detail">
+          <div class="empty-avatar">🏢</div><h2>مرحباً بك في PayZina AI Office</h2><p>اضغط على أي موظف داخل المكتب لفتح ملفه، ومعرفة اختصاصه ومسؤولياته.</p>
+          <div class="quick-stats"><div><b>12</b><small>موظفاً ذكياً</small></div><div><b>01</b><small>مدير رئيسي</small></div><div><b>100%</b><small>صلاحية الموافقة لك</small></div></div>
+        </div>
+        <div class="command-box">
+          <label for="direction">وجّه الموظف المحدد</label>
+          <textarea id="direction" rows="3" placeholder="اكتب مهمة أو سؤالاً للموظف..."></textarea>
+          <button id="draft-task" class="primary" disabled>إنشاء مسودة توجيه</button>
+          <p id="draft-feedback" class="hint">في هذا النموذج تُعرض التوجيهات كمسودات تجريبية فقط ولا تُرسل إلى موظف ذكاء اصطناعي بعد.</p>
+        </div>
+      </aside>
+    </main>
+    <footer class="office-footer"><span>PayZina AI Office</span><span>بيانات الموظفين هنا تعريفية؛ لم يتم ربط محرك الذكاء الاصطناعي أو بيانات المتاجر بعد.</span></footer>
+  </div>
+</body>
+</html>
