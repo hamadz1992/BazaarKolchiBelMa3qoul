@@ -48,7 +48,7 @@ test("AI Office loads in Chromium and supports employee selection", async () => 
     const canvas = page.locator("canvas.office-3d-canvas");
     if (await canvas.count()) {
       assert.equal(await page.locator(".office-3d-label").count(), 12, "3D view should expose all 12 employee labels");
-      await page.getByRole("button", { name: "المدير المالي AI" }).click();
+      await page.getByRole("button", { name: "فتح ملف المدير المالي AI" }).click();
     } else {
       await page.locator('.agent[data-agent="cfo"]').click();
     }
