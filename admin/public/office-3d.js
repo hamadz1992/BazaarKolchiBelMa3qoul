@@ -10,7 +10,7 @@ try{
  renderer.domElement.className="office-3d-canvas";renderer.domElement.setAttribute("aria-label","مشهد ثلاثي الأبعاد لمكتب PayZina. اسحب لتدوير الكاميرا، أو استخدم الأسهم ومفاتيح زائد وناقص. اضغط على الموظف لاختيار ملفه.");renderer.domElement.tabIndex=0;
  viewport.appendChild(renderer.domElement);
  const labels=document.createElement("div");labels.className="office-3d-labels";viewport.appendChild(labels);
- const hint=document.createElement("div");hint.className="office-3d-hint";hint.textContent="اسحب لتدوير المكتب • عجلة الماوس للتكبير • اختر موظفاً لفتح ملفه";viewport.appendChild(hint);
+ const hint=document.createElement("div");hint.className="office-3d-hint";hint.textContent="اسحب بإصبع واحد للتدوير • ضم إصبعين للتقريب أو باعد بينهما للإبعاد • اختر موظفاً لفتح ملفه";viewport.appendChild(hint);
  scene.add(new THREE.HemisphereLight(0xdceaff,0x536176,2.0));
  const sun=new THREE.DirectionalLight(0xffe5bd,2.2);sun.position.set(-10,22,14);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
  const mat=(color,roughness=.8)=>new THREE.MeshStandardMaterial({color,roughness});
@@ -61,17 +61,51 @@ try{
  });
  function select(id){if(window.PayZinaOffice)window.PayZinaOffice.chooseAgent(id);tagById.forEach((tag,key)=>tag.classList.toggle("selected",key===id));}
  const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
- let yaw=.72,pitch=.72,zoom=1,targetX=0,targetZ=0,drag=null;
+ let yaw=.72,pitch=.72,zoom=1,targetX=0,targetZ=0,drag=null;const activePointers=new Map();let pinch=null;
  function updateCamera(){const radius=34/zoom;camera.position.set(targetX+radius*Math.sin(yaw)*Math.cos(pitch),radius*Math.sin(pitch),targetZ+radius*Math.cos(yaw)*Math.cos(pitch));camera.lookAt(targetX,0,targetZ);const h=10;camera.left=-h*camera.aspect;camera.right=h*camera.aspect;camera.top=h;camera.bottom=-h;camera.updateProjectionMatrix();}
  function resize(){const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;updateCamera();}
  function zoomBy(delta){zoom=Math.max(.62,Math.min(1.65,zoom+delta));updateCamera();}
- document.getElementById("zoom-in")?.addEventListener("click",e=>{e.stopImmediatePropagation();zoomBy(.12)},true);
- document.getElementById("zoom-out")?.addEventListener("click",e=>{e.stopImmediatePropagation();zoomBy(-.12)},true);
- document.getElementById("zoom-reset")?.addEventListener("click",e=>{e.stopImmediatePropagation();zoom=1;yaw=.72;pitch=.72;targetX=0;targetZ=0;updateCamera()},true);
- viewport.addEventListener("pointerdown",e=>{if(e.target.closest("button"))return;drag={x:e.clientX,y:e.clientY,yaw,pitch,moved:false};viewport.setPointerCapture(e.pointerId)});
- viewport.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;yaw=drag.yaw-dx*.006;pitch=Math.max(.35,Math.min(1.25,drag.pitch+dy*.004));updateCamera()});
- viewport.addEventListener("pointerup",e=>{if(!drag)return;if(!drag.moved){const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObjects(clickable,true)[0];if(hit){let obj=hit.object;while(obj&&!obj.userData.agentId)obj=obj.parent;if(obj)select(obj.userData.agentId)}}drag=null});
- viewport.addEventListener("pointercancel",()=>drag=null);
+ viewport.addEventListener("pointerdown",e=>{
+  if(e.target.closest("button"))return;
+  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  viewport.setPointerCapture(e.pointerId);
+  if(activePointers.size===2){
+   drag=null;
+   const pts=[...activePointers.values()];
+   pinch={distance:Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y),zoom};
+  }else if(activePointers.size===1){
+   drag={x:e.clientX,y:e.clientY,yaw,pitch,moved:false};
+  }
+ });
+ viewport.addEventListener("pointermove",e=>{
+  if(!activePointers.has(e.pointerId))return;
+  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(activePointers.size>=2){
+   const pts=[...activePointers.values()];
+   const distance=Math.max(1,Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y));
+   if(pinch){zoom=Math.max(.62,Math.min(1.65,pinch.zoom*distance/pinch.distance));updateCamera()}
+   return;
+  }
+  if(!drag)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;
+  yaw=drag.yaw-dx*.006;pitch=Math.max(.35,Math.min(1.25,drag.pitch+dy*.004));updateCamera();
+ });
+ const finishPointer=e=>{
+  if(!activePointers.has(e.pointerId))return;
+  const wasPinching=!!pinch;
+  activePointers.delete(e.pointerId);
+  if(wasPinching){pinch=null;drag=null;if(activePointers.size===1){const p=[...activePointers.values()][0];drag={x:p.x,y:p.y,yaw,pitch,moved:true}};return}
+  if(!drag){return}
+  if(!drag.moved&&activePointers.size===0){
+   const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;
+   raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObjects(clickable,true)[0];
+   if(hit){let obj=hit.object;while(obj&&!obj.userData.agentId)obj=obj.parent;if(obj)select(obj.userData.agentId)}
+  }
+  drag=null;
+ };
+ viewport.addEventListener("pointerup",finishPointer);
+ viewport.addEventListener("pointercancel",e=>{activePointers.delete(e.pointerId);drag=null;pinch=null});
  viewport.addEventListener("wheel",e=>{e.preventDefault();zoomBy(e.deltaY<0?.07:-.07)},{passive:false});
  renderer.domElement.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"){yaw-=.08}else if(e.key==="ArrowRight"){yaw+=.08}else if(e.key==="ArrowUp"){pitch=Math.max(.35,pitch-.06)}else if(e.key==="ArrowDown"){pitch=Math.min(1.25,pitch+.06)}else if(e.key==="+"||e.key==="="){zoomBy(.08)}else if(e.key==="-"){zoomBy(-.08)}else if(e.key==="0"){yaw=.72;pitch=.72;zoom=1;targetX=0;targetZ=0}else{return}e.preventDefault();updateCamera()});
  function animate(){requestAnimationFrame(animate);const time=performance.now()*.001;clickable.forEach((g,i)=>{const bob=reduceMotion?0:Math.sin(time*1.6+i*.7)*.025;g.children[5].position.y=1.3+bob});renderer.render(scene,camera);
