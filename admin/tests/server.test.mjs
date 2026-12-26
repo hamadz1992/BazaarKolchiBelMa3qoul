@@ -56,3 +56,10 @@ test("TOTP matches RFC 6238 SHA-1 vector and rejects replayed time steps", () =>
   assert.equal(verifyTotp(secret, "287082", 59_000, 1), null);
   assert.equal(verifyTotp(secret, "wrong", 59_000, -1), null);
 });
+
+test("login limit is per client address and spoofed headers are ignored off Railway", async () => {
+  const { clientIp } = await import("../server.mjs");
+  const req = { headers: { "x-real-ip": "1.2.3.4" }, socket: { remoteAddress: "9.9.9.9" } };
+  assert.equal(clientIp(req, {}), "9.9.9.9");
+  assert.equal(clientIp(req, { RAILWAY_ENVIRONMENT_ID: "x" }), "1.2.3.4");
+});

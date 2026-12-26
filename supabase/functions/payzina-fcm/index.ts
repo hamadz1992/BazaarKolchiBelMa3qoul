@@ -1,10 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createDecipheriv, createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { Buffer } from "node:buffer";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const syncSecret = Deno.env.get("PAYZINA_CLOUD_SYNC_SECRET") ?? Deno.env.get("BAZAAR_CLOUD_SYNC_SECRET") ?? "";
 const serviceAccountJson = Deno.env.get("PAYZINA_FIREBASE_SERVICE_ACCOUNT_JSON") ?? Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON") ?? "";
 const db = createClient(supabaseUrl, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false }
@@ -62,7 +62,9 @@ async function verifyMobileSignature(req: Request, session: Record<string, unkno
     const requestUrl = new URL(req.url);
     const bodyHash = mobileRequestBodyHashes.get(req);
     if (!bodyHash) return false;
-    const canonical = timestamp + "." + nonce + "." + req.method.toUpperCase() + "." + requestUrl.pathname + requestUrl.search + "." + bodyHash;
+    // The phone signs the public URL path, but the Edge runtime exposes req.url without /functions/v1.
+    const path = "/functions/v1" + requestUrl.pathname.replace(/^\/functions\/v1/, "") + requestUrl.search;
+    const canonical = timestamp + "." + nonce + "." + req.method.toUpperCase() + "." + path + "." + bodyHash;
     if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sigBytes, new TextEncoder().encode(canonical))) return false;
     const { data, error } = await db.rpc("consume_cloud_request_nonce", {
       p_nonce_hash: digest(nonce),
@@ -143,14 +145,39 @@ async function registerToken(body: Record<string, unknown>, req: Request) {
   return json(200, { ok: true, data: { registered: true } });
 }
 
-async function verifyWindowsSignature(req: Request, rawBody: string) {
-  if (!syncSecret) return false;
+// Same derivation and format as payzina-sync-relay, which stores these secrets.
+function decryptInstallationSecret(encoded: string) {
+  try {
+    const [ivText, tagText, ciphertextText] = encoded.split(".");
+    const key = createHash("sha256").update("bazaar-cloud-installation-credential-v1:" + serviceKey, "utf8").digest();
+    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivText, "base64url"));
+    decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+    return Buffer.concat([decipher.update(Buffer.from(ciphertextText, "base64url")), decipher.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+// The sender's store comes from its own installation credential, never from a shared setting.
+async function installationCredential(installationId: string) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installationId)) return null;
+  const { data: credential, error } = await db.from("cloud_installation_credentials")
+    .select("secret_ciphertext,revoked_at").eq("installation_id", installationId).maybeSingle();
+  if (error || !credential || credential.revoked_at) return null;
+  const { data: store, error: storeError } = await db.from("cloud_stores")
+    .select("store_id").eq("installation_id", installationId).eq("status", "active").maybeSingle();
+  const secret = decryptInstallationSecret(String(credential.secret_ciphertext || ""));
+  if (storeError || !store || !secret) return null;
+  return { storeId: String(store.store_id), secret };
+}
+
+async function verifyWindowsSignature(req: Request, rawBody: string, secret: string) {
   const timestamp = req.headers.get("x-bazaar-timestamp") || "";
   const nonce = req.headers.get("x-bazaar-nonce") || "";
   const signature = req.headers.get("x-bazaar-signature") || "";
   if (!/^\d{10}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
   if (!/^[A-Za-z0-9_-]{22,128}$/.test(nonce)) return false;
-  const expected = createHmac("sha256", syncSecret).update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
+  const expected = createHmac("sha256", secret).update(timestamp + "." + nonce + "." + rawBody, "utf8").digest("hex");
   if (!safeEqualHex(expected, signature)) return false;
   const { data, error } = await db.rpc("consume_cloud_request_nonce", {
     p_nonce_hash: digest(nonce),
@@ -273,7 +300,8 @@ async function sendToDevice(projectId: string, accessToken: string, fcmToken: st
 }
 
 async function sendSale(body: Record<string, unknown>, req: Request, rawBody: string) {
-  if (!await verifyWindowsSignature(req, rawBody)) {
+  const sender = await installationCredential(String(body.installationId || ""));
+  if (!sender || !await verifyWindowsSignature(req, rawBody, sender.secret)) {
     return json(401, { ok: false, error: "توقيع خادم Windows غير صالح." });
   }
 
@@ -288,15 +316,11 @@ async function sendSale(body: Record<string, unknown>, req: Request, rawBody: st
     return json(503, { ok: false, error: "لم يتم إعداد اعتماد Firebase في Supabase Secrets." });
   }
 
-  const { data: store, error: storeError } = await db.from("cloud_store_config")
-    .select("store_id").eq("singleton", true).single();
-  if (storeError || !store?.store_id) {
-    return json(503, { ok: false, error: "هوية المتجر السحابية غير جاهزة." });
-  }
+  const storeId = sender.storeId;
 
   const { data: approvedDevices, error: deviceError } = await db.from("cloud_devices")
     .select("device_id,source_user_id")
-    .eq("store_id", store.store_id)
+    .eq("store_id", storeId)
     .eq("status", "approved");
   if (deviceError) {
     console.error("[FCM] Approved-device lookup failed:", deviceError.message);
@@ -310,7 +334,7 @@ async function sendSale(body: Record<string, unknown>, req: Request, rawBody: st
 
   const { data: devices, error: tokenError } = await db.from("cloud_mobile_push_tokens")
     .select("id,device_id,source_user_id,fcm_token")
-    .eq("store_id", store.store_id)
+    .eq("store_id", storeId)
     .eq("active", true)
     .in("device_id", approvedDeviceIds)
     .limit(500);

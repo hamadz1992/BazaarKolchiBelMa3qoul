@@ -51,6 +51,21 @@ export function sendJson(res, status, data) {
   res.end(body);
 }
 
+// Database and operating-system errors carry table names, SQL fragments and
+// file paths. The full error is logged; the client gets a plain message.
+export function publicError(error) {
+  const code = String(error?.code || '');
+  if (error?.severity && /^[0-9A-Z]{5}$/.test(code)) {
+    if (/barcode already assigned/i.test(error.message)) return { status: 409, message: 'هذا الباركود مستخدم لمنتج آخر.' };
+    if (code === '23505') return { status: 409, message: 'هذه البيانات موجودة مسبقاً.' };
+    if (code === '23503') return { status: 409, message: 'لا يمكن تنفيذ العملية لأن البيانات مرتبطة بسجلات أخرى.' };
+    if (code.startsWith('22') || code.startsWith('23')) return { status: 400, message: 'البيانات المدخلة غير صالحة.' };
+    return { status: 500, message: 'حدث خطأ غير متوقع.' };
+  }
+  if (error?.syscall) return { status: 500, message: 'حدث خطأ غير متوقع.' };
+  return { status: Number(error?.statusCode) || 500, message: error?.message || 'حدث خطأ غير متوقع.' };
+}
+
 export function sendError(res, status, message, details) {
   const requestId = requestIdOf(res);
   sendJson(res, status, { ok: false, error: message, requestId, ...(details ? { details } : {}) });
