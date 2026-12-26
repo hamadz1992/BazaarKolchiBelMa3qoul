@@ -38,7 +38,7 @@ try{
  box(scene,9,.16,.16,wall,9,1.05,-2);
  for(let x=-11;x<=11;x+=5.5){box(scene,2.7,1.05,.08,0x7ab8ff,x,1.25,-9.86);box(scene,2.85,.12,.18,blue,x,1.85,-9.78)}
  // Main executive offices.
- const executiveOffice=(x,z,accent,title)=>{
+ const executiveOffice=(x,z,accent)=>{
    box(scene,5.5,.13,4.6,0x26384d,x,.04,z);
    box(scene,5.5,1.25,.16,accent,x, .63,z-2.25);
    box(scene,.16,1.25,4.6,accent,x-2.67,.63,z);
@@ -49,8 +49,8 @@ try{
    cyl(scene,.28,.28,.52,navy,x,.28,z+1.18);
    sphere(scene,.42,0xe3e8ef,x,1.48,z+1.1);
  };
- executiveOffice(-9,-6,blue,"مكتب المدير الرئيسي");
- executiveOffice(9,-6,0x6b4a32,"مكتب مساعد المدير");
+ executiveOffice(-9,-6,blue);
+ executiveOffice(9,-6,0x6b4a32);
  // Department desk clusters in the central workspace.
  const people=[
   ["ceo","المدير التنفيذي AI",-10,-1,"#1f5fd1"],
