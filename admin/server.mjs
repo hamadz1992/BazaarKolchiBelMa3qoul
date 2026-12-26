@@ -178,21 +178,18 @@ async function supabaseInsert(table, row) {
 }
 
 
-const OFFICE_TASK_SELECT = "id,agent_id,title,instruction,priority,task_type,status,result,model,error_message,created_by,started_at,finished_at,approved_by,approved_at,created_at,updated_at";
+const OFFICE_TASK_SELECT = "id,agent_id,title,instruction,priority,status,result,model,error_message,created_by,started_at,finished_at,approved_by,approved_at,created_at,updated_at";
 
 export function normalizeOfficeTaskInput(body = {}) {
   const instruction = String(body.instruction || "").trim();
   const priority = String(body.priority || "both");
-  const taskType = String(body.taskType || "analysis");
   if (instruction.length < 3 || instruction.length > 8000) throw new Error("invalid_task_instruction");
   if (!["financial", "operational", "both"].includes(priority)) throw new Error("invalid_task_priority");
-  if (!["analysis", "sensitive"].includes(taskType)) throw new Error("invalid_task_type");
   return {
     agent_id: "sync",
     title: instruction.replace(/\\s+/g, " ").slice(0, 180),
     instruction,
-    priority,
-    task_type: taskType
+    priority
   };
 }
 
@@ -290,7 +287,7 @@ async function processNextSyncTask() {
     if (!report) throw new Error("openai_empty_response");
     const finishedAt = new Date().toISOString();
     const model = payload.model || process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini";
-    const finalStatus = claimed.task_type === "sensitive" ? "pending_approval" : "completed";
+    const finalStatus = "pending_approval";
     await supabasePatchReturning("ai_office_tasks", {
       id: "eq." + claimed.id, status: "eq.in_progress"
     }, {
@@ -301,7 +298,6 @@ async function processNextSyncTask() {
       updated_at: finishedAt,
       error_message: null
     });
-    await recordOfficeAudit(claimed.id, finalStatus === "pending_approval" ? "result_pending_approval" : "task_auto_completed", { model });
 
   } catch (error) {
     if (claimed?.id) {
@@ -765,7 +761,7 @@ export function createAppServer() {
         let task;
         try { task = normalizeOfficeTaskInput(body); }
         catch (error) {
-          return sendJson(res, 400, { error: error.message === "invalid_task_priority" ? "أولوية المهمة غير صالحة." : error.message === "invalid_task_type" ? "تصنيف المهمة غير صالح." : "اكتب مهمة من 3 إلى 8000 حرف." });
+          return sendJson(res, 400, { error: error.message === "invalid_task_priority" ? "أولوية المهمة غير صالحة." : "اكتب مهمة من 3 إلى 8000 حرف." });
         }
         const now = new Date().toISOString();
         const rows = await supabaseInsert("ai_office_tasks", {
