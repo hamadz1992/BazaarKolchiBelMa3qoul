@@ -270,7 +270,7 @@ export default function SettingsView({mustChangePassword=false,onPasswordChanged
                 <span>{formatUpdateBytes(updateInfo.downloadProgress.transferred)} من {updateInfo.downloadProgress.total>0?formatUpdateBytes(updateInfo.downloadProgress.total):'جارٍ تحديد الحجم'}</span>
                 <span>السرعة: {formatUpdateBytes(updateInfo.downloadProgress.bytesPerSecond)}/ث</span>
               </div>
-            </div>
+            </div>}
             {updateInfo.message&&<div className="settingsMessage">{updateInfo.message}</div>}
             <div className="rollbackBlock"><div className="rollbackHead"><History size={17}/><strong>آخر 3 إصدارات محفوظة</strong></div>
               {updateInfo.versions?.length?<div className="rollbackList">{updateInfo.versions.map(v=><div className="rollbackItem" key={v.version}><div><strong>{v.version}</strong><small>{v.createdAt?new Date(v.createdAt).toLocaleString('ar-DZ'):''}</small></div><button onClick={()=>rollback(v.version)} disabled={updateInfo.checking}><RotateCcw size={15}/> استعادة</button></div>)}</div>:<div className="rollbackEmpty">لا توجد إصدارات سابقة محفوظة بعد.</div>}
