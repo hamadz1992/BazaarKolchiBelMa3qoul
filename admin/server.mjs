@@ -5,6 +5,7 @@ import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { summarizeSnapshot } from "./reports.mjs";
 import { validateSyncTaskInput, sanitizeSyncSnapshots, extractOpenAIResponseText } from "./sync-monitor.mjs";
+import { validateManagerReport } from "./manager-office.mjs";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const PUBLIC = resolve(ROOT, "public");
@@ -738,6 +739,58 @@ export function createAppServer() {
         }, patch);
         if (updated.length !== 1) return sendJson(res, 409, { error: "المهمة لم تعد بانتظار المراجعة أو أنها غير موجودة." });
         return sendJson(res, 200, { task: updated[0], note: "اعتماد أو رفض التوصية يغلق المراجعة فقط؛ لا ينفذ أي إجراء تشغيلي." });
+      }
+      if (req.method === "GET" && path === "/api/office/manager/reports") {
+        const reports = await supabaseRows("manager_office_reports",
+          "id,report_ref,agent_id,agent_name,category,source,title,details,suggestion,severity,duplicate_count,status,decision_note,decided_by,decided_at,created_at,updated_at",
+          {}, "created_at.desc", 100);
+        const counts = reports.reduce((result, report) => {
+          result[report.status] = (result[report.status] || 0) + 1;
+          result[report.severity] = (result[report.severity] || 0) + 1;
+          return result;
+        }, {});
+        return sendJson(res, 200, { reports, counts, generatedAt: new Date().toISOString(),
+          telemetry: { sync: "cloud_relay_snapshot", security: "not_connected", diagnostics: "not_connected" } });
+      }
+      if (req.method === "POST" && path === "/api/office/manager/reports") {
+        assertSameOrigin(req);
+        if (!rateLimit("manager-office-report:" + username, 120)) return sendJson(res, 429, { error: "تم بلوغ حد إرسال التقارير مؤقتاً." });
+        const body = await readJson(req, 8192);
+        const validated = validateManagerReport(body);
+        if (!validated.ok) return sendJson(res, 400, { error: validated.error });
+        const value = validated.value;
+        const existing = await supabaseRows("manager_office_reports", "id,report_ref,duplicate_count",
+          { fingerprint: "eq." + value.fingerprint, status: "eq.pending_manager" }, null, 1);
+        if (existing.length) {
+          const previous = existing[0];
+          const updated = await supabasePatchReturning("manager_office_reports",
+            { id: "eq." + previous.id, status: "eq.pending_manager" },
+            { duplicate_count: Number(previous.duplicate_count || 1) + 1, updated_at: new Date().toISOString() });
+          return sendJson(res, 200, { report: updated[0] || previous, duplicate: true });
+        }
+        const reportRef = "PZ-" + randomBytes(5).toString("hex").toUpperCase();
+        const inserted = await supabaseInsert("manager_office_reports", {
+          ...value, report_ref: reportRef, status: "pending_manager"
+        });
+        return sendJson(res, 201, { report: inserted[0], duplicate: false });
+      }
+      const managerDecision = path.match(/^\\/api\\/office\\/manager\\/reports\\/([0-9a-f-]{36})\\/(approve|reject)$/i);
+      if (req.method === "POST" && managerDecision) {
+        assertSameOrigin(req);
+        const body = await readJson(req, 4096);
+        const decision = managerDecision[2] === "approve" ? "approved" : "rejected";
+        const now = new Date().toISOString();
+        const updated = await supabasePatchReturning("manager_office_reports", {
+          id: "eq." + managerDecision[1], status: "eq.pending_manager"
+        }, {
+          status: decision, decision_note: String(body.note || "").trim().slice(0, 1000) || null,
+          decided_by: username, decided_at: now, updated_at: now
+        });
+        if (updated.length !== 1) return sendJson(res, 409, { error: "التقرير غير موجود أو سبق اتخاذ قرار بشأنه." });
+        return sendJson(res, 200, { report: updated[0],
+          note: decision === "approved"
+            ? "سُجلت موافقة المدير فقط. لم يُنفذ أي إصلاح أو تغيير تشغيلي."
+            : "سُجل رفض التقرير. لم يُنفذ أي إجراء." });
       }
       if (req.method === "GET" && path === "/api/stores") {
         const stores = await getStores();
