@@ -18,7 +18,7 @@
  agents.forEach(agent=>{const card=document.createElement("div");card.className="manager-agent";const name=document.createElement("b");name.textContent=agent.name;const role=document.createElement("span");role.textContent=agent.role;const scope=document.createElement("small");scope.textContent="النطاق: "+agent.scope;card.append(name,role,scope);agentsBox.append(card);});
  const summary=document.createElement("div");summary.className="manager-summary";
  const list=document.createElement("ul");list.className="manager-report-list";
- const foot=document.createElement("p");foot.className="manager-footnote";foot.textContent="المراقبة الحالية: فحص دوري كل 5 دقائق أثناء فتح المكتب، وليست عاملاً خادمياً مستمراً بعد. مصادر المراقبة الحالية: لقطات Cloud Relay فقط. مراقبة الأمن وأخطاء التطبيقات والأجهزة غير المتصلة تحتاج إلى إرسال سجلات وHeartbeat من تطبيقات Windows والهاتف والخادم. الموافقة تسجل قرار المدير ولا تنفذ إصلاحاً تلقائياً.";
+ const foot=document.createElement("p");foot.className="manager-footnote";foot.textContent="المراقبة الحالية: فحص دوري كل 5 دقائق أثناء فتح المكتب، وليست عاملاً خادمياً مستمراً بعد. الوكيل الأول يقرأ حالة المتجر ووجود لقطة Cloud Relay فقط، ولا يثبت اتصال قاعدة Windows مباشرة؛ الوكيل الثاني يرصد تأخر الرفع وأحداث الأجهزة. الأمن وتشخيص الأعطال ينتظران سجلات وHeartbeat من العملاء والخادم. مراقبة الأمن وأخطاء التطبيقات والأجهزة غير المتصلة تحتاج إلى إرسال سجلات وHeartbeat من تطبيقات Windows والهاتف والخادم. الموافقة تسجل قرار المدير ولا تنفذ إصلاحاً تلقائياً.";
  section.append(heading,agentsBox,summary,list,foot);host.after(section);
  function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;}
  function date(value){const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("ar-DZ",{dateStyle:"medium",timeStyle:"short"}).format(d):"—";}
@@ -61,19 +61,25 @@
   catch(error){list.replaceChildren(node("li","manager-empty","تعذر تحميل التقارير: "+String(error.message||error)));}
   finally{refresh.disabled=false;}
  }
- async function publishFromSyncAlerts(alerts){
+ async function publishFromSyncAlerts(alerts, stores){
   const target="بزار كل شيء بالمعقول";
-  const relevant=(Array.isArray(alerts)?alerts:[]).filter(a=>String(a.store||"").trim()===target);
-  for(const alert of relevant){
-   const critical=alert.level==="critical";
-   const title=String(alert.message||"").includes("هاتف")?"انقطاع اتصال هاتف مرتبط":"تأخر أو توقف مزامنة المحل";
-   const body={source:target,title,details:String(alert.message||"تم رصد حالة تحتاج إلى مراجعة."),suggestion:"تحقق من اتصال الكمبيوتر والإنترنت وخدمة المزامنة، ثم أعد الفحص بعد عودة الاتصال.",severity:critical?"critical":"warning",category:"sync"};
-   for(const agentId of ["bazaar_sync","store_dev_sync"]){
-    try{await fetch("/api/office/manager/reports",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...body,agentId})});}
-    catch{/* The next monitoring cycle retries report delivery. */}
-   }
+  const store=(Array.isArray(stores)?stores:[]).find(row=>String(row.display_name||row.store_key||"").trim()===target);
+  const connectionReports=[];
+  if(store && store.status!=="active"){
+   connectionReports.push({agentId:"bazaar_sync",source:target,title:"حالة المحل غير نشطة في Cloud Relay",details:"حالة تسجيل المحل الحالية: "+String(store.status||"غير معروفة")+". هذا مؤشر سحابي وليس فحصاً مباشراً لقاعدة بيانات Windows.",suggestion:"تحقق من اتصال المحل وخدمة Cloud Relay ثم أعد الفحص.",severity:"critical",category:"connection"});
+  }else if(store && !store.metrics?.snapshotUpdatedAt){
+   connectionReports.push({agentId:"bazaar_sync",source:target,title:"لا توجد لقطة بيانات حديثة للمحل",details:"لم تصل لقطة بيانات للمحل عبر Cloud Relay؛ لا يمكن تأكيد اتصال قاعدة البيانات من البيانات المتاحة.",suggestion:"تحقق من تشغيل تطبيق المحل وإرسال Heartbeat ولقطة البيانات.",severity:"warning",category:"connection"});
   }
-  if(relevant.length)void load();
+  const syncAlerts=(Array.isArray(alerts)?alerts:[]).filter(a=>String(a.store||"").trim()===target);
+  syncAlerts.forEach(alert=>{
+   const isPhone=String(alert.message||"").includes("هاتف");
+   connectionReports.push({agentId:"store_dev_sync",source:target,title:isPhone?"انقطاع اتصال هاتف مرتبط":"تأخر أو توقف مزامنة المحل",details:String(alert.message||"تم رصد حالة تحتاج إلى مراجعة."),suggestion:"تحقق من اتصال الكمبيوتر والإنترنت وخدمة المزامنة، ثم أعد الفحص بعد عودة الاتصال.",severity:alert.level==="critical"?"critical":"warning",category:"sync"});
+  });
+  for(const body of connectionReports){
+   try{await fetch("/api/office/manager/reports",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});}
+   catch{/* The next monitoring cycle retries report delivery. */}
+  }
+  if(connectionReports.length)void load();
  }
  refresh.addEventListener("click",load);
  window.PayZinaManagerOffice=Object.freeze({publishFromSyncAlerts,refresh:load});
