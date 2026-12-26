@@ -20,3 +20,17 @@
 .remove-draft{justify-self:start;border:1px solid #68484a;background:#39272e;color:#e7b7b7;border-radius:7px;padding:5px 8px;font-size:9px;cursor:pointer}
 .state-dot{background:#c6a66b;box-shadow:0 0 8px #c6a66b66}
 @media(max-width:650px){.monitoring-tags span{font-size:8px}.draft-list{max-height:180px}}
+
+
+/* Three-dimensional office layer with a graceful CSS fallback */
+.scene-viewport{position:relative}
+.scene-viewport.three-ready .scene-world{display:none}
+.office-3d-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+.office-3d-canvas:active{cursor:grabbing}
+.office-3d-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.office-3d-label{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;display:flex;align-items:center;gap:6px;white-space:nowrap;background:#101a2aeF;border:1px solid #b99a60;color:#f4ead3;border-radius:8px;padding:6px 9px;font-size:10px;box-shadow:0 5px 18px #0007;cursor:pointer}
+.office-3d-label:before{content:"";width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#c6a66b}
+.office-3d-label.selected{background:#9c783d;color:#fff;border-color:#f4d28d}
+.office-3d-label:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.office-3d-hint{position:absolute;bottom:12px;left:12px;z-index:2;background:#0b1220c9;color:#d6e0ec;border:1px solid #ffffff22;border-radius:8px;padding:7px 10px;font-size:9px;pointer-events:none}
+@media(max-width:650px){.office-3d-label{font-size:8px;padding:5px 7px}.office-3d-hint{font-size:8px;bottom:7px;left:7px}}
