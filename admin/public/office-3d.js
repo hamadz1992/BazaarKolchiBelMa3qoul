@@ -62,7 +62,7 @@ try{
  function select(id){if(window.PayZinaOffice)window.PayZinaOffice.chooseAgent(id);tagById.forEach((tag,key)=>tag.classList.toggle("selected",key===id));}
  const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
  let yaw=.72,pitch=.72,zoom=1,targetX=0,targetZ=0,drag=null;const activePointers=new Map();let pinch=null;
- function updateCamera(){const radius=34/zoom;camera.position.set(targetX+radius*Math.sin(yaw)*Math.cos(pitch),radius*Math.sin(pitch),targetZ+radius*Math.cos(yaw)*Math.cos(pitch));camera.lookAt(targetX,0,targetZ);const h=10;camera.left=-h*camera.aspect;camera.right=h*camera.aspect;camera.top=h;camera.bottom=-h;camera.updateProjectionMatrix();}
+ function updateCamera(){const radius=34;camera.position.set(targetX+radius*Math.sin(yaw)*Math.cos(pitch),radius*Math.sin(pitch),targetZ+radius*Math.cos(yaw)*Math.cos(pitch));camera.lookAt(targetX,0,targetZ);const h=10/zoom;camera.left=-h*camera.aspect;camera.right=h*camera.aspect;camera.top=h;camera.bottom=-h;camera.updateProjectionMatrix();}
  function resize(){const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;updateCamera();}
  function zoomBy(delta){zoom=Math.max(.62,Math.min(1.65,zoom+delta));updateCamera();}
  viewport.addEventListener("pointerdown",e=>{
