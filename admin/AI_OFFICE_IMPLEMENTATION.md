@@ -30,7 +30,7 @@ The sync monitor is the first bounded server-side agent. Its task lifecycle is:
 `new → in_progress → pending_approval → completed`, with `failed` for errors.
 A successful model response is never auto-approved: the administrator must explicitly approve it in the office UI. Approval only closes the review workflow; it does not execute a business action.
 
-Tasks and append-only audit events are stored in `public.ai_office_tasks` and `public.ai_office_audit_events`. The proposal SQL is `admin/sql/sync_monitor_agent.sql`; it is not applied to Supabase by this branch. Both tables enable RLS, revoke browser-role privileges, and grant access only to the server-side `service_role`. The current admin app uses its own signed session and mandatory TOTP rather than Supabase Auth, so browser access is intentionally absent instead of relying on `auth.uid()`.
+Tasks, ownership, and approval metadata are stored in `public.ai_office_tasks`. The proposal SQL is `admin/sql/sync_monitor_agent.sql`; it is not applied to Supabase by this branch. The task table enables RLS, revokes browser-role privileges, and grants access only to the server-side `service_role`. The current admin app uses its own signed session and mandatory TOTP rather than Supabase Auth, so browser access is intentionally absent instead of relying on `auth.uid()`.
 
 The worker calls only the existing `getStores()` and `getConnections()` data paths corresponding to `GET /api/stores` and `GET /api/connections`. It passes a reduced, read-only summary to the fixed OpenAI Responses API endpoint. The model receives no tools, credentials, arbitrary URL fetch capability, database access, or write APIs. It cannot mutate store, device, sync, sales, stock, or customer data.
 
