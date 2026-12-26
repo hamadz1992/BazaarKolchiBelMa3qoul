@@ -18,8 +18,8 @@ try{
  const labels=document.createElement("div");labels.className="office-3d-labels";viewport.appendChild(labels);
  const hint=document.createElement("div");hint.className="office-3d-hint";hint.textContent="اسحب للتدوير • ضم إصبعين للتقريب والإبعاد • اختر موظفاً لفتح ملفه";viewport.appendChild(hint);
  const roomLabels=[];
- const hemi=new THREE.HemisphereLight(0xffffff,0x8294a8,2.1);scene.add(hemi);
- const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-12,24,15);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+ const hemi=new THREE.HemisphereLight(0xffffff,0x8294a8,.65);scene.add(hemi);
+ const sun=new THREE.DirectionalLight(0xffffff,1.05);sun.position.set(-12,24,15);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
  const mat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});
  const wood=0x765039, blue=0x2864a8, wall=0x26384d, navy=0x101a2a, green=0x28734d;
  const box=(parent,w,h,d,color,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
