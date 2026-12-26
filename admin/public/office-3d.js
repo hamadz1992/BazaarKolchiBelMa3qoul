@@ -85,6 +85,16 @@ try{
    tag.setAttribute("aria-label","فتح ملف "+name);tag.addEventListener("click",()=>select(id));
    labels.append(tag);tagById.set(id,tag);employeeStates.get(id).tag=tag;
  });
+ const taskStateColors={idle:green,new:0x8b5cf6,in_progress:0xe5ad54,pending_approval:0x60a5fa,failed:0xef6b73,completed:green};
+ if(window.PayZinaOffice){
+   window.PayZinaOffice.setAgentTaskState=(id,status)=>{
+     const state=employeeStates.get(id);if(!state)return;
+     state.taskStatus=Object.prototype.hasOwnProperty.call(taskStateColors,status)?status:"idle";
+     state.ring.material.color.set(taskStateColors[state.taskStatus]);
+     state.tag.dataset.taskState=state.taskStatus;
+     state.tag.title=({idle:"لا توجد مهمة نشطة",new:"مهمة جديدة",in_progress:"قيد التنفيذ",pending_approval:"بانتظار موافقة المدير",failed:"فشلت المهمة",completed:"مهمة منتهية"})[state.taskStatus];
+   };
+ }
  // Recreation zone: game table, seating and floor markings.
  box(scene,5.6,.12,4.6,0x26384d,-8,.06,6.6);
  box(scene,2.6,.22,1.35,0x15803d,-8,.82,6.6);
@@ -103,7 +113,7 @@ try{
  actions.forEach(button=>button.addEventListener("click",()=>{
    const active=button.dataset.officeAction==="start";
    employeeStates.forEach(state=>{
-     state.active=active;state.ring.material.color.set(active?green:0x8b93a7);
+     state.active=active;state.ring.material.color.set(state.taskStatus&&state.taskStatus!=="idle"?taskStateColors[state.taskStatus]:(active?green:0x8b93a7));
      state.tag.classList.toggle("inactive",!active);
      state.tag.title=active?"حالة العرض: يعمل":"حالة العرض: متوقف";
    });
