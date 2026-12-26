@@ -21,13 +21,13 @@ try{
  const hemi=new THREE.HemisphereLight(0xffffff,0x8294a8,2.1);scene.add(hemi);
  const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-12,24,15);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
  const mat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});
- const wood=0x8a5a3b, blue=0x1f5fd1, wall=0xf2f4f8, navy=0x14213d, green=0x2f8f4e;
+ const wood=0x765039, blue=0x2864a8, wall=0x26384d, navy=0x101a2a, green=0x28734d;
  const box=(parent,w,h,d,color,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
  const cyl=(parent,r1,r2,h,color,x,y,z)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,20),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
  const sphere=(parent,r,color,x,y,z)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),mat(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m};
  // Full office floor: light blue work zone and warm timber recreation / lounge zone.
- box(scene,28,.45,20,0xcfe0f5,0,-.25,0);
- box(scene,28,.08,7,0xc89563,0,.015,6.5);
+ box(scene,28,.45,20,0x1b2b40,0,-.25,0);
+ box(scene,28,.08,7,0x344052,0,.015,6.5);
  // Perimeter walls and dark navy skirting.
  box(scene,28,2.1,.22,wall,0,1,-10);
  box(scene,.22,2.1,20,wall,-14,1,0);
@@ -40,7 +40,7 @@ try{
  for(let x=-11;x<=11;x+=5.5){box(scene,2.7,1.05,.08,0x7ab8ff,x,1.25,-9.86);box(scene,2.85,.12,.18,blue,x,1.85,-9.78)}
  // Main executive offices.
  const executiveOffice=(x,z,accent,title)=>{
-   box(scene,5.5,.13,4.6,0xe8edf3,x,.04,z);
+   box(scene,5.5,.13,4.6,0x26384d,x,.04,z);
    box(scene,5.5,1.25,.16,accent,x, .63,z-2.25);
    box(scene,.16,1.25,4.6,accent,x-2.67,.63,z);
    box(scene,2.7,.28,1.35,wood,x,.42,z+.2);
@@ -71,10 +71,10 @@ try{
  const clickable=[],tagById=new Map(),employeeStates=new Map();
  people.forEach(([id,name,x,z,color])=>{
    const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
-   box(g,1.9,.22,1.18,0xffffff,0,.72,0);
-   box(g,1.72,.7,.1,0xdde3ee,0,.32,-.53);
+   box(g,1.9,.22,1.18,0x52677b,0,.72,0);
+   box(g,1.72,.7,.1,0x26384d,0,.32,-.53);
    box(g,.72,.48,.08,navy,0,1.08,-.18);
-   box(g,.58,.07,.38,blue,0,.82,-.18);
+   box(g,.58,.07,.38,0x4a78a8,0,.82,-.18);
    cyl(g,.22,.28,.62,navy,0,.76,.66);
    const head=sphere(g,.23,0xd9a47c,0,1.28,.72);g.userData.head=head;
    box(g,.58,.78,.14,Number(color.replace("#","0x")),0,.73,.92);
@@ -89,16 +89,16 @@ try{
  });
  function addRoomLabel(text,x,z){const el=document.createElement("div");el.className="office-3d-room-label";el.textContent=text;labels.append(el);roomLabels.push({el,x,z});}
  // Recreation zone: game table, seating and floor markings.
- box(scene,5.6,.12,4.6,0xd9e7f7,-8,.06,6.6);
+ box(scene,5.6,.12,4.6,0x26384d,-8,.06,6.6);
  box(scene,2.6,.22,1.35,0x15803d,-8,.82,6.6);
- box(scene,2.7,.08,.08,0xffffff,-8,.98,6.6);
- box(scene,.07,.28,1.35,0xffffff,-8,.98,6.6);
+ box(scene,2.7,.08,.08,0x9aabc0,-8,.98,6.6);
+ box(scene,.07,.28,1.35,0x9aabc0,-8,.98,6.6);
  for(const x of [-10.3,-5.7])for(const z of [5.3,7.9]){box(scene,.55,.5,.55,blue,x,.25,z);box(scene,.12,.7,.12,wood,x,.6,z)}
  addRoomLabel("مكان اللعب",-8,4.35);
  // Coffee lounge: wood counter, cups, tables, chairs and plants.
- box(scene,5.6,.12,4.6,0xe6d4c1,8,.06,6.6);
- box(scene,3.2,1,.72,wood,8,.52,5.1);box(scene,3.3,.12,.82,0xffffff,8,1.08,5.1);
- for(const x of [7.1,8,8.9]){cyl(scene,.13,.13,.22,0xffffff,x,1.24,5.1);cyl(scene,.08,.08,.1,blue,x,1.39,5.1)}
+ box(scene,5.6,.12,4.6,0x344052,8,.06,6.6);
+ box(scene,3.2,1,.72,wood,8,.52,5.1);box(scene,3.3,.12,.82,0x71849a,8,1.08,5.1);
+ for(const x of [7.1,8,8.9]){cyl(scene,.13,.13,.22,0xd7e0ea,x,1.24,5.1);cyl(scene,.08,.08,.1,blue,x,1.39,5.1)}
  cyl(scene,.72,.72,.18,wood,7.1,.68,7.5);cyl(scene,.08,.08,.66,wood,7.1,.34,7.5);
  for(const x of [6.1,8.1]){cyl(scene,.26,.26,.42,blue,x,.25,7.5)}
  [[11,8],[-12,8],[-12,-1],[12,-1]].forEach(([x,z])=>{cyl(scene,.28,.34,.45,wood,x,.22,z);sphere(scene,.55,green,x,.82,z)});
