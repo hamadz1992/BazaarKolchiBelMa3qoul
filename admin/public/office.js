@@ -1,4 +1,3 @@
-const app=document.getElementById("office-app");
 const agents={
  ceo:{name:"المدير التنفيذي الذكي",role:"AI CEO",emoji:"🧭",summary:"يشرف على أداء الأقسام الاثني عشر ويجمع نتائج التحقيقات في تقرير موحد للمدير الرئيسي.",tasks:["مراجعة تقارير الأقسام وتحديد الأولويات.","توزيع التحقيقات ومتابعة تقدمها.","ربط المشكلات التشغيلية والمالية والتقنية.","رفع التوصيات والقرارات المقترحة للمدير."],scope:"قراءة التقارير، إنشاء المهام وتنسيقها، دون اعتماد إجراءات تغييرية."},
  cfo:{name:"المدير المالي الذكي",role:"AI CFO",emoji:"💼",summary:"يراقب المؤشرات المالية والفروقات والربحية اعتماداً على البيانات المتاحة.",tasks:["تحليل الإيرادات والمصروفات وهوامش الربح.","مراجعة الفروقات المالية والتنبيه إليها.","تحليل الديون والمبالغ المستحقة عند توفرها.","اقتراح تحسينات التكاليف والربحية."],scope:"قراءة وتحليل فقط؛ لا يغير الأرصدة ولا يعتمد المدفوعات."},
@@ -20,7 +19,7 @@ const draftList=document.getElementById("draft-list"),draftCount=document.getEle
 function renderTasks(){
  draftList.replaceChildren();draftCount.textContent=String(tasks.length);
  if(!tasks.length){const empty=document.createElement("li");empty.className="draft-empty";empty.textContent="لا توجد مهام مقترحة بعد.";draftList.append(empty);return;}
- tasks.slice().reverse().forEach((task,index)=>{
+ tasks.slice().reverse().forEach(task=>{
   const item=document.createElement("li");item.className="draft-item";
   const title=document.createElement("b");title.textContent=task.agentName;
   const body=document.createElement("p");body.textContent=task.text;
