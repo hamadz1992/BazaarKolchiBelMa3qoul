@@ -124,7 +124,7 @@ export async function ensureAdmin() {
 export async function login(username,password,clientIp='unknown') {
   await cleanupExpiredSessions();
   await enforceLoginLimit(username,clientIp);
-  const r=await query(`SELECT id,name,username,password_hash,active,COALESCE(must_change_password,false) AS must_change_password,temporary_password_expires_at FROM users WHERE username=$1 LIMIT 1`,[String(username||'').trim()]);
+  const r=await query(`SELECT u.id,u.name,u.username,u.password_hash,u.active,COALESCE(ps.must_change_password,false) AS must_change_password,ps.temporary_password_expires_at FROM users u LEFT JOIN user_password_reset_state ps ON ps.user_id=u.id WHERE u.username=$1 LIMIT 1`,[String(username||'').trim()]);
   const u=r.rows[0];
   if(!u || !u.active || !verifyPassword(password,u.password_hash)) { await recordLoginFailure(username,clientIp); const e=new Error('اسم المستخدم أو كلمة المرور غير صحيحة.'); e.statusCode=401; throw e; }
   if(u.must_change_password && (!u.temporary_password_expires_at || new Date(u.temporary_password_expires_at).getTime()<=Date.now())) { const e=new Error('انتهت صلاحية كلمة المرور المؤقتة. اطلب إنشاء كلمة مؤقتة جديدة.'); e.statusCode=401; e.code='TEMPORARY_PASSWORD_EXPIRED'; throw e; }
@@ -142,7 +142,7 @@ export async function authenticate(req) {
   const h=req.headers.authorization||'';
   if(!h.startsWith('Bearer ')) return null;
   const token=h.slice(7).trim(); if(!token) return null;
-  const r=await query(`SELECT u.id,u.name,u.username,u.active,COALESCE(u.must_change_password,false) AS must_change_password,u.temporary_password_expires_at,s.id AS session_id FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true`,[tokenHash(token)]);
+  const r=await query(`SELECT u.id,u.name,u.username,u.active,COALESCE(ps.must_change_password,false) AS must_change_password,ps.temporary_password_expires_at,s.id AS session_id FROM auth_sessions s JOIN users u ON u.id=s.user_id LEFT JOIN user_password_reset_state ps ON ps.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true`,[tokenHash(token)]);
   if(!r.rows[0]) return null;
   await query(`UPDATE auth_sessions SET last_seen_at=now() WHERE id=$1`,[r.rows[0].session_id]);
   return r.rows[0];
@@ -160,7 +160,8 @@ export async function changePassword(req, currentPassword, newPassword) {
     const error = new Error('اختر كلمة مرور جديدة مختلفة عن الحالية.'); error.statusCode=400; throw error;
   }
   await withTransaction(async client => {
-    await client.query('UPDATE users SET password_hash=$2,must_change_password=false,temporary_password_expires_at=NULL,password_changed_at=now() WHERE id=$1',[user.id,hashPassword(next)]);
+    await client.query('UPDATE users SET password_hash=$2,password_changed_at=now() WHERE id=$1',[user.id,hashPassword(next)]);
+    await client.query(`INSERT INTO user_password_reset_state(user_id,must_change_password,temporary_password_expires_at,updated_at) VALUES($1,false,NULL,now()) ON CONFLICT(user_id) DO UPDATE SET must_change_password=false,temporary_password_expires_at=NULL,updated_at=now()`,[user.id]);
     await client.query('DELETE FROM auth_sessions WHERE user_id=$1 AND id<>$2',[user.id,user.session_id]);
   });
   return {changed:true};
