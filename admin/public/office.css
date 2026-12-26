@@ -104,3 +104,34 @@
 
 .command-box{display:none!important}
 .manager-agent-room{z-index:2}
+
+
+/* AI Engine Control Center */
+.ai-engine-control{display:grid;gap:11px;margin-top:12px;padding:13px;border:1px solid #52617a;border-radius:12px;background:#111d2d;text-align:right}
+.ai-engine-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.ai-engine-heading h2{font-size:13px;color:#f3d69c;margin:5px 0}
+.ai-engine-heading p,.ai-engine-note{font-size:9px;line-height:1.8;color:#9aabc0;margin:4px 0 0}
+.ai-engine-heading button,.ai-provider-card button,.ai-agent-routing>button{border:1px solid #52677b;background:#1a2c40;color:#e1eaf4;border-radius:7px;padding:7px 9px;font-size:10px;cursor:pointer}
+.ai-engine-runtime{margin:0;padding:9px 10px;border:1px solid #8a6d2f;background:#3a2f17;color:#f3d28e;border-radius:8px;font-size:10px;line-height:1.8}
+.ai-provider-cards{display:grid;grid-template-columns:1fr;gap:8px}
+.ai-provider-card{display:grid;gap:7px;padding:10px;border:1px solid #344a63;border-radius:9px;background:#172538}
+.ai-provider-card header{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.ai-provider-card header b{font-size:11px;color:#e8eef7}
+.ai-provider-state{font-size:9px;color:#e8c783}
+.ai-provider-card p{font-size:9px;line-height:1.7;color:#9aabc0;margin:0}
+.ai-provider-card input{width:100%;min-width:0;background:#0d1726;color:#edf3fa;border:1px solid #34475e;border-radius:8px;padding:9px;font-size:10px}
+.ai-provider-actions{display:flex;flex-wrap:wrap;gap:7px}
+.ai-provider-actions button:disabled,.ai-engine-heading button:disabled,.ai-agent-routing>button:disabled{opacity:.5;cursor:wait}
+.ai-agent-routing{display:grid;gap:7px;padding:11px;border:1px solid #344a63;border-radius:9px;background:#0e1a2a}
+.ai-agent-routing h3,.ai-provider-events h3{font-size:11px;color:#f3d69c;margin:0}
+.ai-agent-routing label{font-size:9px;color:#b9c7d6}
+.ai-agent-routing select,.ai-agent-routing input[type=text]{width:100%;min-width:0;background:#0b1422;color:#edf3fa;border:1px solid #34475e;border-radius:8px;padding:9px;font-size:10px}
+.ai-switch-row{display:flex;align-items:center;gap:7px;line-height:1.7}
+.ai-switch-row input{accent-color:#d8b66f}
+.ai-provider-events{display:grid;gap:7px}
+.ai-provider-events ul{list-style:none;padding:0;margin:0;display:grid;gap:5px;max-height:190px;overflow:auto}
+.ai-provider-events li{padding:7px 9px;border:1px solid #30445b;border-radius:7px;background:#172538;color:#b9c7d6;font-size:9px;line-height:1.7;overflow-wrap:anywhere}
+.ai-engine-error{border-color:#8a3b3b!important;background:#3d1d22!important;color:#ffc4cd!important}
+.ai-engine-ok{border-color:#32634f!important;background:#18392e!important;color:#b9f5d7!important}
+@media(min-width:1200px){.ai-provider-cards{grid-template-columns:1fr 1fr}}
+@media(max-width:650px){.ai-engine-control{padding:9px}.ai-engine-heading h2{font-size:12px}}
