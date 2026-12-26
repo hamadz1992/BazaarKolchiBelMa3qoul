@@ -34,8 +34,6 @@ create index if not exists ai_office_tasks_queue_idx
   where status = 'new';
 create index if not exists ai_office_tasks_status_created_idx
   on public.ai_office_tasks (status, created_at desc);
-create index if not exists ai_office_audit_entity_created_idx
-  on public.ai_office_audit_events (entity_id, created_at desc);
 
 alter table public.ai_office_tasks enable row level security;
 revoke all on table public.ai_office_tasks from anon, authenticated;
