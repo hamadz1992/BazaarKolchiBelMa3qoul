@@ -1,0 +1,37 @@
+name: AI Office Browser Smoke Test
+
+on:
+  pull_request:
+    paths:
+      - "admin/public/office.html"
+      - "admin/public/office.css"
+      - "admin/public/office.js"
+      - "admin/public/office-3d.js"
+      - "admin/server.mjs"
+      - "tests/ai-office-browser.test.mjs"
+      - ".github/workflows/ai-office-browser.yml"
+  push:
+    branches: [main]
+    paths:
+      - "admin/public/office.html"
+      - "admin/public/office.css"
+      - "admin/public/office.js"
+      - "admin/public/office-3d.js"
+      - "admin/server.mjs"
+      - "tests/ai-office-browser.test.mjs"
+      - ".github/workflows/ai-office-browser.yml"
+
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.12.0"
+      - name: Install browser test runner
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install chromium
+      - name: Run AI Office browser test
+        run: node --test tests/ai-office-browser.test.mjs
