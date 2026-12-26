@@ -24,6 +24,6 @@ export function validateManagerReport(body = {}) {
   if ((agentId === "bazaar_sync" || agentId === "store_dev_sync") && source !== "بزار كل شيء بالمعقول") {
     return { ok: false, error: "هذا الوكيل مخوّل بمراقبة محل بزار كل شيء بالمعقول فقط." };
   }
-  const fingerprint = createHash("sha256").update([agentId, category, source, title, details].join("\n")).digest("hex");
+  const fingerprint = createHash("sha256").update([agentId, category, source, title].join("\n")).digest("hex");
   return { ok: true, value: { agent_id: agentId, agent_name: agent.name, category, source, title, details, suggestion, severity, fingerprint } };
 }
