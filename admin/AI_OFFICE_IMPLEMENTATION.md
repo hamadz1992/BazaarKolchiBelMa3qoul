@@ -13,7 +13,7 @@ Included:
 - Priority defaults to both financial and operational.
 - Local in-page task drafts, with a delete action.
 
-## Explicit prototype limitations
+## Task and approval data model (proposal only)\n\nA reviewed SQL proposal is stored at `admin/sql/ai_office_schema_proposal.sql`. It defines task, approval, and append-oriented audit-event tables; status constraints; idempotency keys; payload hashes; expiry timestamps; and indexes for the task queues. RLS is enabled and browser roles (`anon`, `authenticated`) receive no table privileges; only the server-side `service_role` is granted access. The SQL is deliberately **not applied** to Supabase and is not a production migration.\n\nThe approval lifecycle must be implemented with transactional database functions (or an equivalent single transaction) so task status, approval decision, and audit event cannot diverge. Approval must bind to the exact payload hash and expiry, and execution must re-check both immediately before acting. Until those transactional operations and tests exist, no task may be approved or executed through this prototype.\n\n## Explicit prototype limitations
 
 - Employee cards describe planned roles; they are not running AI agents.
 - Task drafts exist only in browser memory and disappear on reload.
