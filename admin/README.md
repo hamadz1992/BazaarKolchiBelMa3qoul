@@ -56,7 +56,7 @@ No store/customer records, store identities, installations, devices, sales, stoc
 
 ## Sync Monitor agent (separate approval required)
 
-The first agent is intentionally limited to read-only sync monitoring. Tasks are stored in Supabase and transition through `new`, `in_progress`, `pending_approval`, `completed`, or `failed`. All successful reports wait for administrator approval; approval records the review and does not run an operational action.
+The first agent is intentionally limited to read-only sync monitoring. Tasks are stored in Supabase and transition through `new`, `in_progress`, `pending_approval`, `completed`, or `failed`. Analysis/report tasks complete automatically; tasks classified as sensitive wait for administrator approval. Approval records review only and does not run an operational action.
 
 Review `sql/sync_monitor_agent.sql` before applying it. It is a proposal only and is not run by this repository's test workflow. The task table has RLS enabled, browser roles have no grants, and the server uses the existing MFA-protected admin session. The worker reads only the existing `/api/stores` and `/api/connections` data sources and sends a reduced snapshot to OpenAI without tools or write capabilities.
 
