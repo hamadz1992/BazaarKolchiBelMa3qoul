@@ -29,7 +29,12 @@ function xmlUnescape(s) {
     });
 }
 
-function unzipEntries(buffer) {
+// A small XLSX can expand to gigabytes (zip bomb), so decompression is bounded.
+const MAX_XLSX_ENTRY_BYTES = 40 * 1024 * 1024;
+const MAX_XLSX_TOTAL_BYTES = 80 * 1024 * 1024;
+const tooLarge = () => Object.assign(new Error('ملف Excel كبير جداً بعد فك الضغط. قسّمه إلى ملفات أصغر.'), { statusCode: 413 });
+
+export function unzipEntries(buffer) {
   const b = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
   let eocd = -1;
 
@@ -47,6 +52,7 @@ function unzipEntries(buffer) {
   const count = u16(b, eocd + 10);
   let p = u32(b, eocd + 16);
   const entries = new Map();
+  let totalBytes = 0;
 
   for (let i = 0; i < count; i++) {
     if (u32(b, p) !== 0x02014b50) {
@@ -72,11 +78,18 @@ function unzipEntries(buffer) {
     if (method === 0) {
       content = compressed;
     } else if (method === 8) {
-      content = zlib.inflateRawSync(compressed);
+      try {
+        content = zlib.inflateRawSync(compressed, { maxOutputLength: Math.min(MAX_XLSX_ENTRY_BYTES, MAX_XLSX_TOTAL_BYTES - totalBytes) || 1 });
+      } catch (error) {
+        if (error?.code === 'ERR_BUFFER_TOO_LARGE') throw tooLarge();
+        throw error;
+      }
     } else {
       throw new Error(`طريقة ضغط غير مدعومة في ملف Excel: ${method}`);
     }
 
+    totalBytes += content.length;
+    if (content.length > MAX_XLSX_ENTRY_BYTES || totalBytes > MAX_XLSX_TOTAL_BYTES) throw tooLarge();
     entries.set(name, content.toString('utf8'));
     p += 46 + nameLen + extraLen + commentLen;
   }

@@ -107,8 +107,17 @@ function assertSameOrigin(req) {
   if (parsed.host !== host || !["https:", "http:"].includes(parsed.protocol)) throw new Error("origin_denied");
 }
 
-function rateLimit(key = "admin-login", maximum = 8) {
+// Railway's edge sets X-Real-IP. Elsewhere the header is caller-controlled, so
+// only the socket address is trusted.
+export function clientIp(req, env = process.env) {
+  const behindRailway = Boolean(env.RAILWAY_ENVIRONMENT_ID || env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_ENVIRONMENT);
+  const real = behindRailway ? String(req.headers["x-real-ip"] || "").trim() : "";
+  return (real || req.socket?.remoteAddress || "unknown").slice(0, 64);
+}
+
+function rateLimit(key, maximum = 8) {
   const now = Date.now();
+  if (attempts.size > 1000) for (const [name, entry] of attempts) if (now > entry.reset) attempts.delete(name);
   const current = attempts.get(key) || { count: 0, reset: now + 15 * 60_000 };
   if (now > current.reset) { current.count = 0; current.reset = now + 15 * 60_000; }
   current.count += 1;
@@ -457,12 +466,12 @@ export function createAppServer() {
       if (req.method === "GET" && path === "/api/health") return sendJson(res, 200, { ok: true });
       if (req.method === "POST" && path === "/api/login") {
         assertSameOrigin(req);
-        if (!rateLimit("admin-login", 8)) return sendJson(res, 429, { error: "محاولات كثيرة. حاول بعد 15 دقيقة." });
+        if (!rateLimit(`admin-login:${clientIp(req)}`, 8)) return sendJson(res, 429, { error: "محاولات كثيرة. حاول بعد 15 دقيقة." });
         const body = await readJson(req);
         const validUser = safeEqual(body.username || "", username);
         const validPass = verifyPassword(body.password || "", passwordHash);
         if (!validUser || !validPass) return sendJson(res, 401, { error: "اسم المستخدم أو كلمة المرور غير صحيحة." });
-        attempts.delete("admin-login");
+        attempts.delete(`admin-login:${clientIp(req)}`);
         const mfa = await getAdminMfa(username);
         if (mfa?.enabled) {
           const challenge = makeChallenge(username, sessionSecret);
@@ -483,7 +492,7 @@ export function createAppServer() {
       }
       if (req.method === "POST" && path === "/api/login/totp") {
         assertSameOrigin(req);
-        if (!rateLimit("admin-mfa-login", 5)) return sendJson(res, 429, { error: "محاولات كثيرة. انتظر 15 دقيقة ثم حاول." });
+        if (!rateLimit(`admin-mfa-login:${clientIp(req)}`, 5)) return sendJson(res, 429, { error: "محاولات كثيرة. انتظر 15 دقيقة ثم حاول." });
         const challenge = validChallenge(cookies[CHALLENGE_COOKIE], sessionSecret, username);
         if (!challenge) return sendJson(res, 401, { error: "انتهت مهلة التحقق. أعد تسجيل الدخول بكلمة المرور." });
         const body = await readJson(req);
@@ -514,7 +523,7 @@ export function createAppServer() {
           await recordMfaFailure(username, mfa);
           return sendJson(res, 401, { error: "رمز Authenticator أو رمز الاسترداد غير صحيح." });
         }
-        attempts.delete("admin-mfa-login");
+        attempts.delete(`admin-mfa-login:${clientIp(req)}`);
         const token = makeSession(username, sessionSecret, { mfaVerified: true });
         return sendJson(res, 200, { ok: true }, {
           "set-cookie": [
@@ -552,7 +561,7 @@ export function createAppServer() {
       if (req.method === "POST" && path === "/api/mfa/confirm") {
         assertSameOrigin(req);
         if (!session.setupRequired) return sendJson(res, 409, { error: "المصادقة الثنائية مفعّلة بالفعل." });
-        if (!rateLimit("admin-mfa-enroll", 5)) return sendJson(res, 429, { error: "محاولات كثيرة. انتظر 15 دقيقة ثم أعد المحاولة." });
+        if (!rateLimit(`admin-mfa-enroll:${clientIp(req)}`, 5)) return sendJson(res, 429, { error: "محاولات كثيرة. انتظر 15 دقيقة ثم أعد المحاولة." });
         const body = await readJson(req);
         const mfa = await getAdminMfa(username);
         if (!mfa?.pending_secret_ciphertext || mfa.enabled) return sendJson(res, 409, { error: "ابدأ إعداد Authenticator من جديد." });
@@ -575,7 +584,7 @@ export function createAppServer() {
           failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString()
         });
         if (updated.length !== 1) return sendJson(res, 409, { error: "تغير إعداد المصادقة. أعد المحاولة." });
-        attempts.delete("admin-mfa-enroll");
+        attempts.delete(`admin-mfa-enroll:${clientIp(req)}`);
         const token = makeSession(username, sessionSecret, { mfaVerified: true });
         return sendJson(res, 200, { ok: true, recoveryCodes }, {
           "set-cookie": `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`
