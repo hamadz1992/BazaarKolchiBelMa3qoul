@@ -57,3 +57,8 @@
 .office-scene-controls button:active{background:#17283b}
 .office-scene-controls .control-divider{width:1px;height:24px;background:#30445b;margin:0 3px}
 @media(max-width:650px){.office-scene-controls{gap:6px;padding:10px}.office-scene-controls button{font-size:10px;padding:7px 9px}.office-scene-controls .control-divider{display:none}}
+
+
+/* Reduce glare: pure black backdrop for the 3D office viewport */
+.scene-viewport{background:#000}
+.scene-viewport:before{background-image:none}
