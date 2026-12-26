@@ -73,7 +73,7 @@ try{
  renderer.domElement.addEventListener("pointerup",e=>{if(!drag)return;if(!drag.moved){const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObjects(clickable,true)[0];if(hit){let obj=hit.object;while(obj&&!obj.userData.agentId)obj=obj.parent;if(obj)select(obj.userData.agentId)}}drag=null});
  renderer.domElement.addEventListener("pointercancel",()=>drag=null);
  renderer.domElement.addEventListener("wheel",e=>{e.preventDefault();zoomBy(e.deltaY<0?.07:-.07)},{passive:false});
- function animate(){requestAnimationFrame(animate);const time=performance.now()*.001;clickable.forEach((g,i)=>{const bob=Math.sin(time*1.6+i*.7)*.025;g.children[5].position.y=.78+bob});renderer.render(scene,camera);
+ function animate(){requestAnimationFrame(animate);const time=performance.now()*.001;clickable.forEach((g,i)=>{const bob=Math.sin(time*1.6+i*.7)*.025;g.children[5].position.y=1.3+bob});renderer.render(scene,camera);
   people.forEach(([id],i)=>{const g=clickable[i],p=new THREE.Vector3(g.position.x,2.55,g.position.z+.8).project(camera);const rect=viewport.getBoundingClientRect();const tag=tagById.get(id);tag.style.left=((p.x+1)*.5*rect.width)+"px";tag.style.top=((1-p.y)*.5*rect.height)+"px";tag.style.display=p.z<1?"flex":"none";});
  }
  const ro=new ResizeObserver(resize);ro.observe(viewport);resize();animate();viewport.classList.add("three-ready");
