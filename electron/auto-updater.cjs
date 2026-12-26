@@ -3,7 +3,7 @@ const fsp = require('fs/promises');
 const path = require('path');
 const https = require('https');
 const http = require('http');
-const { app, dialog } = require('electron');
+const { app, dialog, BrowserWindow } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { prepareCurrentVersionBackup } = require('./updater.cjs');
 
@@ -59,6 +59,23 @@ autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = false;
 autoUpdater.autoRunAppAfterInstall = true;
 autoUpdater.disableDifferentialDownload = false;
+
+function publishDownloadProgress(progress) {
+  const payload = {
+    state: 'downloading',
+    percent: Number.isFinite(Number(progress?.percent)) ? Math.max(0, Math.min(100, Number(progress.percent))) : 0,
+    transferred: Number.isFinite(Number(progress?.transferred)) ? Math.max(0, Number(progress.transferred)) : 0,
+    total: Number.isFinite(Number(progress?.total)) ? Math.max(0, Number(progress.total)) : 0,
+    bytesPerSecond: Number.isFinite(Number(progress?.bytesPerSecond)) ? Math.max(0, Number(progress.bytesPerSecond)) : 0
+  };
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send('desktop:update-progress', payload);
+    }
+  }
+}
+
+autoUpdater.on('download-progress', publishDownloadProgress);
 
 function requestJson(url, token) {
   return new Promise((resolve, reject) => {
@@ -168,6 +185,7 @@ async function performUpdateCheck(options = {}) {
     log('INFO', `Starting official electron-updater download: ${remoteVersion}`);
 
     const tDownload = Date.now();
+    publishDownloadProgress({ percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 });
     const downloadedPromise = waitForDownloadedUpdate();
     await autoUpdater.downloadUpdate();
     const info = await downloadedPromise;
