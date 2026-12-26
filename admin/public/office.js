@@ -30,7 +30,7 @@ function renderTasks(){
  tasks.forEach(task=>{
   const item=document.createElement("li");item.className="draft-item";
   const title=document.createElement("b");title.textContent=task.title||"تحليل المزامنة";
-  const meta=document.createElement("small");meta.textContent=(task.priority==="both"?"مالية وتشغيلية":task.priority==="financial"?"مالية":"تشغيلية")+" • "+" • "+(taskStatusLabels[task.status]||task.status);
+  const meta=document.createElement("small");meta.textContent=(task.priority==="both"?"مالية وتشغيلية":task.priority==="financial"?"مالية":"تشغيلية")+" • "+(task.task_type==="sensitive"?"إجراء حساس":"تحليل/تقرير")+" • "+(taskStatusLabels[task.status]||task.status);
   item.append(title,meta);
   if(task.instruction){const instruction=document.createElement("p");instruction.textContent=task.instruction;item.append(instruction);}
   if(task.result?.report){const report=document.createElement("p");report.className="office-task-report";report.textContent=task.result.report;item.append(report);}
@@ -88,7 +88,7 @@ draft.addEventListener("click",async()=>{
  const instruction=direction.value.trim();if(selected!=="sync"||instruction.length<3)return;
  draft.disabled=true;feedback.textContent="جارٍ حفظ المهمة في قاعدة البيانات...";
  try{
-  const response=await fetch("/api/office/tasks",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({instruction,priority:priority.value})});
+  const response=await fetch("/api/office/tasks",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({instruction,priority:priority.value,taskType:document.getElementById("task-type").value})});
   const payload=await response.json();if(!response.ok)throw new Error(payload.error||"تعذر حفظ المهمة.");
   direction.value="";feedback.className="draft-result";feedback.textContent="تم حفظ المهمة في Supabase بحالة «جديدة». ستنتقل كل نتيجة ناجحة إلى «بانتظار الموافقة» بعد إعداد OPENAI_API_KEY على الخادم."
   await loadOfficeTasks();
