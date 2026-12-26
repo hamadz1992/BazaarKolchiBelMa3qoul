@@ -18,7 +18,8 @@ const requiredMigrations = [
   '043_cloud_store_identity.sql',
   '044_return_settlement_split.sql',
   '045_preserve_existing_cloud_store_binding.sql',
-  '046_temporary_password_reset.sql'
+  '046_temporary_password_reset.sql',
+  '047_temporary_password_state_table.sql'
 ];
 
 if (!process.env.DATABASE_URL) {
@@ -150,7 +151,7 @@ try {
     throw new Error('سجل هوية تثبيت السحابة غير موجود بعد الترحيل.');
   }
 
-  console.log('Forward database migrations 038-046 completed and validated.');
+  console.log('Forward database migrations 038-047 completed and validated.');
 } finally {
   await client.end();
 }
