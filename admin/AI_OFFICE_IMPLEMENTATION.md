@@ -24,9 +24,7 @@ The earlier general schema proposal at `admin/sql/ai_office_schema_proposal.sql`
 
 ## Sync Monitor agent — branch implementation
 
-The sync monitor is the first bounded server-side agent. Its task lifecycle is:
-`new → in_progress → pending_approval → completed`, with `failed` for errors.
-A successful model response is never auto-approved: the administrator must explicitly approve it in the office UI. Approval only closes the review workflow; it does not execute a business action.
+The sync monitor is the first bounded server-side agent. Its task lifecycle is `new → in_progress → completed` for analysis/report tasks, or `new → in_progress → pending_approval → completed` for tasks classified as sensitive; `failed` records processing errors. Analysis and reports complete automatically. Sensitive tasks pause for administrator approval. Approval records review only; it does not execute a business action.
 
 Tasks, ownership, and approval metadata are stored in `public.ai_office_tasks`. The proposal SQL is `admin/sql/sync_monitor_agent.sql`; it is not applied to Supabase by this branch. The task table enables RLS, revokes browser-role privileges, and grants access only to the server-side `service_role`. The current admin app uses its own signed session and mandatory TOTP rather than Supabase Auth, so browser access is intentionally absent instead of relying on `auth.uid()`.
 
