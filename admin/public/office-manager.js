@@ -18,7 +18,7 @@
  agents.forEach(agent=>{const card=document.createElement("div");card.className="manager-agent";const name=document.createElement("b");name.textContent=agent.name;const role=document.createElement("span");role.textContent=agent.role;const scope=document.createElement("small");scope.textContent="النطاق: "+agent.scope;card.append(name,role,scope);agentsBox.append(card);});
  const summary=document.createElement("div");summary.className="manager-summary";
  const list=document.createElement("ul");list.className="manager-report-list";
- const foot=document.createElement("p");foot.className="manager-footnote";foot.textContent="مصادر المراقبة الحالية: لقطات Cloud Relay فقط. مراقبة الأمن وأخطاء التطبيقات والأجهزة غير المتصلة تحتاج إلى إرسال سجلات وHeartbeat من تطبيقات Windows والهاتف والخادم. الموافقة تسجل قرار المدير ولا تنفذ إصلاحاً تلقائياً.";
+ const foot=document.createElement("p");foot.className="manager-footnote";foot.textContent="المراقبة الحالية: فحص دوري كل 5 دقائق أثناء فتح المكتب، وليست عاملاً خادمياً مستمراً بعد. مصادر المراقبة الحالية: لقطات Cloud Relay فقط. مراقبة الأمن وأخطاء التطبيقات والأجهزة غير المتصلة تحتاج إلى إرسال سجلات وHeartbeat من تطبيقات Windows والهاتف والخادم. الموافقة تسجل قرار المدير ولا تنفذ إصلاحاً تلقائياً.";
  section.append(heading,agentsBox,summary,list,foot);host.after(section);
  function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;}
  function date(value){const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("ar-DZ",{dateStyle:"medium",timeStyle:"short"}).format(d):"—";}
