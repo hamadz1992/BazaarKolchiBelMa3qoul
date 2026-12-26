@@ -22,6 +22,22 @@ test("AI Office loads in Chromium and supports employee selection", async () => 
       res.end(JSON.stringify({ stores: [{ store: "TEST-STORE", updatedAt: "2026-12-26T10:00:00Z", summary: { today: 1, week: 2, month: 3, debtTotal: 4, debtors: 1 } }] }));
       return;
     }
+    if (url.pathname === "/api/ai/control-center") {
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify({
+        providers: [
+          { id: "anthropic", name: "Anthropic Claude", authStatus: "not_connected", credentialSaved: false },
+          { id: "openai", name: "OpenAI ChatGPT", authStatus: "not_connected", credentialSaved: false },
+          { id: "gemini", name: "Google Gemini", authStatus: "not_connected", credentialSaved: false },
+          { id: "ollama", name: "النماذج المحلية عبر Ollama", authStatus: "not_connected", credentialSaved: false }
+        ],
+        agents: ["bazaar_sync", "store_dev_sync", "security", "issue_detection"].map(agent_id => ({
+          agent_id, primary_provider: null, fallback_provider: null, model: "", auto_switch: false, enabled: false
+        })),
+        events: [], runtime: { generationEnabled: false }, encryptionConfigured: false
+      }));
+      return;
+    }
     if (url.pathname.startsWith("/api/")) {
       res.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(JSON.stringify({ error: "test session required" }));
@@ -69,7 +85,7 @@ test("AI Office loads in Chromium and supports employee selection", async () => 
     assert.equal(await page.locator(".agent").count(), 4, "office must preserve exactly four named agents");
     assert.equal(await page.locator("#ai-engine-title").textContent(), "مركز التحكم بمحركات الذكاء الاصطناعي");
     assert.equal(await page.locator("#ai-agent-select option").count(), 4, "provider routing must expose one configuration per existing agent");
-    assert.match(await page.locator("#ai-provider-cards").textContent(), /Anthropic Claude|تعذر تحميل/);
+    assert.equal(await page.locator(".ai-provider-card").count(), 4, "all four provider choices should render");
     assert.deepEqual(pageErrors, [], "office scripts should not throw uncaught browser errors");
   } finally {
     await browser.close();
