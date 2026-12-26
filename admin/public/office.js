@@ -90,7 +90,7 @@ draft.addEventListener("click",async()=>{
  try{
   const response=await fetch("/api/office/tasks",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({instruction,priority:priority.value,taskType:document.getElementById("task-type").value})});
   const payload=await response.json();if(!response.ok)throw new Error(payload.error||"تعذر حفظ المهمة.");
-  direction.value="";feedback.className="draft-result";feedback.textContent="تم حفظ المهمة في Supabase بحالة «جديدة». ستنتقل كل نتيجة ناجحة إلى «بانتظار الموافقة» بعد إعداد OPENAI_API_KEY على الخادم."
+  direction.value="";feedback.className="draft-result";feedback.textContent="تم حفظ المهمة في Supabase. التحليل والتقرير ينتهيان تلقائياً؛ أما المهمة الحساسة فتنتظر موافقتك بعد إعداد OPENAI_API_KEY على الخادم."
   await loadOfficeTasks();
  }catch(error){feedback.textContent=String(error.message||error);}
  finally{draft.disabled=selected!=="sync";}
