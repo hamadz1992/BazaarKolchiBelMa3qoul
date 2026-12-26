@@ -22,6 +22,7 @@ function syncAgentState(){
  const current=stateOrder.find(state=>tasks.some(task=>task.status===state));
  const agent=document.querySelector('[data-agent="sync"]');
  if(agent){agent.dataset.taskState=current||"idle";agent.setAttribute("aria-label","مراقب المزامنة — "+(taskStatusLabels[current]||"جاهز"));}
+ if(window.PayZinaOffice?.setAgentTaskState)window.PayZinaOffice.setAgentTaskState("sync",current||"idle");
 }
 function renderTasks(){
  draftList.replaceChildren();draftCount.textContent=String(tasks.length);
