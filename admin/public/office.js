@@ -1,6 +1,6 @@
 const agents={
- ceo:{name:"المدير التنفيذي الذكي",role:"AI CEO",emoji:"🧭",summary:"يشرف على أداء الأقسام الاثني عشر ويجمع نتائج التحقيقات في تقرير موحد للمدير الرئيسي.",tasks:["مراجعة تقارير الأقسام وتحديد الأولويات.","توزيع التحقيقات ومتابعة تقدمها.","ربط المشكلات التشغيلية والمالية والتقنية.","رفع التوصيات والقرارات المقترحة للمدير."],scope:"قراءة التقارير، إنشاء المهام وتنسيقها، دون اعتماد إجراءات تغييرية."},
- cfo:{name:"المدير المالي الذكي",role:"AI CFO",emoji:"💼",summary:"يراقب المؤشرات المالية والفروقات والربحية اعتماداً على البيانات المتاحة.",tasks:["تحليل الإيرادات والمصروفات وهوامش الربح.","مراجعة الفروقات المالية والتنبيه إليها.","تحليل الديون والمبالغ المستحقة عند توفرها.","اقتراح تحسينات التكاليف والربحية."],scope:"قراءة وتحليل فقط؛ لا يغير الأرصدة ولا يعتمد المدفوعات."},
+ ceo:{name:"المنسق",role:"AI CEO",emoji:"🧭",summary:"فريق أساسي، لم يُفعّل بعد.",tasks:["جمع تقارير الموظفين الثلاثة.","طلب موافقتك قبل أي تغيير."],scope:"لا ينفذ أي تغيير دون موافقة المدير."},
+ cfo:{name:"المحلل المالي",role:"AI CFO",emoji:"💼",summary:"فريق أساسي، لم يُفعّل بعد.",tasks:["ملخص المبيعات لكل محل.","ملخص الديون لكل محل."],scope:"قراءة وتحليل فقط."},
  sales:{name:"محلل المبيعات",role:"AI SALES",emoji:"📈",summary:"يحلل حركة المبيعات ويكشف التغيرات والفرص عبر المتاجر والفترات.",tasks:["مقارنة المبيعات حسب المتجر والفترة والمنتج.","اكتشاف التراجع أو الارتفاع غير المعتاد.","تحديد المنتجات الأسرع والأبطأ حركة.","اقتراح فرص نمو قابلة للقياس."],scope:"قراءة وتحليل واقتراح؛ لا يعدل الفواتير أو عمليات البيع."},
  inventory:{name:"مدير المخزون",role:"AI INVENTORY",emoji:"📦",summary:"يراقب مستويات المخزون والمنتجات الراكدة ومخاطر النفاد.",tasks:["تحليل الكميات المتاحة وآخر تحديث لها.","تحديد المنتجات القريبة من حد إعادة الطلب.","كشف الركود واختلال التوزيع بين المتاجر.","اقتراح نقل أو إعادة طلب للمراجعة."],scope:"قراءة وتحليل واقتراح؛ لا يغير الكميات أو ينفذ التحويلات."},
  procurement:{name:"مسؤول المشتريات",role:"AI PROCUREMENT",emoji:"🛒",summary:"يحلل احتياجات التوريد ويقارن الأسعار والتكاليف عند توفر بيانات الموردين.",tasks:["إعداد قائمة احتياجات مبنية على المخزون والمبيعات.","مقارنة عروض الموردين المسجلة.","كشف الشراء الزائد ومخاطر التوريد.","إعداد طلبات شراء مقترحة."],scope:"اقتراح فقط؛ لا يرسل طلب شراء ولا يعتمد دفعاً."},
@@ -8,9 +8,9 @@ const agents={
  operations:{name:"مدير العمليات",role:"AI OPERATIONS",emoji:"⚙️",summary:"يراقب سير العمليات اليومية والتأخيرات والمهام المعلقة.",tasks:["متابعة العمليات المعلقة والتأخير.","مقارنة انتظام العمل بين المتاجر.","اكتشاف الاختناقات التشغيلية.","اقتراح تحسين إجراءات العمل."],scope:"قراءة ومتابعة واقتراح؛ لا ينفذ تغييرات تشغيلية."},
  data:{name:"محلل البيانات",role:"AI DATA",emoji:"📊",summary:"يتحقق من جودة البيانات ويحولها إلى مؤشرات وتقارير قابلة للفهم.",tasks:["فحص اكتمال البيانات واتساقها.","اكتشاف التكرار والقيم غير الطبيعية.","إعداد المؤشرات والرسوم والتحليلات.","تمييز النتائج المؤكدة عن التقديرات."],scope:"تحليل البيانات المصرح بها فقط؛ لا يغير المصدر الأصلي."},
  marketing:{name:"مسؤول التسويق",role:"AI MARKETING",emoji:"📣",summary:"يقترح فرص التسويق والعروض مع مراعاة أثرها على هامش الربح.",tasks:["تحديد المنتجات والشرائح المناسبة للترويج.","تحليل نتائج الحملات عند توفرها.","تقدير أثر التخفيض على هامش الربح.","إعداد خطط وعروض مقترحة."],scope:"اقتراح فقط؛ لا ينشر حملات ولا يغير الأسعار."},
- sync:{name:"مراقب المزامنة",role:"AI SYNC",emoji:"🔄",summary:"يراقب مؤشرات اتصال الأجهزة ووصول اللقطات وأحداث المزامنة السحابية.",tasks:["متابعة آخر مزامنة ناجحة لكل متجر.","اكتشاف الأجهزة غير المتصلة وتأخر البيانات.","رصد أحداث المزامنة غير المكتملة.","إظهار مصدر البيانات وعمر اللقطة."],scope:"قراءة السجلات والتشخيص؛ لا يحذف الطوابير ولا يعيد إرسال العمليات."},
+ sync:{name:"مراقب المزامنة والأجهزة",role:"AI SYNC",emoji:"🔄",summary:"يعمل الآن بقواعد ثابتة: يعرض تنبيهاً في هذه الصفحة إذا توقف محل عن الرفع.",tasks:["تنبيه إذا مضى 24 ساعة على آخر رفع، وتنبيه حرج بعد 72 ساعة.","تنبيه إذا لم يتصل هاتف مرتبط منذ 72 ساعة.","يعيد الفحص كل 5 دقائق ما دامت الصفحة مفتوحة."],scope:"قراءة فقط."},
  security:{name:"مسؤول الأمن",role:"AI SECURITY",emoji:"🛡️",summary:"يراجع مؤشرات الدخول والجلسات والأحداث الأمنية بحثاً عن سلوك غير معتاد.",tasks:["مراجعة محاولات الدخول والأحداث المتاحة.","اكتشاف الأنماط المشبوهة.","متابعة المخاطر والثغرات المسجلة.","رفع توصيات الحماية للمدير."],scope:"قراءة وتنبيه فقط؛ لا يغير الحسابات أو المفاتيح أو الصلاحيات."},
- support:{name:"مسؤول الدعم التقني",role:"AI TECH SUPPORT",emoji:"🧑‍💻",summary:"يشخص أخطاء تطبيقات Windows والهاتف والخدمات السحابية من السجلات المتاحة.",tasks:["تحليل أخطاء التطبيق والخادم وواجهات API.","تشخيص البطء وفشل الخدمات.","اقتراح إصلاحات واختبارات تحقق.","إعداد خطة إصلاح قبل أي نشر."],scope:"قراءة وتشخيص واقتراح؛ لا ينشر تحديثات على الإنتاج."}
+ support:{name:"محلل الأخطاء",role:"AI TECH SUPPORT",emoji:"🧑‍💻",summary:"فريق أساسي، لم يُفعّل بعد.",tasks:["قراءة سجلات الأخطاء.","شرح السبب المرجح.","اقتراح الحل دون تنفيذه."],scope:"قراءة واقتراح فقط."}
 };
 let selected=null,zoom=window.innerWidth<650?.58:.86,panX=0,panY=0,drag=null;
 const tasks=[];
@@ -60,6 +60,17 @@ const overviewState=document.getElementById("office-overview-state");
 const overviewMetrics=document.getElementById("office-overview-metrics");
 const overviewMeta=document.getElementById("office-overview-meta");
 const refreshOverview=document.getElementById("refresh-overview");
+const monitorAlerts=document.getElementById("monitor-alerts");
+function renderAlerts(alerts){
+ monitorAlerts.replaceChildren();monitorAlerts.hidden=false;
+ const rows=alerts.length?alerts:[{level:"ok",store:"مراقب المزامنة",message:"لا توجد تنبيهات."}];
+ rows.forEach(alert=>{
+  const item=document.createElement("li");item.className="monitor-alert "+alert.level;
+  const store=document.createElement("b");store.textContent=alert.store;
+  const message=document.createElement("span");message.textContent=alert.message;
+  item.append(store,message);monitorAlerts.append(item);
+ });
+}
 function formatOfficeDate(value){
  const date=new Date(value);return Number.isFinite(date.getTime())?new Intl.DateTimeFormat("ar-DZ",{dateStyle:"medium",timeStyle:"short"}).format(date):"غير متاح";
 }
@@ -86,15 +97,17 @@ async function loadOfficeOverview(){
   overviewMetrics.hidden=false;
   const timestamps=events.flatMap(event=>[event.receivedAt,event.appliedAt]).filter(value=>value&&Number.isFinite(new Date(value).getTime())).sort((a,b)=>new Date(b)-new Date(a));
   overviewState.textContent=stores.length?"تم جلب المؤشرات بنجاح.":"لم تُسجّل متاجر في إسقاط Cloud Relay حتى الآن.";
+  renderAlerts(window.PayZinaMonitor.evaluate(stores,devices));
   overviewMeta.textContent="آخر حدث مزامنة: "+(timestamps.length?formatOfficeDate(timestamps[0]):"لا توجد أحداث مسجلة")+" • جلب البيانات: "+formatOfficeDate(connectionPayload.generatedAt||storePayload.generatedAt)+" • المصدر: Supabase Cloud Relay. قد تتأخر البيانات عن قاعدة Windows حتى وصول المزامنة.";
  }catch(error){
-  overviewMetrics.hidden=true;
+  overviewMetrics.hidden=true;monitorAlerts.hidden=true;
   overviewState.textContent="تعذر تحديث المؤشرات: "+String(error.message||error);
   overviewMeta.textContent="تحقق من اتصال لوحة الإدارة وخدمة Cloud Relay. لم يتم تعديل أي بيانات.";
  }finally{refreshOverview.disabled=false;}
 }
 refreshOverview.addEventListener("click",loadOfficeOverview);
 loadOfficeOverview();
+setInterval(loadOfficeOverview,5*60*1000);
 window.PayZinaOffice={chooseAgent};
 applyCamera();renderTasks();
 (async()=>{try{const response=await fetch("/api/me",{cache:"no-store"});const state=await response.json();if(!response.ok||!state.authenticated||!state.mfaEnabled){location.replace("/");return;}}catch{location.replace("/");}})();

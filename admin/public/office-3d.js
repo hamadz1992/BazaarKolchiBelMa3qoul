@@ -53,8 +53,8 @@ try{
  executiveOffice(9,-6,0x6b4a32);
  // Department desk clusters in the central workspace.
  const people=[
-  ["ceo","المدير التنفيذي AI",-10,-1,"#1f5fd1"],
-  ["cfo","المدير المالي AI",-6,-1,"#1f5fd1"],
+  ["ceo","المنسق AI",-10,-1,"#1f5fd1"],
+  ["cfo","المحلل المالي AI",-6,-1,"#1f5fd1"],
   ["sales","محلل المبيعات AI",-2,-1,"#1f5fd1"],
   ["inventory","مدير المخزون AI",2,-1,"#2f8f4e"],
   ["procurement","مسؤول المشتريات AI",6,-1,"#2f8f4e"],
@@ -64,7 +64,7 @@ try{
   ["marketing","مسؤول التسويق AI",-2,3,"#2f8f4e"],
   ["sync","مراقب المزامنة AI",2,3,"#2f8f4e"],
   ["security","مسؤول الأمن AI",6,3,"#1f5fd1"],
-  ["support","الدعم التقني AI",10,3,"#1f5fd1"]
+  ["support","محلل الأخطاء AI",10,3,"#1f5fd1"]
  ];
  const clickable=[],tagById=new Map(),employeeStates=new Map();
  people.forEach(([id,name,x,z,color])=>{
