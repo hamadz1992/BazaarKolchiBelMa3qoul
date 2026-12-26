@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { summarizeSnapshot } from "./reports.mjs";
 import { validateSyncTaskInput, sanitizeSyncSnapshots, analyzeSyncSnapshot } from "./sync-monitor.mjs";
 import { validateManagerReport } from "./manager-office.mjs";
+import { classifyProviderError } from "./ai-provider-engine.mjs";
+import { encryptProviderSecret, decryptProviderSecret } from "./ai-provider-vault.mjs";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const PUBLIC = resolve(ROOT, "public");
@@ -470,6 +472,55 @@ async function getStoreDetail(storeId) {
 }
 
 
+async function providerConnectionTest(providerId, apiKey) {
+  const headers = providerId === "anthropic"
+    ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
+    : providerId === "openai"
+      ? { authorization: `Bearer ${apiKey}` }
+      : {};
+  const url = providerId === "anthropic"
+    ? "https://api.anthropic.com/v1/models?limit=1"
+    : providerId === "openai"
+      ? "https://api.openai.com/v1/models"
+      : providerId === "gemini"
+        ? "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=" + encodeURIComponent(apiKey)
+        : null;
+  if (!url) throw new Error("provider_connection_not_supported");
+  const response = await fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(10000) });
+  if (!response.ok) {
+    const error = new Error("provider_http_" + response.status);
+    error.status = response.status;
+    throw error;
+  }
+  return { authenticated: true, checkedAt: new Date().toISOString() };
+}
+
+const AI_PROVIDER_LABELS = Object.freeze({
+  anthropic: "Anthropic Claude",
+  openai: "OpenAI ChatGPT",
+  gemini: "Google Gemini",
+  ollama: "النماذج المحلية عبر Ollama"
+});
+const AI_AGENT_IDS = Object.freeze(["bazaar_sync", "store_dev_sync", "security", "issue_detection"]);
+const AI_PROVIDER_IDS = Object.freeze(["anthropic", "openai", "gemini", "ollama"]);
+
+async function logProviderEvent(event) {
+  try {
+    await supabaseInsert("ai_provider_usage_events", {
+      provider_id: event.providerId || null,
+      agent_id: event.agentId || null,
+      event_type: event.eventType,
+      classification: event.classification || null,
+      status_code: event.statusCode || null,
+      model: event.model || null,
+      metadata: event.metadata || {},
+      created_by: event.username
+    });
+  } catch (error) {
+    console.error("[ai-provider-event]", String(error?.message || error).slice(0, 240));
+  }
+}
+
 const SYNC_TASK_SELECT = "id,agent_id,task_text,priority,task_kind,status,approval_status,result,error_message,created_by,reviewed_by,created_at,updated_at,started_at,completed_at,approved_at";
 
 async function runSyncMonitorTask(taskId) {
@@ -670,6 +721,129 @@ export function createAppServer() {
       if (session.setupRequired) return sendJson(res, 403, { error: "أكمل إعداد تطبيق Authenticator أولاً.", setupRequired: true });
       if (session.mfaVerified !== true) return sendJson(res, 401, { error: "يلزم التحقق بتطبيق Authenticator." });
 
+      if (req.method === "GET" && path === "/api/ai/control-center") {
+        const [credentials, settings, events] = await Promise.all([
+          supabaseRows("ai_provider_credentials", "provider_id,last_four,auth_status,tested_at,updated_at", {}, null, 10),
+          supabaseRows("ai_agent_provider_settings", "agent_id,primary_provider,fallback_provider,model,auto_switch,enabled,updated_at", {}, null, 20),
+          supabaseRows("ai_provider_usage_events", "id,provider_id,agent_id,event_type,classification,status_code,model,metadata,created_at", {}, "created_at.desc", 50)
+        ]);
+        const credentialByProvider = new Map(credentials.map(row => [row.provider_id, row]));
+        const settingByAgent = new Map(settings.map(row => [row.agent_id, row]));
+        return sendJson(res, 200, {
+          providers: AI_PROVIDER_IDS.map(id => {
+            const row = credentialByProvider.get(id);
+            return {
+              id, name: AI_PROVIDER_LABELS[id],
+              integration: id === "ollama" ? "local_gateway_required" : "official_api_key",
+              credentialSaved: Boolean(row),
+              lastFour: row?.last_four || null,
+              authStatus: row?.auth_status || "not_connected",
+              testedAt: row?.tested_at || null,
+              freeEligibility: "unverified",
+              generationEnabled: false
+            };
+          }),
+          agents: AI_AGENT_IDS.map(id => settingByAgent.get(id) || {
+            agent_id: id, primary_provider: null, fallback_provider: null,
+            model: "", auto_switch: false, enabled: false
+          }),
+          events,
+          runtime: { generationEnabled: false, reason: "free_quota_verification_and_provider_runtime_pending" },
+          encryptionConfigured: /^[a-f0-9]{64}$/i.test(process.env.AI_PROVIDER_ENCRYPTION_KEY || ""),
+          generatedAt: new Date().toISOString()
+        });
+      }
+      const providerCredentialMatch = path.match(/^\/api\/ai\/providers\/(anthropic|openai|gemini)\/credential$/);
+      if (providerCredentialMatch && req.method === "POST") {
+        assertSameOrigin(req);
+        if (!rateLimit("ai-provider-credential:" + username, 10)) return sendJson(res, 429, { error: "محاولات كثيرة. انتظر قليلاً." });
+        const keyHex = process.env.AI_PROVIDER_ENCRYPTION_KEY || "";
+        if (!/^[a-f0-9]{64}$/i.test(keyHex)) return sendJson(res, 503, { error: "لم يتم إعداد مفتاح تشفير المزودين في الخادم بعد." });
+        const providerId = providerCredentialMatch[1];
+        const body = await readJson(req, 8192);
+        const apiKey = String(body.apiKey || "").trim();
+        if (!apiKey || apiKey.length > 4096 || /[\r\n\0]/.test(apiKey)) return sendJson(res, 400, { error: "مفتاح المزود غير صالح." });
+        const encrypted = encryptProviderSecret(apiKey, keyHex);
+        const now = new Date().toISOString();
+        await supabaseUpsert("ai_provider_credentials", {
+          provider_id: providerId, encrypted_secret: encrypted,
+          last_four: apiKey.slice(-4), auth_status: "not_tested",
+          tested_at: null, created_by: username, updated_at: now
+        }, "provider_id");
+        await logProviderEvent({ providerId, eventType: "credential_saved", username });
+        return sendJson(res, 200, { ok: true, providerId, credentialSaved: true, authStatus: "not_tested", freeEligibility: "unverified" });
+      }
+      if (providerCredentialMatch && req.method === "DELETE") {
+        assertSameOrigin(req);
+        const providerId = providerCredentialMatch[1];
+        const base = required("SUPABASE_URL").replace(/\/+$/, "");
+        const url = new URL(base + "/rest/v1/ai_provider_credentials");
+        url.searchParams.set("provider_id", "eq." + providerId);
+        const key = required("SUPABASE_SERVICE_ROLE_KEY");
+        const response = await fetch(url, { method: "DELETE", headers: { apikey: key, authorization: "Bearer " + key }, signal: AbortSignal.timeout(15000) });
+        if (!response.ok) throw new Error("provider_credential_delete_failed");
+        await logProviderEvent({ providerId, eventType: "credential_removed", username });
+        return sendJson(res, 200, { ok: true, credentialSaved: false });
+      }
+      const providerTestMatch = path.match(/^\/api\/ai\/providers\/(anthropic|openai|gemini)\/test$/);
+      if (req.method === "POST" && providerTestMatch) {
+        assertSameOrigin(req);
+        const providerId = providerTestMatch[1];
+        if (!rateLimit("ai-provider-test:" + username + ":" + providerId, 6)) return sendJson(res, 429, { error: "تكررت اختبارات الاتصال. انتظر قليلاً." });
+        const rows = await supabaseRows("ai_provider_credentials", "encrypted_secret", { provider_id: "eq." + providerId }, null, 1);
+        if (!rows[0]) return sendJson(res, 409, { error: "احفظ بيانات اعتماد المزود أولاً." });
+        const keyHex = process.env.AI_PROVIDER_ENCRYPTION_KEY || "";
+        let classification = null, statusCode = null, authenticated = false;
+        try {
+          const apiKey = decryptProviderSecret(rows[0].encrypted_secret, keyHex);
+          await providerConnectionTest(providerId, apiKey);
+          authenticated = true;
+        } catch (error) {
+          statusCode = Number(error?.status) || null;
+          classification = classifyProviderError(providerId, error).classification;
+        }
+        const now = new Date().toISOString();
+        await supabasePatchReturning("ai_provider_credentials", { provider_id: "eq." + providerId }, {
+          auth_status: authenticated ? "authenticated" : classification === "auth_error" ? "auth_error" : "unavailable",
+          tested_at: now, updated_at: now
+        });
+        await logProviderEvent({ providerId, eventType: "connection_test", classification: classification || "authenticated", statusCode, username,
+          metadata: { authenticated, method: "official_models_list_read_only" } });
+        return sendJson(res, authenticated ? 200 : 502, {
+          providerId, authenticated, authStatus: authenticated ? "authenticated" : classification,
+          freeEligibility: "unverified", generationEnabled: false,
+          message: authenticated
+            ? "نجح فحص المصادقة عبر قائمة النماذج الرسمية فقط. لم يُرسل طلب توليد ولم يتم التحقق من الحصة المجانية."
+            : "فشل فحص الاتصال. راجع حالة المصادقة أو الشبكة؛ لم يتم تبديل المزود ولم يُرسل طلب توليد."
+        });
+      }
+      const agentProviderMatch = path.match(/^\/api\/ai\/agents\/(bazaar_sync|store_dev_sync|security|issue_detection)$/);
+      if (req.method === "PUT" && agentProviderMatch) {
+        assertSameOrigin(req);
+        const agentId = agentProviderMatch[1];
+        const body = await readJson(req, 4096);
+        const primaryProvider = body.primaryProvider == null || body.primaryProvider === "" ? null : String(body.primaryProvider);
+        const fallbackProvider = body.fallbackProvider == null || body.fallbackProvider === "" ? null : String(body.fallbackProvider);
+        const model = String(body.model || "").trim();
+        const autoSwitch = body.autoSwitch === true;
+        if ((primaryProvider && !AI_PROVIDER_IDS.includes(primaryProvider)) ||
+            (fallbackProvider && !AI_PROVIDER_IDS.includes(fallbackProvider)) ||
+            (primaryProvider && fallbackProvider === primaryProvider) || model.length > 160) {
+          return sendJson(res, 400, { error: "إعدادات المزود أو النموذج غير صالحة." });
+        }
+        const now = new Date().toISOString();
+        const rows = await supabaseUpsert("ai_agent_provider_settings", {
+          agent_id: agentId, primary_provider: primaryProvider, fallback_provider: fallbackProvider,
+          model, auto_switch: autoSwitch, enabled: false, created_by: username, updated_at: now
+        }, "agent_id");
+        await logProviderEvent({ providerId: primaryProvider || fallbackProvider || null, agentId, eventType: "route_updated", username,
+          metadata: { primaryProvider, fallbackProvider, autoSwitch, runtimeEnabled: false } });
+        return sendJson(res, 200, {
+          settings: rows[0] || { agent_id: agentId, primary_provider: primaryProvider, fallback_provider: fallbackProvider, model, auto_switch: autoSwitch, enabled: false },
+          runtimeEnabled: false,
+          note: "حُفظت تفضيلات المسار فقط. تشغيل النماذج والتبديل الفعلي يظلان متوقفين حتى إثبات الحصة المجانية وتفعيل محرك التنفيذ الآمن."
+        });
+      }
       if (req.method === "GET" && path === "/api/office/tasks") {
         await dispatchPendingSyncTasks();
         const tasks = await supabaseRows("sync_monitor_tasks", SYNC_TASK_SELECT, { agent_id: "eq.sync" }, "created_at.desc", 50);
