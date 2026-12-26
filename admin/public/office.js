@@ -13,20 +13,53 @@ const agents={
  support:{name:"مسؤول الدعم التقني",role:"AI TECH SUPPORT",emoji:"🧑‍💻",summary:"يشخص أخطاء تطبيقات Windows والهاتف والخدمات السحابية من السجلات المتاحة.",tasks:["تحليل أخطاء التطبيق والخادم وواجهات API.","تشخيص البطء وفشل الخدمات.","اقتراح إصلاحات واختبارات تحقق.","إعداد خطة إصلاح قبل أي نشر."],scope:"قراءة وتشخيص واقتراح؛ لا ينشر تحديثات على الإنتاج."}
 };
 let selected=null,zoom=window.innerWidth<650?.58:.86,panX=0,panY=0,drag=null;
-const tasks=[];
+let tasks=[];
 const detail=document.getElementById("agent-detail"),direction=document.getElementById("direction"),draft=document.getElementById("draft-task"),feedback=document.getElementById("draft-feedback");
 const draftList=document.getElementById("draft-list"),draftCount=document.getElementById("draft-count"),priority=document.getElementById("task-priority");
+const taskStatusLabels={new:"جديدة",in_progress:"قيد التنفيذ",pending_approval:"بانتظار الموافقة",completed:"منتهية",failed:"فشلت"};
+function syncAgentState(){
+ const stateOrder=["in_progress","pending_approval","new","failed"];
+ const current=stateOrder.find(state=>tasks.some(task=>task.status===state));
+ const agent=document.querySelector('[data-agent="sync"]');
+ if(agent){agent.dataset.taskState=current||"idle";agent.setAttribute("aria-label","مراقب المزامنة — "+(taskStatusLabels[current]||"جاهز"));}
+ if(window.PayZinaOffice?.setAgentTaskState)window.PayZinaOffice.setAgentTaskState("sync",current||"idle");
+}
 function renderTasks(){
  draftList.replaceChildren();draftCount.textContent=String(tasks.length);
- if(!tasks.length){const empty=document.createElement("li");empty.className="draft-empty";empty.textContent="لا توجد مهام مقترحة بعد.";draftList.append(empty);return;}
- tasks.slice().reverse().forEach(task=>{
+ if(!tasks.length){const empty=document.createElement("li");empty.className="draft-empty";empty.textContent="لا توجد مهام محفوظة بعد.";draftList.append(empty);syncAgentState();return;}
+ tasks.forEach(task=>{
   const item=document.createElement("li");item.className="draft-item";
-  const title=document.createElement("b");title.textContent=task.agentName;
-  const body=document.createElement("p");body.textContent=task.text;
-  const meta=document.createElement("small");meta.textContent=(task.priority==="both"?"مالية وتشغيلية":task.priority==="financial"?"مالية":"تشغيلية")+" • مسودة بانتظار ربط نظام الموافقات";
-  const remove=document.createElement("button");remove.type="button";remove.className="remove-draft";remove.textContent="حذف المسودة";remove.addEventListener("click",()=>{tasks.splice(tasks.findIndex(x=>x.id===task.id),1);renderTasks();});
-  item.append(title,body,meta,remove);draftList.append(item);
+  const title=document.createElement("b");title.textContent=task.title||"تحليل المزامنة";
+  const meta=document.createElement("small");meta.textContent=(task.priority==="both"?"مالية وتشغيلية":task.priority==="financial"?"مالية":"تشغيلية")+" • "+(taskStatusLabels[task.status]||task.status);
+  item.append(title,meta);
+  if(task.instruction){const instruction=document.createElement("p");instruction.textContent=task.instruction;item.append(instruction);}
+  if(task.result?.report){const report=document.createElement("p");report.className="office-task-report";report.textContent=task.result.report;item.append(report);}
+  if(task.error_message){const error=document.createElement("p");error.className="office-task-error";error.textContent=task.error_message;item.append(error);}
+  if(task.status==="pending_approval"){
+   const approve=document.createElement("button");approve.type="button";approve.className="approve-task";approve.textContent="اعتماد النتيجة وإنهاء المهمة";
+   approve.addEventListener("click",()=>approveOfficeTask(task.id,approve));item.append(approve);
+  }
+  draftList.append(item);
  });
+ syncAgentState();
+}
+async function loadOfficeTasks(){
+ try{
+  const response=await fetch("/api/office/tasks",{cache:"no-store"});
+  if(!response.ok)throw new Error("تعذر تحميل المهام ("+response.status+")");
+  const payload=await response.json();tasks=Array.isArray(payload.tasks)?payload.tasks:[];
+  renderTasks();
+ }catch(error){feedback.textContent="تعذر تحميل مهام مراقب المزامنة من قاعدة البيانات: "+String(error.message||error);}
+}
+async function approveOfficeTask(taskId,button){
+ button.disabled=true;
+ try{
+  const response=await fetch("/api/office/tasks/"+encodeURIComponent(taskId)+"/approve",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
+  const payload=await response.json();
+  if(!response.ok)throw new Error(payload.error||"تعذر اعتماد النتيجة.");
+  feedback.className="draft-result";feedback.textContent="تم اعتماد النتيجة وإنهاء المهمة. لم ينفذ الوكيل أي تغيير على بيانات المتاجر أو الأجهزة.";
+  await loadOfficeTasks();
+ }catch(error){feedback.textContent=String(error.message||error);button.disabled=false;}
 }
 function chooseAgent(id){
  const a=agents[id];if(!a)return;selected=id;
@@ -39,7 +72,7 @@ function chooseAgent(id){
  const list=document.createElement("ul");list.className="agent-meta";
  [...a.tasks,"نطاق المراقبة: جميع المتاجر والأقسام.","الأولوية المعتمدة: مالية وتشغيلية.","حدود الصلاحية: "+a.scope].forEach(value=>{const li=document.createElement("li");li.textContent=value;list.append(li);});
  detail.append(avatar,role,name,summary,list);
- draft.disabled=false;feedback.textContent="اكتب توجيهاً لهذه الوظيفة. سيُضاف كمسودة محلية فقط ولن ينفذ أي إجراء.";
+ draft.disabled=selected!=="sync";feedback.textContent=selected==="sync"?"اكتب مهمة لمراقب المزامنة. سيحفظها الخادم في Supabase؛ كل النتائج تنتظر موافقتك.":"هذا الوكيل غير مفعّل بعد؛ الوكيل المتاح حالياً هو مراقب المزامنة فقط.";
 }
 document.querySelectorAll(".agent").forEach(el=>el.addEventListener("click",()=>chooseAgent(el.dataset.agent)));
 function applyCamera(){document.getElementById("scene-world").style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;}
@@ -51,10 +84,16 @@ function stopDrag(){drag=null;viewport.classList.remove("dragging");}
 viewport.addEventListener("pointerup",stopDrag);viewport.addEventListener("pointercancel",stopDrag);
 viewport.addEventListener("wheel",event=>{event.preventDefault();setZoom(zoom+(event.deltaY<0?.045:-.045));},{passive:false});
 viewport.addEventListener("keydown",event=>{const step=24;if(event.key==="ArrowLeft")panX-=step;else if(event.key==="ArrowRight")panX+=step;else if(event.key==="ArrowUp")panY-=step;else if(event.key==="ArrowDown")panY+=step;else return;event.preventDefault();applyCamera();});
-draft.addEventListener("click",()=>{
- const text=direction.value.trim();if(!selected||!text)return;
- tasks.push({id:Date.now()+"-"+Math.random().toString(16).slice(2),agentId:selected,agentName:agents[selected].name,text,priority:priority.value,createdAt:new Date().toISOString()});
- direction.value="";renderTasks();feedback.className="draft-result";feedback.textContent="أُضيفت المسودة إلى القائمة المحلية. لم تُرسل إلى الذكاء الاصطناعي ولم تُعتمد أو تُنفذ.";
+draft.addEventListener("click",async()=>{
+ const instruction=direction.value.trim();if(selected!=="sync"||instruction.length<3)return;
+ draft.disabled=true;feedback.textContent="جارٍ حفظ المهمة في قاعدة البيانات...";
+ try{
+  const response=await fetch("/api/office/tasks",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({instruction,priority:priority.value})});
+  const payload=await response.json();if(!response.ok)throw new Error(payload.error||"تعذر حفظ المهمة.");
+  direction.value="";feedback.className="draft-result";feedback.textContent="تم حفظ المهمة في Supabase بحالة «جديدة». كل نتيجة ناجحة ستنتقل إلى «بانتظار الموافقة» بعد إعداد OPENAI_API_KEY على الخادم.";
+  await loadOfficeTasks();
+ }catch(error){feedback.textContent=String(error.message||error);}
+ finally{draft.disabled=selected!=="sync";}
 });
 const overviewState=document.getElementById("office-overview-state");
 const overviewMetrics=document.getElementById("office-overview-metrics");
@@ -96,5 +135,5 @@ async function loadOfficeOverview(){
 refreshOverview.addEventListener("click",loadOfficeOverview);
 loadOfficeOverview();
 window.PayZinaOffice={chooseAgent};
-applyCamera();renderTasks();
+applyCamera();renderTasks();loadOfficeTasks();setInterval(loadOfficeTasks,12000);
 (async()=>{try{const response=await fetch("/api/me",{cache:"no-store"});const state=await response.json();if(!response.ok||!state.authenticated||!state.mfaEnabled){location.replace("/");return;}}catch{location.replace("/");}})();
