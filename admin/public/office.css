@@ -34,3 +34,16 @@
 .office-3d-label:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .office-3d-hint{position:absolute;bottom:12px;left:12px;z-index:2;background:#0b1220c9;color:#d6e0ec;border:1px solid #ffffff22;border-radius:8px;padding:7px 10px;font-size:9px;pointer-events:none}
 @media(max-width:650px){.office-3d-label{font-size:8px;padding:5px 7px}.office-3d-hint{font-size:8px;bottom:7px;left:7px}}
+
+/* Read-only cloud relay overview */
+.office-live-overview{border:1px solid #34475e;background:#0d1929;border-radius:12px;padding:12px;display:grid;gap:8px}
+.office-live-heading{display:flex;align-items:center;justify-content:space-between;font-size:11px}
+.office-live-heading button{border:1px solid #52677b;background:#1a2c40;color:#dce7f2;border-radius:7px;padding:5px 9px;font-size:9px;cursor:pointer}
+.office-live-heading button:disabled{opacity:.55;cursor:wait}
+#office-overview-state{font-size:10px;color:#c8d5e3;line-height:1.7;margin:0}
+.office-overview-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.office-overview-metric{min-width:0;background:#17283b;border:1px solid #30445b;border-radius:8px;padding:8px 4px;text-align:center}
+.office-overview-metric b{display:block;font-size:16px;color:#e6c47f}
+.office-overview-metric span{display:block;font-size:8px;color:#9bacc0;margin-top:4px;line-height:1.4}
+.office-overview-meta{font-size:9px;line-height:1.7;color:#8193a8;margin:0}
+@media(max-width:650px){.office-overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
