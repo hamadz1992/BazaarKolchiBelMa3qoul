@@ -42,7 +42,8 @@ test("AI Office loads in Chromium and supports employee selection", async () => 
     const page = await browser.newPage();
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(error.message));
-    await page.goto(`http://127.0.0.1:${address.port}/office.html`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.goto(`http://127.0.0.1:${address.port}/office.html`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.locator("h1").first().waitFor({ state: "visible", timeout: 15000 });
     await page.waitForTimeout(1500);
     assert.match(await page.locator("h1").first().textContent(), /المكتب الافتراضي/);
     const canvas = page.locator("canvas.office-3d-canvas");
