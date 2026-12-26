@@ -60,7 +60,7 @@ try{
  const clickable=[],tagById=new Map(),employeeStates=new Map();
  // Only roles backed by real code are shown as working.
  const agentStates=new Map();
- let attention=false,running=true;
+ let running=true;
  function paint(id){
    const state=employeeStates.get(id);if(!state)return;
    const value=running?(agentStates.get(id)||"unknown"):"inactive";
@@ -90,13 +90,7 @@ try{
    labels.append(tag);tagById.set(id,tag);employeeStates.set(id,{ring,tag,status,name});paint(id);
  });
  function select(id){if(window.PayZinaOffice)window.PayZinaOffice.chooseAgent(id);tagById.forEach((tag,key)=>tag.classList.toggle("selected",key===id));}
- window.PayZinaOffice3D={setAgentStatus(id,status){if(!employeeStates.has(id))return;agentStates.set(id,status);paint(id);},setAttention(value){attention=!!value;},setSyncStatus(status){
-   const state=employeeStates.get("sync");if(!state)return;
-   const colors={idle:0x64748b,new:0x64748b,in_progress:0x3b82f6,pending_approval:0xf59e0b,completed:0x22c55e,failed:0xef4444};
-   state.tag.classList.remove("sync-idle","sync-new","sync-in_progress","sync-pending_approval","sync-completed","sync-failed");
-   state.tag.classList.add("sync-"+(colors[status]!==undefined?status:"idle"));
-   state.tag.title="حالة آخر مهمة لمراقب المزامنة: "+status;
- }};
+ window.PayZinaOffice3D={setAgentStatus(id,status){if(!employeeStates.has(id))return;agentStates.set(id,status);paint(id);}};
 
  const actions=document.querySelectorAll("[data-office-action]");
  actions.forEach(button=>button.addEventListener("click",()=>{
