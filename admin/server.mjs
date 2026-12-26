@@ -791,7 +791,7 @@ export function createAppServer() {
         });
         return sendJson(res, 201, { task: rows[0] });
       }
-      const officeApproveMatch = path.match(/^\\/api\\/office\\/tasks\\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\/approve$/i);
+      const officeApproveMatch = path.match(/^\/api\/office\/tasks\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/approve$/i);
       if (req.method === "POST" && officeApproveMatch) {
         assertSameOrigin(req);
         const taskId = officeApproveMatch[1];
