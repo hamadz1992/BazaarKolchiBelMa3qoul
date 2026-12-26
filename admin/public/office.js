@@ -57,7 +57,7 @@ function chooseAgent(id){
  const list=document.createElement("ul");list.className="agent-meta";
  [...a.tasks,"نطاق المراقبة: "+a.scope,"الأولوية: مراقبة وتشخيص ورفع تقرير إلى المدير"].forEach(value=>{const li=document.createElement("li");li.textContent=value;list.append(li);});
  detail.append(avatar,role,name,summary);
- if(id==="bazaar_sync"||id==="store_dev_sync"){const state=document.createElement("p");state.id="sync-agent-status";state.className="sync-agent-status";state.textContent="جاري قراءة حالة المهام...";detail.append(state);}
+ if(id==="bazaar_sync"||id==="store_dev_sync"){const state=document.createElement("p");state.id="sync-agent-status";state.className="sync-agent-status";state.textContent="جاري فحص اتصال المحل والمزامنة...";detail.append(state);}
  detail.append(list);
   showReport(id);
  draft.disabled=true;feedback.textContent="إنشاء المهام التحليلية القديمة متوقف؛ التقارير تمر الآن عبر مكتب مساعد المدير.";
