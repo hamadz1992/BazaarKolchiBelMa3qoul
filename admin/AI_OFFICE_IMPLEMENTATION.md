@@ -1,0 +1,44 @@
+# PayZina AI Office — implementation notes
+
+## Current prototype
+
+The office is served by the existing Node.js admin application from `admin/public/`.
+It uses the existing administrator session and TOTP verification endpoint. The browser checks `GET /api/me` before keeping the office view open.
+
+Included:
+- Arabic RTL isometric office scene with 12 selectable AI employee workstations.
+- Employee descriptions, proposed responsibilities, and least-privilege boundaries.
+- Camera pan by dragging, zoom by buttons or mouse wheel, and keyboard arrow navigation.
+- Monitoring scope displayed as all stores and departments.
+- Priority defaults to both financial and operational.
+- Local in-page task drafts, with a delete action.
+
+## Explicit prototype limitations
+
+- Employee cards describe planned roles; they are not running AI agents.
+- Task drafts exist only in browser memory and disappear on reload.
+- Drafts are not sent to a model, stored in Supabase, or executed.
+- No issue detection, approval engine, or task scheduler is connected yet.
+- No new Supabase tables, RLS policies, database migrations, or production data endpoints were added.
+- No Railway deployment was performed.
+
+## Approved operating model to preserve
+
+- One principal administrator account; keep MFA mandatory.
+- Arabic-only UI.
+- Monitor all PayZina stores and business/technical domains.
+- Cover both financial and operational priorities.
+- Agents may inspect approved read-only projections and propose actions.
+- Any change to business data or production configuration requires an explicit administrator approval.
+- Never expose the Supabase service-role key to browser code.
+- Do not expose the Windows/PostgreSQL database directly to the public internet.
+- Show source and freshness timestamps for all cloud snapshot data.
+
+## Next implementation stages
+
+1. Persist agent tasks, issue records, approval requests, and audit events in Supabase after reviewing the proposed schema and RLS design.
+2. Add narrow server-side read APIs for cloud snapshots, device status, sync events, and approved business metrics.
+3. Implement an approval lifecycle: draft → pending approval → approved/rejected → executed/failed, with payload hash, expiry, idempotency key, actor, and audit trail.
+4. Add a model orchestration service with per-agent tools and read-only scopes. No direct database access from agents.
+5. Add live status and stale-data indicators based on real sync timestamps.
+6. Add automated browser tests and deploy a staging environment on Railway before any production release.
