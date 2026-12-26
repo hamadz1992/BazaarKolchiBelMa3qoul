@@ -139,7 +139,7 @@ function formatOfficeDate(value){
  const date=new Date(value);return Number.isFinite(date.getTime())?new Intl.DateTimeFormat("ar-DZ",{dateStyle:"medium",timeStyle:"short"}).format(date):"غير متاح";
 }
 async function loadOfficeOverview(){
- refreshOverview.disabled=true;overviewState.textContent="جاري تحديث مؤشرات المتاجر والأجهزة...";
+ refreshOverview.disabled=true;overviewState.textContent="جاري تحديث مؤشرات المتاجر والأجهزة...";["bazaar_sync","store_dev_sync"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,"checking"));
  try{
   const [storesResponse,connectionsResponse]=await Promise.all([
    fetch("/api/stores",{cache:"no-store"}),fetch("/api/connections",{cache:"no-store"})
@@ -161,7 +161,7 @@ async function loadOfficeOverview(){
   overviewMetrics.hidden=false;
   const timestamps=events.flatMap(event=>[event.receivedAt,event.appliedAt]).filter(value=>value&&Number.isFinite(new Date(value).getTime())).sort((a,b)=>new Date(b)-new Date(a));
   overviewState.textContent=stores.length?"تم جلب المؤشرات بنجاح.":"لم تُسجّل متاجر في إسقاط Cloud Relay حتى الآن.";
-  lastAlerts=window.PayZinaMonitor.evaluate(stores,devices);renderAlerts(lastAlerts);\n  const targetStore=stores.find(store=>String(store.display_name||store.store_key||"").trim()==="بزار كل شيء بالمعقول");\n  const targetAlerts=lastAlerts.filter(alert=>alert.store==="بزار كل شيء بالمعقول");\n  const agentState=!targetStore||!targetStore.metrics?.snapshotUpdatedAt?"unknown":targetAlerts.some(alert=>alert.level==="critical")?"critical":targetAlerts.length?"warning":"healthy";\n  ["bazaar_sync","store_dev_sync"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,agentState));\n  ["security","issue_detection"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,"unknown"));\n  void window.PayZinaManagerOffice?.publishFromSyncAlerts(lastAlerts);
+  lastAlerts=window.PayZinaMonitor.evaluate(stores,devices);renderAlerts(lastAlerts);\n  const targetStore=stores.find(store=>String(store.display_name||store.store_key||"").trim()==="بزار كل شيء بالمعقول");\n  const targetAlerts=lastAlerts.filter(alert=>alert.store==="بزار كل شيء بالمعقول");\n  const agentState=!targetStore||!targetStore.metrics?.snapshotUpdatedAt?"unknown":targetStore.status!=="active"||targetAlerts.some(alert=>alert.level==="critical")?"critical":targetAlerts.length?"warning":"healthy";\n  ["bazaar_sync","store_dev_sync"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,agentState));\n  ["security","issue_detection"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,"unknown"));\n  void window.PayZinaManagerOffice?.publishFromSyncAlerts(lastAlerts);
   overviewMeta.textContent="آخر حدث مزامنة: "+(timestamps.length?formatOfficeDate(timestamps[0]):"لا توجد أحداث مسجلة")+" • جلب البيانات: "+formatOfficeDate(connectionPayload.generatedAt||storePayload.generatedAt)+" • المصدر: Supabase Cloud Relay. قد تتأخر البيانات عن قاعدة Windows حتى وصول المزامنة.";
  }catch(error){
   overviewMetrics.hidden=true;monitorAlerts.hidden=true;lastAlerts=null;
