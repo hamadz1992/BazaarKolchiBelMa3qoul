@@ -24,15 +24,29 @@ A reviewed SQL proposal is stored at `admin/sql/ai_office_schema_proposal.sql`. 
 
 The approval lifecycle must be implemented with transactional database functions (or an equivalent single transaction) so task status, approval decision, and audit event cannot diverge. Approval must bind to the exact payload hash and expiry, and execution must re-check both immediately before acting. Until those transactional operations and tests exist, no task may be approved or executed through this prototype.
 
+## Sync Monitor agent — branch implementation
+
+The sync monitor is the first bounded server-side agent. Its task lifecycle is:
+`new → in_progress → pending_approval → completed`, with `failed` for errors.
+A successful model response is never auto-approved: the administrator must explicitly approve it in the office UI. Approval only closes the review workflow; it does not execute a business action.
+
+Tasks and append-only audit events are stored in `public.ai_office_tasks` and `public.ai_office_audit_events`. The proposal SQL is `admin/sql/sync_monitor_agent.sql`; it is not applied to Supabase by this branch. Both tables enable RLS, revoke browser-role privileges, and grant access only to the server-side `service_role`. The current admin app uses its own signed session and mandatory TOTP rather than Supabase Auth, so browser access is intentionally absent instead of relying on `auth.uid()`.
+
+The worker calls only the existing `getStores()` and `getConnections()` data paths corresponding to `GET /api/stores` and `GET /api/connections`. It passes a reduced, read-only summary to the fixed OpenAI Responses API endpoint. The model receives no tools, credentials, arbitrary URL fetch capability, database access, or write APIs. It cannot mutate store, device, sync, sales, stock, or customer data.
+
+Required server-only Railway variable: `OPENAI_API_KEY`. Optional: `OPENAI_MODEL` (defaults to `gpt-4.1-mini`). No key is committed or sent through the browser. The worker starts only when `OPENAI_API_KEY` exists; tasks otherwise remain `new`. New public-schema tables must be explicitly exposed to PostgREST in the Supabase Data API settings if the project has the newer default that keeps new tables unexposed. This exposure does not grant browser-role table privileges.
+
+Before enabling this feature, separately review and apply the SQL proposal, confirm Data API exposure for the service-side PostgREST path, add the Railway variable, and restart/deploy only after a separate approval. None of those production actions is performed by this branch.
+
 ## Explicit prototype limitations
 
 - Employee cards describe planned roles; they are not running AI agents.
-- Task drafts exist only in browser memory and disappear on reload.
+- Only the sync monitor has a persisted task workflow in this branch; the other 11 employee profiles remain descriptive placeholders.
 - Drafts are not sent to a model, stored in Supabase, or executed.
 - The Cloud Relay overview is read-only and depends on the latest data available through the existing sync projections; it is not a live connection to the Windows database.
-- No issue detection, approval engine, or task scheduler is connected yet.
-- No new Supabase tables, RLS policies, database migrations, or production data endpoints were added.
-- No Railway deployment was performed.
+- The sync monitor queue is polled by the admin server when the OpenAI key is configured; no general-purpose task scheduler or business-action executor exists.
+- The SQL proposal is committed but not applied; no production schema changes or new business-data endpoints were added.
+- No Railway variables were changed and no Railway deployment was performed.
 
 ## Approved operating model to preserve
 
