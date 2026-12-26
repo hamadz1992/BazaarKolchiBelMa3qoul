@@ -21,6 +21,8 @@ Set these server-side Railway variables:
 - `PAYZINA_ADMIN_USERNAME`
 - `PAYZINA_ADMIN_PASSWORD_HASH`
 - `PAYZINA_ADMIN_SESSION_SECRET` (at least 64 characters)
+- `OPENAI_API_KEY` (required to run the Sync Monitor worker; server-only)
+- `OPENAI_MODEL` (optional; defaults to `gpt-4.1-mini`)
 - `PORT` (Railway supplies this)
 
 Generate the password hash locally with `node scripts/hash-password.mjs` from this directory. Use a unique password of at least 14 characters and store the generated hash as a Railway variable. Generate a separate random session secret. Do not put real secrets in this repository or in chat.
@@ -49,4 +51,13 @@ Product/customer/sales counts are derived from the last cloud snapshot; the deta
 
 ## Scope
 
-No store/customer records, store identities, installations, devices, sales, stock, Edge Functions, Railway service configuration, custom domain, Desktop app, or Android app is changed by this code. The dedicated administrator MFA schema is the only database addition.
+No store/customer records, store identities, installations, devices, sales, stock, Edge Functions, Railway service configuration, custom domain, Desktop app, or Android app is changed by this code. The Sync Monitor task SQL is a proposal only and has not been applied to the database.
+
+
+## Sync Monitor agent (separate production approval required)
+
+The first agent is limited to read-only sync monitoring. Tasks are stored in Supabase and transition through `new`, `in_progress`, `pending_approval`, `completed`, or `failed`. Every successful report waits for administrator approval; approval records the review and does not run an operational action.
+
+Review `sql/sync_monitor_agent.sql` before applying it. It is a proposal only and is not run by this repository's test workflow. The task table has RLS enabled, browser roles have no grants, and the server uses the existing MFA-protected admin session. The worker reads only the existing `/api/stores` and `/api/connections` data sources and sends a reduced snapshot to OpenAI without tools or write capabilities.
+
+Do not add the OpenAI key to Git or browser configuration. Set `OPENAI_API_KEY` only in Railway service variables after separately approving the production schema migration and deployment. Newly created public tables may require explicit Data API exposure for server-side PostgREST access; this does not mean granting browser access.
