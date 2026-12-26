@@ -62,3 +62,13 @@
 /* Calm navy backdrop matching the reference office palette */
 .scene-viewport{background:#0b1220}
 .scene-viewport:before{background-image:none}
+
+/* Sync monitor task lifecycle */
+.agent[data-task-state="in_progress"] .state-dot{background:#e5ad54;box-shadow:0 0 0 4px #e5ad5426}
+.agent[data-task-state="pending_approval"] .state-dot{background:#60a5fa;box-shadow:0 0 0 4px #60a5fa26}
+.agent[data-task-state="failed"] .state-dot{background:#ef6b73;box-shadow:0 0 0 4px #ef6b7326}
+.agent[data-task-state="new"] .state-dot{background:#a78bfa;box-shadow:0 0 0 4px #a78bfa26}
+.office-task-report{white-space:pre-wrap;line-height:1.8;border-right:2px solid #4b83b9;padding:8px 10px;background:#111f31;border-radius:6px;color:#d7e2ee}
+.office-task-error{color:#fca5a5}
+.approve-task{margin-top:8px;border:1px solid #477e65;border-radius:7px;background:#183c32;color:#b9f1d4;padding:8px 12px;font:inherit;cursor:pointer}
+.approve-task:disabled{opacity:.55;cursor:wait}
