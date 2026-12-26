@@ -38,7 +38,7 @@ create table if not exists public.ai_office_approvals (
   expires_at timestamptz not null,
   created_at timestamptz not null default now(),
   decided_at timestamptz,
-  unique (task_id, id)
+  unique (task_id)
 );
 
 create table if not exists public.ai_office_audit_events (
