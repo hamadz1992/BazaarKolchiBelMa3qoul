@@ -11,6 +11,12 @@ const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 test("AI Office loads in Chromium and supports employee selection", async () => {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://127.0.0.1");
+    if (url.pathname === "/api/me") {
+      // Keep the browser test authenticated so office.js does not redirect to the login page.
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify({ authenticated: true, mfaEnabled: true }));
+      return;
+    }
     if (url.pathname.startsWith("/api/")) {
       res.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(JSON.stringify({ error: "test session required" }));
