@@ -13,11 +13,16 @@ function PairPhone({devices=[]}){
   const [left,setLeft]=useState(0);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  useEffect(()=>{(async()=>{try{
-    const list=await api("/users");
+  const [usersLoading,setUsersLoading]=useState(true);
+  useEffect(()=>{let mounted=true;(async()=>{try{
+    const list=await api("/cloud/pairing/users");
     const rows=(Array.isArray(list)?list:Array.isArray(list?.data)?list.data:[]).filter(u=>u.active!==false);
-    setUsers(rows);setUserId(current=>current||rows[0]?.id||"");
-  }catch{}})();},[]);
+    if(!mounted)return;
+    setUsers(rows);setUserId(current=>rows.some(user=>user.id===current)?current:(rows[0]?.id||""));
+    if(!rows.length)setError("لا يوجد مستخدم نشط ومهيأ بكلمة مرور لربط الهاتف في هذا المحل.");
+  }catch(e){if(mounted)setError(e?.message||"تعذر تحميل مستخدمي الربط. تأكد من تسجيل الدخول بحساب المالك.");}
+  finally{if(mounted)setUsersLoading(false);}
+  })();return()=>{mounted=false;};},[]);
   useEffect(()=>{
     if(!pairing)return;
     const tick=()=>{const seconds=Math.max(0,Math.round((new Date(pairing.expiresAt).getTime()-Date.now())/1000));setLeft(seconds);if(!seconds)setPairing(null);};
@@ -35,16 +40,16 @@ function PairPhone({devices=[]}){
   const code=pairing?.code||"";
   return <div className="cloudPairBox">
     <h3>ربط هاتف جديد بدون كلمة مرور</h3>
-    <p>اختر جهازاً قديماً لاستبداله، أو اترك الخيار على «جهاز جديد دون استبدال». إنشاء الرمز هو موافقة المالك؛ التفعيل مباشر لمرة واحدة خلال دقيقتين.</p>
+    <p>اختر مستخدماً من هذا المحل المثبت على الكمبيوتر، ثم اختر جهازاً قديماً لاستبداله أو اترك الخيار على «جهاز جديد دون استبدال». إنشاء الرمز هو موافقة المالك؛ التفعيل مباشر لمرة واحدة خلال دقيقتين.</p>
     <div className="cloudPairRow">
-      <select value={userId} onChange={e=>setUserId(e.target.value)} disabled={busy||!!pairing}>
-        {users.map(u=><option key={u.id} value={u.id}>{u.name||u.username}</option>)}
+      <select aria-label="المستخدم المراد ربط الهاتف به" value={userId} onChange={e=>setUserId(e.target.value)} disabled={usersLoading||busy||!!pairing||users.length===0}>
+        {usersLoading?<option value="">جارٍ تحميل المستخدمين...</option>:users.length===0?<option value="">لا يوجد مستخدمون متاحون</option>:users.map(u=><option key={u.id} value={u.id}>{u.name||u.username}</option>)}
       </select>
       <select aria-label="الجهاز القديم المراد استبداله" value={replaceDeviceId} onChange={e=>setReplaceDeviceId(e.target.value)} disabled={busy||!!pairing}>
         <option value="">جهاز جديد دون استبدال</option>
         {devices.filter(d=>d.platform==="android"&&d.status==="approved").map(d=><option key={d.device_id} value={d.device_id}>هاتف Android · {d.device_id}</option>)}
       </select>
-      <button type="button" disabled={busy||!userId} onClick={create}>{busy?"جارٍ الإنشاء...":pairing?"رمز جديد":"إنشاء رمز ربط"}</button>
+      <button type="button" disabled={usersLoading||busy||!userId||users.length===0} onClick={create}>{busy?"جارٍ الإنشاء...":pairing?"رمز جديد":"إنشاء رمز ربط"}</button>
     </div>
     {error&&<div className="cloudDevicesError">{error}</div>}
     {pairing&&<div className="cloudPairResult">
