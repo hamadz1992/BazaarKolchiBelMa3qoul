@@ -23,15 +23,21 @@ test("Windows decrypts the request locally and forces password replacement", asy
   assert.match(sync, /crypto\.privateDecrypt/);
   assert.match(sync, /function isUuid\(value\)/);
   assert.match(sync, /!isUuidV4\(requestId\) \|\| !isUuid\(sourceUserId\)/);
-  assert.match(sync, /must_change_password=true/);
-  assert.ok(sync.includes('temporary_password_expires_at=now()'));
+  assert.match(sync, /INSERT INTO user_password_reset_state/);
+  assert.ok(sync.includes("temporary_password_expires_at=now()+interval '30 minutes'"));
   assert.ok(sync.includes('30 minutes'));
+  assert.doesNotMatch(sync, /UPDATE users SET password_hash=\$2,must_change_password/);
   assert.match(sync, /DELETE FROM auth_sessions WHERE user_id=\$1/);
   assert.match(auth, /PASSWORD_CHANGE_REQUIRED/);
   assert.match(auth, /TEMPORARY_PASSWORD_EXPIRED/);
+  assert.match(auth, /LEFT JOIN user_password_reset_state/);
+  assert.match(auth, /INSERT INTO user_password_reset_state/);
   assert.match(auth, /temporary_password_expires_at=NULL/);
-  assert.match(schema, /must_change_password boolean NOT NULL DEFAULT false/);
-  assert.match(schema, /temporary_password_expires_at timestamptz/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.user_password_reset_state/);
+  assert.doesNotMatch(schema, /ALTER TABLE users/i);
+  const ensure = await read("server/ensure-cloud-store-identity.mjs");
+  assert.match(ensure, /user_password_reset_state/);
+  assert.doesNotMatch(ensure, /has_temporary_password_flag|has_temporary_password_expiry/);
 });
 
 test("admin reset is scoped to the selected store and account", async () => {

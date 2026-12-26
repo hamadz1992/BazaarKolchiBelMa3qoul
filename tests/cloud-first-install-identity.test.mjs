@@ -32,7 +32,8 @@ test('the forward migration preserves the existing local sync store UUID', () =>
 test('the cloud identity forward runner includes migration 045', () => {
   assert.match(identityRunner, /045_preserve_existing_cloud_store_binding\.sql/);
   assert.match(identityRunner, /046_temporary_password_reset\.sql/);
-  assert.match(identityRunner, /Forward database migrations 038-046 completed/);
+  assert.match(identityRunner, /047_temporary_password_state_table\.sql/);
+  assert.match(identityRunner, /Forward database migrations 038-047 completed/);
 });
 
 const apiServer = fs.readFileSync(path.join(root, 'server', 'index.mjs'), 'utf8');
