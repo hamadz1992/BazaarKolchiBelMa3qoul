@@ -927,3 +927,15 @@
   .temporaryPasswordCard{padding:22px 18px}
   .temporaryPasswordHeader h1{font-size:21px}
 }
+
+
+/* مؤشر تنزيل تحديث البرنامج */
+.updateDownloadProgress{display:grid;gap:7px;width:min(100%,520px);padding:10px 12px;border:1px solid #f2c6d6;border-radius:9px;background:#fff8fb;box-sizing:border-box}
+.updateDownloadProgressTop,.updateDownloadProgressDetails{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.updateDownloadProgressTop{font-size:12px;color:#26364a}
+.updateDownloadProgressTop strong:last-child{color:#c2185b;font-variant-numeric:tabular-nums}
+.updateDownloadProgress progress{display:block;width:100%;height:9px;overflow:hidden;border:0;border-radius:99px;appearance:none;-webkit-appearance:none;background:#f1dce5}
+.updateDownloadProgress progress::-webkit-progress-bar{border-radius:99px;background:#f1dce5}
+.updateDownloadProgress progress::-webkit-progress-value{border-radius:99px;background:#d81b60;transition:width .2s ease}
+.updateDownloadProgress progress::-moz-progress-bar{border-radius:99px;background:#d81b60}
+.updateDownloadProgressDetails{font-size:10px;color:#64748b;font-variant-numeric:tabular-nums}
