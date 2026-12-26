@@ -177,6 +177,161 @@ async function supabaseInsert(table, row) {
   return response.json();
 }
 
+
+const OFFICE_TASK_SELECT = "id,agent_id,title,instruction,priority,status,result,model,error_message,created_by,started_at,finished_at,approved_by,approved_at,created_at,updated_at";
+
+export function normalizeOfficeTaskInput(body = {}) {
+  const instruction = String(body.instruction || "").trim();
+  const priority = String(body.priority || "both");
+  if (instruction.length < 3 || instruction.length > 8000) throw new Error("invalid_task_instruction");
+  if (!["financial", "operational", "both"].includes(priority)) throw new Error("invalid_task_priority");
+  return {
+    agent_id: "sync",
+    title: instruction.replace(/\\s+/g, " ").slice(0, 180),
+    instruction,
+    priority
+  };
+}
+
+export function extractOpenAiResponseText(payload) {
+  if (typeof payload?.output_text === "string" && payload.output_text.trim()) return payload.output_text.trim();
+  const chunks = [];
+  for (const item of Array.isArray(payload?.output) ? payload.output : []) {
+    for (const content of Array.isArray(item?.content) ? item.content : []) {
+      if (content?.type === "output_text" && typeof content.text === "string") chunks.push(content.text);
+    }
+  }
+  return chunks.join("\\n").trim();
+}
+
+function monitorContext(stores, connections) {
+  return {
+    generatedAt: connections?.generatedAt || new Date().toISOString(),
+    stores: (Array.isArray(stores) ? stores : []).map(store => ({
+      storeId: store.store_id,
+      name: store.display_name,
+      status: store.status,
+      devicesCount: store.devicesCount,
+      activeDevicesCount: store.activeDevicesCount,
+      lastActivityAt: store.updated_at,
+      snapshotUpdatedAt: store.metrics?.snapshotUpdatedAt
+    })),
+    devices: (Array.isArray(connections?.devices) ? connections.devices : []).map(device => ({
+      storeName: device.storeName,
+      deviceId: device.deviceId,
+      platform: device.platform,
+      appVersion: device.appVersion,
+      status: device.status,
+      lastSeenAt: device.lastSeenAt
+    })),
+    recentSyncEvents: (Array.isArray(connections?.recentSyncEvents) ? connections.recentSyncEvents : []).map(event => ({
+      storeName: event.storeName,
+      eventType: event.eventType,
+      entityType: event.entityType,
+      deviceId: event.deviceId,
+      receivedAt: event.receivedAt,
+      appliedAt: event.appliedAt
+    }))
+  };
+}
+
+async function recordOfficeAudit(taskId, eventType, details = {}) {
+  await supabaseInsert("ai_office_audit_events", {
+    entity_type: "task",
+    entity_id: taskId,
+    event_type: eventType,
+    actor_type: eventType === "task_created" || eventType === "task_approved" ? "admin" : "agent",
+    actor_id: eventType === "task_created" || eventType === "task_approved" ? required("PAYZINA_ADMIN_USERNAME") : "sync",
+    details
+  });
+}
+
+let officeWorkerRunning = false;
+async function processNextSyncTask() {
+  if (officeWorkerRunning || !process.env.OPENAI_API_KEY?.trim()) return;
+  officeWorkerRunning = true;
+  let claimed = null;
+  try {
+    const pending = await supabaseRows("ai_office_tasks", OFFICE_TASK_SELECT, { status: "eq.new", agent_id: "eq.sync" }, "created_at.asc", 1);
+    if (!pending.length) return;
+    const now = new Date().toISOString();
+    const claimedRows = await supabasePatchReturning("ai_office_tasks", {
+      id: "eq." + pending[0].id, status: "eq.new"
+    }, { status: "in_progress", started_at: now, updated_at: now, error_message: null });
+    if (claimedRows.length !== 1) return;
+    claimed = claimedRows[0];
+
+    // The model receives a bounded, read-only snapshot built only from the
+    // same data sources exposed by GET /api/stores and GET /api/connections.
+    const [stores, connections] = await Promise.all([getStores(), getConnections()]);
+    const context = monitorContext(stores, connections);
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + process.env.OPENAI_API_KEY.trim(),
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini",
+        instructions: [
+          "أنت وكيل مراقب المزامنة في PayZina.",
+          "حلل بيانات Cloud Relay المقدمة فقط، وميّز بين المؤكد وغير المتاح أو القديم.",
+          "لا تدّعِ الوصول إلى قاعدة Windows المحلية أو أي مصدر غير البيانات المرفقة.",
+          "لا تطلب أو تستخدم أي إجراء تغييري. لا توجد لديك أدوات أو صلاحية تنفيذ عمليات.",
+          "أخرج تقريراً عربياً موجزاً منظماً بعناوين: الملخص، المتاجر والأجهزة، حالات التأخر أو الانقطاع، أحداث المزامنة، التوصيات، حدود البيانات.",
+          "إذا لم توجد مؤشرات كافية فقل ذلك بوضوح ولا تختلق مشكلات أو أرقاماً."
+        ].join("\\n"),
+        input: JSON.stringify({
+          task: { instruction: claimed.instruction, priority: claimed.priority },
+          allowed_sources: ["/api/stores", "/api/connections"],
+          read_only: true,
+          context
+        }),
+        max_output_tokens: 1400
+      }),
+      signal: AbortSignal.timeout(60000)
+    });
+    if (!response.ok) throw new Error("openai_http_" + response.status);
+    const payload = await response.json();
+    const report = extractOpenAiResponseText(payload);
+    if (!report) throw new Error("openai_empty_response");
+    const finishedAt = new Date().toISOString();
+    const model = payload.model || process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini";
+    const updated = await supabasePatchReturning("ai_office_tasks", {
+      id: "eq." + claimed.id, status: "eq.in_progress"
+    }, {
+      status: "pending_approval",
+      result: { report, contextGeneratedAt: context.generatedAt, source: ["GET /api/stores", "GET /api/connections"] },
+      model,
+      finished_at: finishedAt,
+      updated_at: finishedAt,
+      error_message: null
+    });
+    if (updated.length === 1) await recordOfficeAudit(claimed.id, "result_pending_approval", { model });
+  } catch (error) {
+    if (claimed?.id) {
+      const now = new Date().toISOString();
+      try {
+        await supabasePatchReturning("ai_office_tasks", {
+          id: "eq." + claimed.id, status: "eq.in_progress"
+        }, {
+          status: "failed",
+          error_message: "تعذر إكمال تحليل المزامنة. تحقق من إعداد OpenAI واتصال Cloud Relay ثم أعد المحاولة بمهمة جديدة.",
+          finished_at: now,
+          updated_at: now
+        });
+        await recordOfficeAudit(claimed.id, "task_failed", { reason: String(error?.message || "unknown").slice(0, 120) });
+      } catch (persistError) {
+        console.error("[payzina-office-agent] failed to persist task failure:", persistError.message);
+      }
+    } else {
+      console.error("[payzina-office-agent] queue poll failed:", error?.message || error);
+    }
+  } finally {
+    officeWorkerRunning = false;
+  }
+}
+
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 export function encodeBase32(buffer) {
@@ -457,6 +612,12 @@ export function createAppServer() {
   if (sessionSecret.length < 64) throw new Error("PAYZINA_ADMIN_SESSION_SECRET must contain at least 64 characters");
   if (!/^scrypt:[a-f0-9]{32,128}:[a-f0-9]{128}$/i.test(passwordHash)) throw new Error("PAYZINA_ADMIN_PASSWORD_HASH format is invalid");
 
+  if (process.env.OPENAI_API_KEY?.trim()) {
+    const workerTimer = setInterval(() => { processNextSyncTask().catch(error => console.error("[payzina-office-agent]", error.message)); }, 8000);
+    workerTimer.unref?.();
+    setTimeout(() => { processNextSyncTask().catch(error => console.error("[payzina-office-agent]", error.message)); }, 1500).unref?.();
+  }
+
   return createServer(async (req, res) => {
     try {
       const path = new URL(req.url, "http://localhost").pathname;
@@ -598,6 +759,50 @@ export function createAppServer() {
       }
       if (req.method === "GET" && path === "/api/connections") {
         return sendJson(res, 200, await getConnections());
+      }
+      if (req.method === "GET" && path === "/api/office/tasks") {
+        const tasks = await supabaseRows("ai_office_tasks", OFFICE_TASK_SELECT, { agent_id: "eq.sync" }, "created_at.desc", 100);
+        return sendJson(res, 200, { tasks, agentId: "sync", generatedAt: new Date().toISOString() });
+      }
+      if (req.method === "POST" && path === "/api/office/tasks") {
+        assertSameOrigin(req);
+        const body = await readJson(req, 12000);
+        let task;
+        try { task = normalizeOfficeTaskInput(body); }
+        catch (error) {
+          return sendJson(res, 400, { error: error.message === "invalid_task_priority" ? "أولوية المهمة غير صالحة." : "اكتب مهمة من 3 إلى 8000 حرف." });
+        }
+        const now = new Date().toISOString();
+        const rows = await supabaseInsert("ai_office_tasks", {
+          ...task,
+          status: "new",
+          created_by: username,
+          idempotency_key: randomBytes(18).toString("hex"),
+          created_at: now,
+          updated_at: now
+        });
+        const created = rows[0];
+        await recordOfficeAudit(created.id, "task_created", { priority: task.priority });
+        return sendJson(res, 201, { task: created });
+      }
+      const officeApproveMatch = path.match(/^\\/api\\/office\\/tasks\\/([0-9a-f-]+)\\/approve$/i);
+      if (req.method === "POST" && officeApproveMatch) {
+        assertSameOrigin(req);
+        const taskId = officeApproveMatch[1];
+        const now = new Date().toISOString();
+        const rows = await supabasePatchReturning("ai_office_tasks", {
+          id: "eq." + taskId,
+          agent_id: "eq.sync",
+          status: "eq.pending_approval"
+        }, {
+          status: "completed",
+          approved_by: username,
+          approved_at: now,
+          updated_at: now
+        });
+        if (rows.length !== 1) return sendJson(res, 409, { error: "المهمة لم تعد بانتظار الموافقة أو أنها غير موجودة." });
+        await recordOfficeAudit(taskId, "task_approved", {});
+        return sendJson(res, 200, { task: rows[0] });
       }
       const resetMatch = path.match(/^\/api\/stores\/([0-9a-f-]+)\/password-reset$/i);
       if (req.method === "POST" && resetMatch) {
