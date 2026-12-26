@@ -7,7 +7,7 @@ try{
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x142338);scene.fog=new THREE.Fog(0x142338,30,62);
  const camera=new THREE.OrthographicCamera(-15,15,10,-10,.1,100);camera.position.set(22,25,24);camera.lookAt(0,0,0);
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
- renderer.domElement.className="office-3d-canvas";renderer.domElement.setAttribute("aria-label","مشهد ثلاثي الأبعاد لمكتب PayZina. اسحب لتدوير الكاميرا، واضغط على الموظف لاختيار ملفه.");
+ renderer.domElement.className="office-3d-canvas";renderer.domElement.setAttribute("aria-label","مشهد ثلاثي الأبعاد لمكتب PayZina. اسحب لتدوير الكاميرا، أو استخدم الأسهم ومفاتيح زائد وناقص. اضغط على الموظف لاختيار ملفه.");renderer.domElement.tabIndex=0;
  viewport.appendChild(renderer.domElement);
  const labels=document.createElement("div");labels.className="office-3d-labels";viewport.appendChild(labels);
  const hint=document.createElement("div");hint.className="office-3d-hint";hint.textContent="اسحب لتدوير المكتب • عجلة الماوس للتكبير • اختر موظفاً لفتح ملفه";viewport.appendChild(hint);
@@ -73,9 +73,10 @@ try{
  renderer.domElement.addEventListener("pointerup",e=>{if(!drag)return;if(!drag.moved){const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObjects(clickable,true)[0];if(hit){let obj=hit.object;while(obj&&!obj.userData.agentId)obj=obj.parent;if(obj)select(obj.userData.agentId)}}drag=null});
  renderer.domElement.addEventListener("pointercancel",()=>drag=null);
  renderer.domElement.addEventListener("wheel",e=>{e.preventDefault();zoomBy(e.deltaY<0?.07:-.07)},{passive:false});
- function animate(){requestAnimationFrame(animate);const time=performance.now()*.001;clickable.forEach((g,i)=>{const bob=Math.sin(time*1.6+i*.7)*.025;g.children[5].position.y=1.3+bob});renderer.render(scene,camera);
+ renderer.domElement.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"){yaw-=.08}else if(e.key==="ArrowRight"){yaw+=.08}else if(e.key==="ArrowUp"){pitch=Math.max(.35,pitch-.06)}else if(e.key==="ArrowDown"){pitch=Math.min(1.25,pitch+.06)}else if(e.key==="+"||e.key==="="){zoomBy(.08)}else if(e.key==="-"){zoomBy(-.08)}else if(e.key==="0"){yaw=.72;pitch=.72;zoom=1;targetX=0;targetZ=0}else{return}e.preventDefault();updateCamera()});
+ function animate(){requestAnimationFrame(animate);const time=performance.now()*.001;clickable.forEach((g,i)=>{const bob=reduceMotion?0:Math.sin(time*1.6+i*.7)*.025;g.children[5].position.y=1.3+bob});renderer.render(scene,camera);
   people.forEach(([id],i)=>{const g=clickable[i],p=new THREE.Vector3(g.position.x,2.55,g.position.z+.8).project(camera);const rect=viewport.getBoundingClientRect();const tag=tagById.get(id);tag.style.left=((p.x+1)*.5*rect.width)+"px";tag.style.top=((1-p.y)*.5*rect.height)+"px";tag.style.display=p.z<1?"flex":"none";});
  }
- const ro=new ResizeObserver(resize);ro.observe(viewport);resize();animate();viewport.classList.add("three-ready");
+ if(typeof ResizeObserver!=="undefined"){const ro=new ResizeObserver(resize);ro.observe(viewport)}else{window.addEventListener("resize",resize)}resize();const reduceMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;animate();viewport.classList.add("three-ready");
 }catch(error){console.warn("PayZina 3D office fallback:",error);const canvas=viewport.querySelector(".office-3d-canvas");const labels=viewport.querySelector(".office-3d-labels");const hint=viewport.querySelector(".office-3d-hint");canvas?.remove();labels?.remove();hint?.remove();}
 })();
