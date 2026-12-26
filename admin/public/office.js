@@ -60,6 +60,45 @@ draft.addEventListener("click",()=>{
  tasks.push({id:Date.now()+"-"+Math.random().toString(16).slice(2),agentId:selected,agentName:agents[selected].name,text,priority:priority.value,createdAt:new Date().toISOString()});
  direction.value="";renderTasks();feedback.className="draft-result";feedback.textContent="أُضيفت المسودة إلى القائمة المحلية. لم تُرسل إلى الذكاء الاصطناعي ولم تُعتمد أو تُنفذ.";
 });
+const overviewState=document.getElementById("office-overview-state");
+const overviewMetrics=document.getElementById("office-overview-metrics");
+const overviewMeta=document.getElementById("office-overview-meta");
+const refreshOverview=document.getElementById("refresh-overview");
+function formatOfficeDate(value){
+ const date=new Date(value);return Number.isFinite(date.getTime())?new Intl.DateTimeFormat("ar-DZ",{dateStyle:"medium",timeStyle:"short"}).format(date):"غير متاح";
+}
+async function loadOfficeOverview(){
+ refreshOverview.disabled=true;overviewState.textContent="جاري تحديث مؤشرات المتاجر والأجهزة...";
+ try{
+  const [storesResponse,connectionsResponse]=await Promise.all([
+   fetch("/api/stores",{cache:"no-store"}),fetch("/api/connections",{cache:"no-store"})
+  ]);
+  if(!storesResponse.ok||!connectionsResponse.ok)throw new Error("تعذر قراءة واجهات بيانات الإدارة ("+storesResponse.status+"/"+connectionsResponse.status+")");
+  const [storePayload,connectionPayload]=await Promise.all([storesResponse.json(),connectionsResponse.json()]);
+  const stores=Array.isArray(storePayload.stores)?storePayload.stores:[];
+  const devices=Array.isArray(connectionPayload.devices)?connectionPayload.devices:[];
+  const events=Array.isArray(connectionPayload.recentSyncEvents)?connectionPayload.recentSyncEvents:[];
+  const activeDevices=stores.reduce((sum,store)=>sum+(Number(store.activeDevicesCount)||0),0);
+  const values=[["المتاجر",stores.length],["الأجهزة",devices.length],["الأجهزة النشطة",activeDevices],["أحداث المزامنة المعروضة",events.length]];
+  overviewMetrics.replaceChildren();
+  values.forEach(([label,value])=>{
+   const card=document.createElement("div");card.className="office-overview-metric";
+   const number=document.createElement("b");number.textContent=String(value);
+   const caption=document.createElement("span");caption.textContent=label;
+   card.append(number,caption);overviewMetrics.append(card);
+  });
+  overviewMetrics.hidden=false;
+  const timestamps=events.flatMap(event=>[event.receivedAt,event.appliedAt]).filter(value=>value&&Number.isFinite(new Date(value).getTime())).sort((a,b)=>new Date(b)-new Date(a));
+  overviewState.textContent=stores.length?"تم جلب المؤشرات بنجاح.":"لم تُسجّل متاجر في إسقاط Cloud Relay حتى الآن.";
+  overviewMeta.textContent="آخر حدث مزامنة: "+(timestamps.length?formatOfficeDate(timestamps[0]):"لا توجد أحداث مسجلة")+" • جلب البيانات: "+formatOfficeDate(connectionPayload.generatedAt||storePayload.generatedAt)+" • المصدر: Supabase Cloud Relay. قد تتأخر البيانات عن قاعدة Windows حتى وصول المزامنة.";
+ }catch(error){
+  overviewMetrics.hidden=true;
+  overviewState.textContent="تعذر تحديث المؤشرات: "+String(error.message||error);
+  overviewMeta.textContent="تحقق من اتصال لوحة الإدارة وخدمة Cloud Relay. لم يتم تعديل أي بيانات.";
+ }finally{refreshOverview.disabled=false;}
+}
+refreshOverview.addEventListener("click",loadOfficeOverview);
+loadOfficeOverview();
 window.PayZinaOffice={chooseAgent};
 applyCamera();renderTasks();
 (async()=>{try{const response=await fetch("/api/me",{cache:"no-store"});const state=await response.json();if(!response.ok||!state.authenticated||!state.mfaEnabled){location.replace("/");return;}}catch{location.replace("/");}})();
