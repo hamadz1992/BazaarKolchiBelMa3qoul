@@ -59,6 +59,6 @@
 @media(max-width:650px){.office-scene-controls{gap:6px;padding:10px}.office-scene-controls button{font-size:10px;padding:7px 9px}.office-scene-controls .control-divider{display:none}}
 
 
-/* Reduce glare: pure black backdrop for the 3D office viewport */
-.scene-viewport{background:#000}
+/* Calm navy backdrop matching the reference office palette */
+.scene-viewport{background:#0b1220}
 .scene-viewport:before{background-image:none}
