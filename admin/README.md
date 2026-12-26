@@ -51,7 +51,7 @@ Product/customer/sales counts are derived from the last cloud snapshot; the deta
 
 ## Scope
 
-No store/customer records, store identities, installations, devices, sales, stock, Edge Functions, Railway service configuration, custom domain, Desktop app, or Android app is changed by this code. The dedicated administrator MFA schema is the only database addition.
+No store/customer records, store identities, installations, devices, sales, stock, Edge Functions, Railway service configuration, custom domain, Desktop app, or Android app is changed by this code. The Sync Monitor task SQL is a proposal only and has not been applied to the database.
 
 
 ## Sync Monitor agent (separate approval required)
