@@ -55,11 +55,11 @@ test("AI Office loads in Chromium and supports employee selection", async () => 
     const canvas = page.locator("canvas.office-3d-canvas");
     if (await canvas.count()) {
       assert.equal(await page.locator(".office-3d-label").count(), 12, "3D view should expose all 12 employee labels");
-      await page.getByRole("button", { name: "فتح ملف المدير المالي AI" }).click();
+      await page.getByRole("button", { name: "فتح ملف المحلل المالي AI" }).click();
     } else {
       await page.locator('.agent[data-agent="cfo"]').click();
     }
-    await page.waitForFunction(() => document.querySelector("#agent-detail")?.textContent.includes("المدير المالي"));
+    await page.waitForFunction(() => document.querySelector("#agent-detail")?.textContent.includes("المحلل المالي"));
     assert.deepEqual(pageErrors, [], "office scripts should not throw uncaught browser errors");
   } finally {
     await browser.close();
