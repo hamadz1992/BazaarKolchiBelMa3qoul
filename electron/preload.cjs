@@ -76,6 +76,12 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   getAuthToken: () => ipcRenderer.invoke('desktop:get-auth-token'),
   setAuthToken: (token) => ipcRenderer.invoke('desktop:set-auth-token', token),
   checkForUpdates: () => ipcRenderer.invoke('desktop:update-check'),
+  onUpdateProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, progress) => callback(progress);
+    ipcRenderer.on('desktop:update-progress', listener);
+    return () => ipcRenderer.removeListener('desktop:update-progress', listener);
+  },
   listPreviousVersions: () => ipcRenderer.invoke('desktop:update-versions'),
   rollbackVersion: (version) => ipcRenderer.invoke('desktop:rollback-version', version),
   getPrinters: () => withTimeout(
