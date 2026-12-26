@@ -99,6 +99,15 @@ try{
  for(const x of [6.1,8.1]){cyl(scene,.26,.26,.42,blue,x,.25,7.5)}
  [[11,8],[-12,8],[-12,-1],[12,-1]].forEach(([x,z])=>{cyl(scene,.28,.34,.45,wood,x,.22,z);sphere(scene,.55,green,x,.82,z)});
  function select(id){if(window.PayZinaOffice)window.PayZinaOffice.chooseAgent(id);tagById.forEach((tag,key)=>tag.classList.toggle("selected",key===id));}
+ window.PayZinaOffice3D={setSyncStatus(status){
+   const state=employeeStates.get("sync");if(!state)return;
+   const colors={idle:0x64748b,new:0x64748b,in_progress:0x3b82f6,pending_approval:0xf59e0b,completed:0x22c55e,failed:0xef4444};
+   state.ring.material.color.set(colors[status]??0x64748b);
+   state.tag.classList.remove("sync-idle","sync-new","sync-in_progress","sync-pending_approval","sync-completed","sync-failed");
+   state.tag.classList.add("sync-"+(colors[status]!==undefined?status:"idle"));
+   state.tag.title="حالة آخر مهمة لمراقب المزامنة: "+status;
+ }};
+
  const actions=document.querySelectorAll("[data-office-action]");
  actions.forEach(button=>button.addEventListener("click",()=>{
    const active=button.dataset.officeAction==="start";
