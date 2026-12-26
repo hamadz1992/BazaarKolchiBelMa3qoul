@@ -101,3 +101,6 @@
 .manager-empty{padding:12px;text-align:center;color:#9fb0c3;font-size:10px}
 .manager-footnote{margin:0;color:#8fa1b7;font-size:9px;line-height:1.8}
 @media(max-width:650px){.manager-agents{grid-template-columns:1fr 1fr}.manager-office{padding:9px}.manager-office-heading b{font-size:12px}}
+
+.command-box{display:none!important}
+.manager-agent-room{z-index:2}
