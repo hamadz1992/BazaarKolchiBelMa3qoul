@@ -161,7 +161,14 @@ async function loadOfficeOverview(){
   overviewMetrics.hidden=false;
   const timestamps=events.flatMap(event=>[event.receivedAt,event.appliedAt]).filter(value=>value&&Number.isFinite(new Date(value).getTime())).sort((a,b)=>new Date(b)-new Date(a));
   overviewState.textContent=stores.length?"تم جلب المؤشرات بنجاح.":"لم تُسجّل متاجر في إسقاط Cloud Relay حتى الآن.";
-  lastAlerts=window.PayZinaMonitor.evaluate(stores,devices);renderAlerts(lastAlerts);\n  const targetStore=stores.find(store=>String(store.display_name||store.store_key||"").trim()==="بزار كل شيء بالمعقول");\n  const targetAlerts=lastAlerts.filter(alert=>alert.store==="بزار كل شيء بالمعقول");\n  const connectionState=!targetStore||!targetStore.metrics?.snapshotUpdatedAt?"unknown":targetStore.status!=="active"?"critical":"healthy";\n  const syncState=!targetStore||!targetStore.metrics?.snapshotUpdatedAt?"unknown":targetAlerts.some(alert=>alert.level==="critical")?"critical":targetAlerts.length?"warning":"healthy";\n  window.PayZinaOffice3D?.setAgentStatus("bazaar_sync",connectionState);window.PayZinaOffice3D?.setAgentStatus("store_dev_sync",syncState);\n  ["security","issue_detection"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,"unknown"));\n  void window.PayZinaManagerOffice?.publishFromSyncAlerts(lastAlerts,stores);
+  lastAlerts=window.PayZinaMonitor.evaluate(stores,devices);renderAlerts(lastAlerts);
+  const targetStore=stores.find(store=>String(store.display_name||store.store_key||"").trim()==="بزار كل شيء بالمعقول");
+  const targetAlerts=lastAlerts.filter(alert=>alert.store==="بزار كل شيء بالمعقول");
+  const connectionState=!targetStore||!targetStore.metrics?.snapshotUpdatedAt?"unknown":targetStore.status!=="active"?"critical":"healthy";
+  const syncState=!targetStore||!targetStore.metrics?.snapshotUpdatedAt?"unknown":targetAlerts.some(alert=>alert.level==="critical")?"critical":targetAlerts.length?"warning":"healthy";
+  window.PayZinaOffice3D?.setAgentStatus("bazaar_sync",connectionState);window.PayZinaOffice3D?.setAgentStatus("store_dev_sync",syncState);
+  ["security","issue_detection"].forEach(id=>window.PayZinaOffice3D?.setAgentStatus(id,"unknown"));
+  void window.PayZinaManagerOffice?.publishFromSyncAlerts(lastAlerts,stores);
   overviewMeta.textContent="آخر حدث مزامنة: "+(timestamps.length?formatOfficeDate(timestamps[0]):"لا توجد أحداث مسجلة")+" • جلب البيانات: "+formatOfficeDate(connectionPayload.generatedAt||storePayload.generatedAt)+" • المصدر: Supabase Cloud Relay. قد تتأخر البيانات عن قاعدة Windows حتى وصول المزامنة.";
  }catch(error){
   overviewMetrics.hidden=true;monitorAlerts.hidden=true;lastAlerts=null;
