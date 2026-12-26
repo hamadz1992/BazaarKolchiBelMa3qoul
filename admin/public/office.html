@@ -18,7 +18,7 @@
     </header>
     <main class="workspace">
       <section class="scene-panel">
-        <div class="scene-heading"><div><span class="eyebrow">عرض تفاعلي ثلاثي الأبعاد</span><h2>مقر PayZina</h2><p>اختر مكتباً لعرض الموظف ومهامه.</p></div><div class="scene-controls"><button id="zoom-out" aria-label="تصغير">−</button><button id="zoom-reset" aria-label="إعادة العرض">100%</button><button id="zoom-in" aria-label="تكبير">+</button></div></div>
+        <div class="scene-heading"><div><span class="eyebrow">عرض تفاعلي ثلاثي الأبعاد</span><h2>مقر PayZina</h2><p>اختر مكتباً لعرض الموظف ومهامه، واسحب المشهد لتحريك الكاميرا.</p><div class="monitoring-tags"><span>نطاق المراقبة: جميع PayZina</span><span>الأولوية: مالية وتشغيلية</span></div></div><div class="scene-controls"><button id="zoom-out" aria-label="تصغير">−</button><button id="zoom-reset" aria-label="إعادة العرض">100%</button><button id="zoom-in" aria-label="تكبير">+</button></div></div>
         <div class="scene-viewport" id="scene-viewport">
           <div class="scene-world" id="scene-world">
             <div class="office-floor">
@@ -46,8 +46,9 @@
         <div class="command-box">
           <label for="direction">وجّه الموظف المحدد</label>
           <textarea id="direction" rows="3" placeholder="اكتب مهمة أو سؤالاً للموظف..."></textarea>
-          <button id="draft-task" class="primary" disabled>إنشاء مسودة توجيه</button>
-          <p id="draft-feedback" class="hint">في هذا النموذج تُعرض التوجيهات كمسودات تجريبية فقط ولا تُرسل إلى موظف ذكاء اصطناعي بعد.</p>
+          <label for="task-priority">أولوية المهمة</label><select id="task-priority"><option value="both" selected>مالية وتشغيلية معاً</option><option value="financial">مالية</option><option value="operational">تشغيلية</option></select>
+          <button id="draft-task" class="primary" disabled>إضافة إلى قائمة المهام المقترحة</button>
+          <p id="draft-feedback" class="hint">المراقبة تشمل جميع المتاجر والأقسام. التوجيهات تحفظ مؤقتاً داخل الصفحة ولا تُرسل إلى موظف ذكاء اصطناعي.</p><div class="draft-list-wrap"><div class="draft-list-heading"><b>المهام المقترحة</b><span id="draft-count">0</span></div><ul id="draft-list" class="draft-list"><li class="draft-empty">لا توجد مهام مقترحة بعد.</li></ul></div>
         </div>
       </aside>
     </main>
