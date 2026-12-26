@@ -91,9 +91,11 @@ test('cash-register permissions are retired while sync result persistence remain
 
 test('admin password is bootstrap-only after the account exists', async () => {
   const auth = fs.readFileSync(path.join(root, 'server/auth.mjs'), 'utf8');
-  assert.match(auth, /if \(!userId\) \{\s*validateStrongPassword\(ADMIN_PASSWORD/);
-  assert.match(auth, /ADMIN_PASSWORD is a bootstrap secret only/);
-  assert.doesNotMatch(auth, /verifyPassword\(ADMIN_PASSWORD, currentHash\)/);
+  const bootstrap = auth.slice(auth.indexOf('export async function ensureAdmin()'), auth.indexOf('export async function login('));
+  assert.match(bootstrap, /if \(!userId\) \{/);
+  assert.match(bootstrap, /existingManager[\s\S]*?if \(existingManager\.rows\[0\]\)[\s\S]*?return;[\s\S]*?validateStrongPassword\(ADMIN_PASSWORD/);
+  assert.match(bootstrap, /ADMIN_PASSWORD is a bootstrap secret only/);
+  assert.doesNotMatch(bootstrap, /verifyPassword\(ADMIN_PASSWORD, currentHash\)/);
 });
 
 test('mobile bootstrap is permission-scoped and includes supplemental operational ledgers', () => {

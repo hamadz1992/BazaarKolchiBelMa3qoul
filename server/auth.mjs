@@ -104,21 +104,43 @@ function verifyPassword(password, encoded) {
 function tokenHash(token) { return crypto.createHash('sha256').update(token).digest('hex'); }
 
 export async function ensureAdmin() {
-  const r = await query(`SELECT id FROM users WHERE username='admin' LIMIT 1`);
-  let userId=r.rows[0]?.id;
+  const existingAdmin = await query(`SELECT id FROM users WHERE username='admin' LIMIT 1`);
+  let userId = existingAdmin.rows[0]?.id;
+
   if (!userId) {
+    // Do not create a second administrator when this store already has an
+    // active user assigned the manager role (for example, "hama").
+    const existingManager = await query(`
+      SELECT u.id
+        FROM users u
+        JOIN user_roles ur ON ur.user_id=u.id
+        JOIN roles r ON r.id=ur.role_id
+       WHERE u.active=true AND r.name='مدير'
+       LIMIT 1
+    `);
+    if (existingManager.rows[0]) {
+      console.log('[auth] Existing active manager found; skipping default admin bootstrap.');
+      return;
+    }
+
     validateStrongPassword(ADMIN_PASSWORD, 'ADMIN_PASSWORD');
-    const created=await query(`INSERT INTO users(name,username,password_hash,active,password_changed_at) VALUES($1,$2,$3,true,now()) RETURNING id`,['مدير المحل','admin',hashPassword(ADMIN_PASSWORD)]);
-    userId=created.rows[0].id;
-  } else {
-    // ADMIN_PASSWORD is a bootstrap secret only. Once the admin account exists,
-    // its password is managed by the application and must not be overwritten
-    // on every server restart.
-    const role=await query(`SELECT r.id FROM roles r WHERE r.name='مدير' LIMIT 1`);
-    if(role.rows[0]) await query(`INSERT INTO user_roles(user_id,role_id) VALUES($1,$2) ON CONFLICT DO NOTHING`,[userId,role.rows[0].id]);
+    const created = await query(
+      `INSERT INTO users(name,username,password_hash,active,password_changed_at)
+       VALUES($1,$2,$3,true,now()) RETURNING id`,
+      ['مدير المحل','admin',hashPassword(ADMIN_PASSWORD)]
+    );
+    userId = created.rows[0].id;
   }
-  const adminRole=await query(`SELECT id FROM roles WHERE name='مدير' LIMIT 1`);
-  if(adminRole.rows[0]) await query(`INSERT INTO user_roles(user_id,role_id) VALUES($1,$2) ON CONFLICT DO NOTHING`,[userId,adminRole.rows[0].id]);
+
+  // ADMIN_PASSWORD is a bootstrap secret only. Existing account passwords
+  // remain managed by the application and are never overwritten here.
+  const adminRole = await query(`SELECT id FROM roles WHERE name='مدير' LIMIT 1`);
+  if (adminRole.rows[0]) {
+    await query(
+      `INSERT INTO user_roles(user_id,role_id) VALUES($1,$2) ON CONFLICT DO NOTHING`,
+      [userId,adminRole.rows[0].id]
+    );
+  }
 }
 
 export async function login(username,password,clientIp='unknown') {

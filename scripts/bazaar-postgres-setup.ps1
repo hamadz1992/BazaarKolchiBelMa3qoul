@@ -310,9 +310,14 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO bazaar_app;
     $adminExists = Invoke-Psql $psql $port $database `
         "SELECT CASE WHEN to_regclass('public.users') IS NULL THEN '0' WHEN EXISTS (SELECT 1 FROM public.users WHERE username='admin') THEN '1' ELSE '0' END"
 
+    # An active user with the manager role means the store is already
+    # administered. Do not generate a second default admin credential.
+    $managerExists = Invoke-Psql $psql $port $database `
+        "SELECT CASE WHEN to_regclass('public.user_roles') IS NULL OR to_regclass('public.roles') IS NULL THEN '0' WHEN EXISTS (SELECT 1 FROM public.users u JOIN public.user_roles ur ON ur.user_id=u.id JOIN public.roles r ON r.id=ur.role_id WHERE u.active=true AND r.name='مدير') THEN '1' ELSE '0' END"
+
     $adminPassword = $null
 
-    if ($adminExists -ne '1') {
+    if ($adminExists -ne '1' -and $managerExists -ne '1') {
         if ($config -and $config.adminPassword) {
             $adminPassword = [string]$config.adminPassword
         }
@@ -325,7 +330,12 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO bazaar_app;
     }
     else {
         Remove-Item $adminPinFile -Force -ErrorAction SilentlyContinue
-        Write-Step 'Existing administrator account preserved.'
+        if ($adminExists -eq '1') {
+            Write-Step 'Existing administrator account preserved.'
+        }
+        else {
+            Write-Step 'Existing active manager found; default admin account creation skipped.'
+        }
     }
 
     Write-Step 'Saving local Bazaar connection settings...'
