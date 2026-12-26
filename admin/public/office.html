@@ -10,6 +10,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
   <script src="/office-monitor.js" defer></script>
   <script src="/office-manager.js" defer></script>
+  <script src="/office-ai-control.js" defer></script>
   <script src="/office.js" defer></script>
   <script src="/office-3d.js" defer></script>
 </head>
@@ -65,21 +66,37 @@
           <p id="office-overview-meta" class="office-overview-meta">قراءة فقط؛ تعتمد على آخر بيانات وصلت إلى السحابة.</p>
           <ul id="monitor-alerts" class="monitor-alerts" hidden></ul>
         </section>
+        <section class="ai-engine-control" id="ai-engine-control" aria-labelledby="ai-engine-title">
+          <div class="ai-engine-heading"><div><span class="eyebrow">ZERO PAID API</span><h2 id="ai-engine-title">مركز التحكم بمحركات الذكاء الاصطناعي</h2><p>إعداد مستقل للمزودين والوكلاء الأربعة. فحص الاتصال لا يرسل طلب توليد.</p></div><button id="ai-engine-refresh" type="button">تحديث</button></div>
+          <p id="ai-engine-runtime" class="ai-engine-runtime" role="status">جاري تحميل إعدادات المحركات...</p>
+          <div id="ai-provider-cards" class="ai-provider-cards"></div>
+          <div class="ai-agent-routing">
+            <h3>توجيه مزود الذكاء الاصطناعي لكل وكيل</h3>
+            <label for="ai-agent-select">الوكيل</label><select id="ai-agent-select"><option value="bazaar_sync">بزار كل شيء بالمعقول</option><option value="store_dev_sync">محل تطوير</option><option value="security">الأمن</option><option value="issue_detection">اكتشاف المشاكل</option></select>
+            <label for="ai-primary-provider">المزود الأساسي</label><select id="ai-primary-provider"></select>
+            <label for="ai-fallback-provider">المزود الاحتياطي</label><select id="ai-fallback-provider"></select>
+            <label for="ai-agent-model">اسم النموذج</label><input id="ai-agent-model" type="text" maxlength="160" placeholder="يُحدد بعد اختيار مزود مؤهل مجاناً">
+            <label class="ai-switch-row"><input id="ai-auto-switch" type="checkbox"> السماح بالتبديل التلقائي عند نفاد الحصة المؤكد فقط</label>
+            <button id="ai-save-agent" type="button">حفظ إعدادات الوكيل</button>
+            <p id="ai-agent-feedback" class="ai-engine-note">حفظ الإعدادات لا يشغّل النماذج. التنفيذ متوقف حتى إثبات أهلية الحصة المجانية.</p>
+          </div>
+          <div class="ai-provider-events"><h3>سجل الاتصال والأخطاء</h3><ul id="ai-provider-event-list"><li>لا توجد أحداث بعد.</li></ul></div>
+        </section>
         <div class="detail-top"><span class="eyebrow">ملف الموظف</span><span class="prototype-tag">نموذج أولي</span></div>
         <div id="agent-detail" class="agent-detail">
           <div class="empty-avatar">🏢</div><h2>مرحباً بك في PayZina AI Office</h2><p>اضغط على أي موظف داخل المكتب لفتح ملفه، ومعرفة اختصاصه ومسؤولياته.</p>
-          <div class="quick-stats"><div><b>12</b><small>موظفاً ذكياً</small></div><div><b>01</b><small>مدير رئيسي</small></div><div><b>100%</b><small>صلاحية الموافقة لك</small></div></div>
+          <div class="quick-stats"><div><b>04</b><small>وكلاء مراقبة</small></div><div><b>01</b><small>مكتب مساعد المدير</small></div><div><b>0</b><small>إصلاحات تلقائية</small></div></div>
         </div>
         <div class="command-box">
           <label for="direction">مهام مراقب المزامنة</label>
           <textarea id="direction" rows="3" placeholder="اكتب تحليلاً للمزامنة أو طلباً يحتاج إلى مراجعة..."></textarea>
           <label for="task-priority">أولوية المهمة</label><select id="task-priority"><option value="both" selected>مالية وتشغيلية معاً</option><option value="financial">مالية</option><option value="operational">تشغيلية</option></select>
           <button id="draft-task" class="primary" disabled>إضافة مهمة</button>
-          <p id="draft-feedback" class="hint">يُفعّل هذا الإصدار مراقب المزامنة فقط. تُحفظ المهام في Supabase ويحللها OpenAI بقراءة بيانات المتاجر والاتصالات فقط. اعتماد التوصية لا ينفذ أي تغيير تشغيلي.</p><div class="draft-list-wrap"><div class="draft-list-heading"><b>مهام مراقب المزامنة</b><span id="draft-count">0</span></div><ul id="draft-list" class="draft-list"><li class="draft-empty">لا توجد مهام مقترحة بعد.</li></ul></div>
+          <p id="draft-feedback" class="hint">المهام الحالية تعتمد على قواعد محلية مجانية. لا يوجد طلب إلى مزود مدفوع أو تلقائي.</p><div class="draft-list-wrap"><div class="draft-list-heading"><b>مهام مراقب المزامنة</b><span id="draft-count">0</span></div><ul id="draft-list" class="draft-list"><li class="draft-empty">لا توجد مهام مقترحة بعد.</li></ul></div>
         </div>
       </aside>
     </main>
-    <footer class="office-footer"><span>PayZina AI Office</span><span>مراقب المزامنة يحلل المهام عبر OpenAI ويحفظها في Supabase، ويعرض تنبيهات قواعدية للقراءة فقط؛ لا ينفذ تغييرات تشغيلية، وبقية الموظفين تعريفية.</span></footer>
+    <footer class="office-footer"><span>PayZina AI Office</span><span>المكتب يحتوي أربعة وكلاء ومكتب مساعد المدير. محرك المزودين في وضع إعداد آمن؛ لا طلبات مدفوعة ولا إصلاحات تلقائية.</span></footer>
   </div>
 </body>
 </html>
