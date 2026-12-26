@@ -13,18 +13,52 @@ const agents={
  security:{name:"مسؤول الأمن",role:"AI SECURITY",emoji:"🛡️",summary:"يراجع مؤشرات الدخول والجلسات والأحداث الأمنية بحثاً عن سلوك غير معتاد.",tasks:["مراجعة محاولات الدخول والأحداث المتاحة.","اكتشاف الأنماط المشبوهة.","متابعة المخاطر والثغرات المسجلة.","رفع توصيات الحماية للمدير."],scope:"قراءة وتنبيه فقط؛ لا يغير الحسابات أو المفاتيح أو الصلاحيات."},
  support:{name:"مسؤول الدعم التقني",role:"AI TECH SUPPORT",emoji:"🧑‍💻",summary:"يشخص أخطاء تطبيقات Windows والهاتف والخدمات السحابية من السجلات المتاحة.",tasks:["تحليل أخطاء التطبيق والخادم وواجهات API.","تشخيص البطء وفشل الخدمات.","اقتراح إصلاحات واختبارات تحقق.","إعداد خطة إصلاح قبل أي نشر."],scope:"قراءة وتشخيص واقتراح؛ لا ينشر تحديثات على الإنتاج."}
 };
-let selected=null,zoom=.86;
+let selected=null,zoom=window.innerWidth<650?.58:.86,panX=0,panY=0,drag=null;
+const tasks=[];
 const detail=document.getElementById("agent-detail"),direction=document.getElementById("direction"),draft=document.getElementById("draft-task"),feedback=document.getElementById("draft-feedback");
+const draftList=document.getElementById("draft-list"),draftCount=document.getElementById("draft-count"),priority=document.getElementById("task-priority");
+function renderTasks(){
+ draftList.replaceChildren();draftCount.textContent=String(tasks.length);
+ if(!tasks.length){const empty=document.createElement("li");empty.className="draft-empty";empty.textContent="لا توجد مهام مقترحة بعد.";draftList.append(empty);return;}
+ tasks.slice().reverse().forEach((task,index)=>{
+  const item=document.createElement("li");item.className="draft-item";
+  const title=document.createElement("b");title.textContent=task.agentName;
+  const body=document.createElement("p");body.textContent=task.text;
+  const meta=document.createElement("small");meta.textContent=(task.priority==="both"?"مالية وتشغيلية":task.priority==="financial"?"مالية":"تشغيلية")+" • مسودة بانتظار ربط نظام الموافقات";
+  const remove=document.createElement("button");remove.type="button";remove.className="remove-draft";remove.textContent="حذف المسودة";remove.addEventListener("click",()=>{tasks.splice(tasks.findIndex(x=>x.id===task.id),1);renderTasks();});
+  item.append(title,body,meta,remove);draftList.append(item);
+ });
+}
 function chooseAgent(id){
  const a=agents[id];if(!a)return;selected=id;
  document.querySelectorAll(".agent").forEach(el=>el.classList.toggle("selected",el.dataset.agent===id));
- detail.innerHTML=`<div class="detail-avatar">${a.emoji}</div><span class="role-chip">${a.role}</span><h2>${a.name}</h2><p>${a.summary}</p><ul class="agent-meta">${a.tasks.map(t=>`<li>${t}</li>`).join("")}<li><b>حدود الصلاحية:</b> ${a.scope}</li></ul>`;
- draft.disabled=false;feedback.textContent="اكتب توجيهك، ثم أنشئ مسودة تجريبية للمراجعة. لن تُرسل إلى محرك ذكاء اصطناعي في هذه النسخة.";
+ detail.innerHTML="";
+ const avatar=document.createElement("div");avatar.className="detail-avatar";avatar.textContent=a.emoji;
+ const role=document.createElement("span");role.className="role-chip";role.textContent=a.role;
+ const name=document.createElement("h2");name.textContent=a.name;
+ const summary=document.createElement("p");summary.textContent=a.summary;
+ const list=document.createElement("ul");list.className="agent-meta";
+ [...a.tasks,"نطاق المراقبة: جميع المتاجر والأقسام.","الأولوية المعتمدة: مالية وتشغيلية.","حدود الصلاحية: "+a.scope].forEach(value=>{const li=document.createElement("li");li.textContent=value;list.append(li);});
+ detail.append(avatar,role,name,summary,list);
+ draft.disabled=false;feedback.textContent="اكتب توجيهاً لهذه الوظيفة. سيُضاف كمسودة محلية فقط ولن ينفذ أي إجراء.";
 }
 document.querySelectorAll(".agent").forEach(el=>el.addEventListener("click",()=>chooseAgent(el.dataset.agent)));
-document.getElementById("zoom-in").addEventListener("click",()=>setZoom(Math.min(1.12,zoom+.08)));
-document.getElementById("zoom-out").addEventListener("click",()=>setZoom(Math.max(.48,zoom-.08)));
-document.getElementById("zoom-reset").addEventListener("click",()=>setZoom(window.innerWidth<650?.58:.86));
-function setZoom(value){zoom=value;document.getElementById("scene-world").style.transform=`scale(${zoom})`;document.getElementById("zoom-reset").textContent=Math.round(zoom/(window.innerWidth<650?.58:.86)*100)+"%";}
-draft.addEventListener("click",()=>{const text=direction.value.trim();if(!selected||!text)return;feedback.className="draft-result";feedback.textContent=`مسودة توجيه إلى ${agents[selected].name}: “${text}” — لم يتم إرسالها أو تنفيذها.`;});
+function applyCamera(){document.getElementById("scene-world").style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;document.getElementById("zoom-reset").textContent=Math.round(zoom/(window.innerWidth<650?.58:.86)*100)+"%";}
+function setZoom(value){zoom=Math.max(.42,Math.min(1.35,value));applyCamera();}
+document.getElementById("zoom-in").addEventListener("click",()=>setZoom(zoom+.08));
+document.getElementById("zoom-out").addEventListener("click",()=>setZoom(zoom-.08));
+document.getElementById("zoom-reset").addEventListener("click",()=>{zoom=window.innerWidth<650?.58:.86;panX=0;panY=0;applyCamera();});
+const viewport=document.getElementById("scene-viewport");
+viewport.addEventListener("pointerdown",event=>{if(event.target.closest("button"))return;drag={x:event.clientX,y:event.clientY,panX,panY};viewport.setPointerCapture(event.pointerId);viewport.classList.add("dragging");});
+viewport.addEventListener("pointermove",event=>{if(!drag)return;panX=drag.panX+(event.clientX-drag.x);panY=drag.panY+(event.clientY-drag.y);applyCamera();});
+function stopDrag(){drag=null;viewport.classList.remove("dragging");}
+viewport.addEventListener("pointerup",stopDrag);viewport.addEventListener("pointercancel",stopDrag);
+viewport.addEventListener("wheel",event=>{event.preventDefault();setZoom(zoom+(event.deltaY<0?.045:-.045));},{passive:false});
+viewport.addEventListener("keydown",event=>{const step=24;if(event.key==="ArrowLeft")panX-=step;else if(event.key==="ArrowRight")panX+=step;else if(event.key==="ArrowUp")panY-=step;else if(event.key==="ArrowDown")panY+=step;else return;event.preventDefault();applyCamera();});
+draft.addEventListener("click",()=>{
+ const text=direction.value.trim();if(!selected||!text)return;
+ tasks.push({id:Date.now()+"-"+Math.random().toString(16).slice(2),agentId:selected,agentName:agents[selected].name,text,priority:priority.value,createdAt:new Date().toISOString()});
+ direction.value="";renderTasks();feedback.className="draft-result";feedback.textContent="أُضيفت المسودة إلى القائمة المحلية. لم تُرسل إلى الذكاء الاصطناعي ولم تُعتمد أو تُنفذ.";
+});
+applyCamera();renderTasks();
 (async()=>{try{const response=await fetch("/api/me",{cache:"no-store"});const state=await response.json();if(!response.ok||!state.authenticated||!state.mfaEnabled){location.replace("/");return;}}catch{location.replace("/");}})();
