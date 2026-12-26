@@ -507,7 +507,7 @@ const AI_PROVIDER_IDS = Object.freeze(["anthropic", "openai", "gemini", "ollama"
 async function logProviderEvent(event) {
   try {
     await supabaseInsert("ai_provider_usage_events", {
-      provider_id: event.providerId,
+      provider_id: event.providerId || null,
       agent_id: event.agentId || null,
       event_type: event.eventType,
       classification: event.classification || null,
@@ -836,7 +836,7 @@ export function createAppServer() {
           agent_id: agentId, primary_provider: primaryProvider, fallback_provider: fallbackProvider,
           model, auto_switch: autoSwitch, enabled: false, created_by: username, updated_at: now
         }, "agent_id");
-        await logProviderEvent({ providerId: primaryProvider || "ollama", agentId, eventType: "route_updated", username,
+        await logProviderEvent({ providerId: primaryProvider || fallbackProvider || null, agentId, eventType: "route_updated", username,
           metadata: { primaryProvider, fallbackProvider, autoSwitch, runtimeEnabled: false } });
         return sendJson(res, 200, {
           settings: rows[0] || { agent_id: agentId, primary_provider: primaryProvider, fallback_provider: fallbackProvider, model, auto_switch: autoSwitch, enabled: false },
